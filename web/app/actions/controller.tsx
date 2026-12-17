@@ -126,6 +126,7 @@ async function withSession(context: AppContext, handler: (session: Session) => P
   } catch (error) {
     if (error instanceof ServerApiError && error.status === 401) return toLogin
     if (error instanceof ServerApiUnreachable) return unreachablePage(context, error)
+    if (error instanceof ServerApiError) return serverErrorPage(context, session.status, error)
     throw error
   }
 }
@@ -178,6 +179,27 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
       </div>
     </div>,
     { status: 404 },
+  )
+}
+
+function serverErrorPage(context: AppContext, status: Status, error: ServerApiError) {
+  let forbidden = error.status === 403
+  return page(
+    context,
+    status,
+    undefined,
+    forbidden ? 'No access' : 'Something went wrong',
+    <div class="page">
+      <div class="empty not-found">
+        <span class="empty-code">{error.status}</span>
+        <h2>{forbidden ? 'You can’t open this page' : 'This page didn’t load'}</h2>
+        <p>{forbidden ? 'Your account doesn’t have access to it.' : `The server answered: ${error.message || 'an error'}. Try again in a moment.`}</p>
+        <a class="btn" href="">
+          Try again
+        </a>
+      </div>
+    </div>,
+    { status: error.status >= 400 && error.status < 600 ? error.status : 500 },
   )
 }
 

@@ -37,6 +37,7 @@ let fakeApi = {
   },
   pageRequests: [] as string[],
   cookies: [] as string[],
+  templatesFail: false,
 }
 
 let sandbox = {
@@ -144,7 +145,10 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/sandboxes/mossy-oak?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sessions?scope=mine' || request.url === '/api/v1/sessions?scope=others' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
-  else if (request.url === '/api/v1/templates') body = templates
+  else if (request.url === '/api/v1/templates' && fakeApi.templatesFail) {
+    status = 500
+    body = { error: 'internal error' }
+  } else if (request.url === '/api/v1/templates') body = templates
   else if (request.url === '/api/v1/routines') body = [{ ...routine, lastRun: routineRun }]
   else if (request.url === '/api/v1/routines/health') body = health
   else if (request.url === '/api/v1/routines/qa') body = routine
@@ -263,6 +267,18 @@ describe('dashboard routes', () => {
     let response = await get('/sandboxes/nope')
     assert.equal(response.status, 404)
     assert.match(await response.text(), /Sandbox not found/)
+  })
+
+  it('shows an error page inside the dashboard when the API fails a page', async () => {
+    fakeApi.templatesFail = true
+    let response = await get('/templates')
+    fakeApi.templatesFail = false
+    assert.equal(response.status, 500)
+    let html = await response.text()
+    assert.match(html, /This page didn’t load/)
+    assert.match(html, /internal error/)
+    assert.match(html, /Try again/)
+    assert.match(html, /class="nav"/)
   })
 
   it('serves the browser entry and stylesheet', async () => {

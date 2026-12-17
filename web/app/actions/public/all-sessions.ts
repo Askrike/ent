@@ -12,6 +12,7 @@ const eventRefreshGapMs = 1000
 let latest: ClaudeSession[] | null = null
 const listeners = new Set<(sessions: ClaudeSession[]) => void>()
 const feedListeners = new Set<FeedListener>()
+const failureListeners = new Set<() => void>()
 let feed: { refresh: () => void; stop: AbortController } | null = null
 
 export function publishAllSessions(sessions: ClaudeSession[]) {
@@ -36,7 +37,13 @@ function startFeed() {
     () => (live ? liveFeedIntervalMs : feedIntervalMs),
     async (signal) => {
       let startedAt = Date.now()
-      let fresh = (await api<ClaudeSession[]>(mySessionsPath, { signal })) ?? []
+      let fresh: ClaudeSession[]
+      try {
+        fresh = (await api<ClaudeSession[]>(mySessionsPath, { signal })) ?? []
+      } catch (error) {
+        if (!signal.aborted) for (let listener of failureListeners) listener()
+        throw error
+      }
       for (let listener of feedListeners) listener(fresh, startedAt)
       let json = JSON.stringify(fresh)
       if (json === published && latest) return
@@ -52,11 +59,13 @@ function startFeed() {
   return { refresh: polling.refresh, stop }
 }
 
-export function followAllSessions(listener: FeedListener, signal: AbortSignal) {
+export function followAllSessions(listener: FeedListener, signal: AbortSignal, onFailure?: () => void) {
   feedListeners.add(listener)
+  if (onFailure) failureListeners.add(onFailure)
   if (!feed) feed = startFeed()
   signal.addEventListener('abort', () => {
     feedListeners.delete(listener)
+    if (onFailure) failureListeners.delete(onFailure)
     if (feedListeners.size > 0 || !feed) return
     feed.stop.abort()
     feed = null

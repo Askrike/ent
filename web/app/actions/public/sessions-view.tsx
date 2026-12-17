@@ -129,6 +129,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 ) {
   let sessions = [...(handle.props.sessions ?? [])].sort(byUpdated)
   let loaded = handle.props.sessions !== undefined
+  let loadFailed = false
+  let retryLoad: (() => void) | undefined
   let now = handle.props.now
   let filter: Filter = 'all'
   let sort: Sort = handle.props.sort ?? 'updated'
@@ -205,10 +207,16 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
       let labelsMoved = Date.now() - now >= labelRefreshMs
       if (loaded && !labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
       loaded = true
+      loadFailed = false
       sessions = next
       now = Date.now()
       handle.update()
-    }, handle.signal)
+    }, handle.signal, () => {
+      if (loaded || loadFailed) return
+      loadFailed = true
+      handle.update()
+    })
+    retryLoad = () => feed.refresh()
     if (!loaded) feed.refresh()
   })
 
@@ -307,7 +315,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           </div>
         )}
 
-        {!loaded ? (
+        {!loaded && loadFailed ? (
+          <p class="hint session-list-loading" role="status">
+            <Icon name="alert" size={14} /> Couldn’t load your sessions.
+            <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => retryLoad?.())}>
+              Try again
+            </button>
+          </p>
+        ) : !loaded ? (
           <p class="hint session-list-loading loading-late" role="status">
             <Spinner size={13} /> Loading sessions…
           </p>
