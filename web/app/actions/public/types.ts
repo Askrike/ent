@@ -259,6 +259,7 @@ export interface ExtensionPage {
   id: string
   title: string
   sections: PageSection[]
+  clearQuery?: string[]
 }
 
 export interface PageSection {

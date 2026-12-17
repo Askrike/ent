@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { actionValues, isNotice, pendingActionKey, pageActionPath, pageApiPath, pageHref, pagesAt, sameOriginPath, sectionFieldValues, fieldKey, toastTone, toneClass, withQuery } from './page-format.ts'
+import { actionValues, isNotice, pendingActionKey, pageActionPath, pageApiPath, pageHref, pagesAt, sameOriginPath, sectionFieldValues, fieldKey, toastTone, toneClass, withoutQuery, withQuery } from './page-format.ts'
 import type { PageRef } from './types.ts'
 
 const refs: PageRef[] = [
@@ -11,6 +11,13 @@ const refs: PageRef[] = [
 ]
 
 describe('extension pages', () => {
+  it('drops the one-time query keys a page asks to clear and keeps the rest', () => {
+    assert.equal(withoutQuery('?ok=plan', ['ok']), '')
+    assert.equal(withoutQuery('?ok=plan&tab=2', ['ok']), '?tab=2')
+    assert.equal(withoutQuery('?tab=2', undefined), '?tab=2')
+    assert.equal(withoutQuery('', ['ok']), '')
+  })
+
   it('picks the pages of one place', () => {
     assert.deepEqual(pagesAt(refs, 'settings').map((page) => page.id), ['plan'])
     assert.deepEqual(pagesAt(refs, 'admin-user').map((page) => page.id), ['credit'])

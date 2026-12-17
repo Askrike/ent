@@ -899,10 +899,11 @@ type PageRef struct {
 }
 
 type Page struct {
-	Extension string        `json:"extension"`
-	ID        string        `json:"id"`
-	Title     string        `json:"title"`
-	Sections  []PageSection `json:"sections"`
+	Extension  string        `json:"extension"`
+	ID         string        `json:"id"`
+	Title      string        `json:"title"`
+	Sections   []PageSection `json:"sections"`
+	ClearQuery []string      `json:"clearQuery,omitempty"`
 }
 
 type PageSection struct {

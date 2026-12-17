@@ -309,6 +309,11 @@ func (s *Server) pageView(p extensionPage, page extend.Page) api.Page {
 		title = strings.TrimSpace(p.entry.Title)
 	}
 	out := api.Page{Extension: p.extension, ID: p.entry.ID, Title: title, Sections: []api.PageSection{}}
+	for _, key := range page.ClearQuery {
+		if key = strings.TrimSpace(key); key != "" {
+			out.ClearQuery = append(out.ClearQuery, key)
+		}
+	}
 	for _, sec := range page.Sections {
 		view := api.PageSection{Title: strings.TrimSpace(sec.Title), Note: strings.TrimSpace(sec.Note), Tone: pageTone(sec.Tone), Text: strings.TrimSpace(sec.Text), Footnote: strings.TrimSpace(sec.Footnote)}
 		for _, st := range sec.Stats {

@@ -32,6 +32,14 @@ export function pageActionPath(target: PageTarget, action: string) {
   return `${pageApiPath(target)}/actions/${encodeURIComponent(action)}`
 }
 
+export function withoutQuery(search: string, keys: string[] | undefined) {
+  if (!keys?.length) return search
+  let params = new URLSearchParams(search)
+  for (let key of keys) params.delete(key)
+  let rest = params.toString()
+  return rest ? `?${rest}` : ''
+}
+
 export function withQuery(path: string, search: string) {
   let query = search.startsWith('?') ? search.slice(1) : search
   return query ? `${path}?${query}` : path

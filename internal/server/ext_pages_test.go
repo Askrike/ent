@@ -59,7 +59,7 @@ func billingPages() *pageExtension {
 			},
 			Fields:  []extend.Field{{Name: "email", Label: "Email", Kind: extend.FieldEmail}, {Name: "bad name", Label: "Bad"}},
 			Actions: []extend.PageAction{{ID: "topup", Label: "Add funds", Primary: true, Values: map[string]string{"plan": "p100"}}, {ID: "Bad!", Label: "Nope"}},
-		}}},
+		}}, ClearQuery: []string{"ok", " "}},
 		result: extend.ActionResult{Message: "Opening checkout.", Open: "https://checkout.example/c/1"},
 	}
 }
@@ -83,7 +83,7 @@ func TestExtensionPagesAreListedByPlaceAndRenderedSafely(t *testing.T) {
 	}
 
 	page := decode[api.Page](t, call(s, "GET", "/api/v1/pages/billing/billing?ok=topup&bad%20key=x", aliceToken))
-	if page.Title != "Billing" || len(page.Sections) != 1 {
+	if page.Title != "Billing" || len(page.Sections) != 1 || len(page.ClearQuery) != 1 || page.ClearQuery[0] != "ok" {
 		t.Fatalf("page %+v", page)
 	}
 	sec := page.Sections[0]

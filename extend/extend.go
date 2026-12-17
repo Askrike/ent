@@ -219,8 +219,9 @@ const (
 )
 
 type Page struct {
-	Title    string
-	Sections []Section
+	Title      string
+	Sections   []Section
+	ClearQuery []string
 }
 
 type Section struct {

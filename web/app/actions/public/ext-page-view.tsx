@@ -3,8 +3,9 @@ import type { Handle } from 'remix/component'
 
 import { AdminTabs } from './admin-parts.tsx'
 import { Icon } from './icons.tsx'
-import { pageHref, withQuery } from './page-format.ts'
+import { pageHref, withoutQuery, withQuery } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
+import { replaceUrl } from './replace-url.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import type { ExtensionPage, PageRef } from './types.ts'
 
@@ -14,8 +15,14 @@ export const ExtPageView = clientEntry(
     handle: Handle<{ place: 'settings' | 'admin'; extension: string; id: string; title: string; page: ExtensionPage | null; error?: string; pages: PageRef[]; admin: boolean; search: string }>,
   ) {
     return () => {
-      let { place, extension, id, title, page, error, pages, admin, search } = handle.props
+      let { place, extension, id, title, page, error, pages, admin } = handle.props
+      let search = withoutQuery(handle.props.search, page?.clearQuery)
       let current = pageHref({ extension, id, place, path: pages.find((ref) => ref.extension === extension && ref.id === id && ref.place === place)?.path })
+      if (search !== handle.props.search) {
+        handle.queueTask(() => {
+          if (location.search !== search) replaceUrl(location.pathname + search + location.hash)
+        })
+      }
       return (
         <div class={place === 'admin' ? 'page admin-page ext-page-view' : 'page ext-page-view'}>
           {place === 'admin' ? (
