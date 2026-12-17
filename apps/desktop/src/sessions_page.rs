@@ -404,6 +404,7 @@ impl Workspace {
         let theme = *cx.theme();
         let store = self.store.read(cx);
         let loaded = store.loaded || !store.sessions.is_empty();
+        let load_failed = !loaded && store.load_error.is_some();
         let all: Vec<&Session> = store.sessions.iter().collect();
         let filter = self.sessions_page.filter;
         let query = self.sessions_page.search.read(cx).text().trim().to_lowercase();
@@ -424,7 +425,10 @@ impl Workspace {
         };
         let members_by_root: std::collections::HashMap<Key, Vec<Session>> = families.iter().cloned().collect();
         let members_of = move |key: &Key| members_by_root.get(key).cloned().unwrap_or_default();
-        let roots: Vec<&Session> = families.iter().filter_map(|(k, _)| store.session(&k.0, &k.1)).collect();
+        let mut roots: Vec<&Session> = families.iter().filter_map(|(k, _)| store.session(&k.0, &k.1)).collect();
+        if filter == Filter::Working {
+            roots.sort_by_key(|s| std::cmp::Reverse(inbox::started(s)));
+        }
         let today = start_of_today();
         let latest = |s: &Session| std::iter::once(inbox::updated(s)).chain(members_of(&inbox::key(s)).iter().map(inbox::updated)).max().unwrap_or_default();
         let mut groups: Vec<Group> = Vec::new();
@@ -455,11 +459,13 @@ impl Workspace {
                 };
                 let waiting: Vec<Key> = roots.iter().filter(|s| needs(s)).map(|s| inbox::key(s)).collect();
                 let unread_rows: Vec<Key> = roots.iter().filter(|s| unread(s)).map(|s| inbox::key(s)).collect();
-                let working: Vec<Key> = roots
+                let mut working_roots: Vec<&Session> = roots
                     .iter()
                     .filter(|s| !waiting.contains(&inbox::key(s)) && !unread_rows.contains(&inbox::key(s)) && inbox::state(store, s) == State::Working)
-                    .map(|s| inbox::key(s))
+                    .copied()
                     .collect();
+                working_roots.sort_by_key(|s| std::cmp::Reverse(inbox::started(s)));
+                let working: Vec<Key> = working_roots.iter().map(|s| inbox::key(s)).collect();
                 rest.retain(|s| {
                     let k = inbox::key(s);
                     !waiting.contains(&k) && !unread_rows.contains(&k) && !working.contains(&k)
@@ -527,6 +533,20 @@ impl Workspace {
             }
         }
 
+        if load_failed {
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(13.))
+                    .text_color(theme.faint)
+                    .child(ui::icon(Icon::Alert, 14., theme.faint))
+                    .child("Could not load your sessions.")
+                    .child(ui::button("sessions-retry", "Try again").small().ghost().on_click(cx.listener(|this, _, _, cx| this.store.update(cx, |store, cx| store.reload(cx))))),
+            );
+            return div().id("sessions-page").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element();
+        }
         if !loaded {
             body = body.child(div().flex().items_center().gap_2().text_size(px(13.)).text_color(theme.faint).child(spinner("sessions-loading", 13., theme.faint)).child("Loading sessions…"));
             return div().id("sessions-page").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element();

@@ -564,9 +564,9 @@ impl SettingsPage {
                         .flex_col()
                         .items_center()
                         .gap_2()
-                        .child(glyph(Glyph::Key, 20., theme.muted))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Your password manager is empty"))
-                        .child(div().max_w(px(420.)).text_center().text_size(px(12.5)).text_color(theme.muted).child("Add one here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.")),
+                        .child(glyph(Glyph::Key, 24., theme.muted))
+                        .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Your password manager is empty"))
+                        .child(div().max_w(px(420.)).text_center().text_size(px(13.)).text_color(theme.muted).child("Add a login here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.")),
                 ),
             );
         } else {

@@ -555,6 +555,43 @@ impl SettingsPage {
         });
     }
 
+    fn move_claude_account(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(accounts) = self.accounts.as_mut() else { return };
+        if from == to || to >= accounts.len() || from >= accounts.len() || self.busy.contains("claude-account") {
+            return;
+        }
+        let account = accounts.remove(from);
+        let path = format!("/api/v1/integrations/claude/accounts/{}", api::escape(&account.id));
+        accounts.insert(to, account);
+        let body = json!({ "position": to + 1 });
+        self.busy.insert("claude-account".into());
+        self.errors.remove("claude-account");
+        cx.notify();
+        let client = self.client(cx);
+        let job = cx.background_executor().spawn(async move {
+            match client {
+                Some(client) => call::<Vec<ClaudeAccount>>(&client, Method::PATCH, &path, Some(body)),
+                None => Err(api_error("Not signed in.")),
+            }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            this.update_in(cx, |this, window, cx| {
+                this.busy.remove("claude-account");
+                match result {
+                    Ok(accounts) => this.merge_accounts(accounts),
+                    Err(error) => {
+                        this.errors.insert("claude-account".into(), error.message);
+                        this.load_claude_accounts(false, window, cx);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn set_auto_switch(&mut self, enabled: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.run(
             Some("claude-auto-switch"),
@@ -1549,7 +1586,7 @@ impl SettingsPage {
             Some(logo_box(Glyph::Asterisk, &theme).into_any_element()),
             "Claude Code",
             vec![status.into_any_element()],
-            Some("Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another, or let ent switch for you. Your sign-ins stay on this server and are handed to your sandboxes when they start.".into()),
+            Some("Sandboxes use one subscription at a time. Add more to switch when one runs low.".into()),
             Vec::new(),
             &theme,
         ));
@@ -1574,9 +1611,7 @@ impl SettingsPage {
                             .items_center()
                             .gap_2()
                             .child(hint(checked.map(|c| format!("Usage checked {}", sui::time_ago(Some(&c), self.now))).unwrap_or_else(|| "Usage not checked yet".into()), &theme))
-                            .child(btn("claude-refresh", "Refresh").small().ghost().glyph(Glyph::Restart).busy(self.busy("claude-usage")).on_click(cx.listener(|this, _, window, cx| this.load_claude_accounts(true, window, cx))))
-                            .child(div().flex_1().min_w_0())
-                            .child(hint("Running Claude sessions switch on their next message.", &theme)),
+                            .child(btn("claude-refresh", "Refresh").small().ghost().glyph(Glyph::Restart).busy(self.busy("claude-usage")).on_click(cx.listener(|this, _, window, cx| this.load_claude_accounts(true, window, cx)))),
                     );
                     list = list.children(self.error("claude-account", &theme));
                     list = list.child(self.auto_switch_row(cx));
@@ -1737,6 +1772,10 @@ impl SettingsPage {
                         .flex()
                         .items_center()
                         .gap_1()
+                        .when(total > 1, |d| {
+                            d.child(btn(("claude-up", index), "").small().ghost().glyph(Glyph::ChevronUp).tooltip("Move up").disabled(index == 0).on_click(cx.listener(move |this, _, window, cx| this.move_claude_account(index, index.wrapping_sub(1), window, cx))))
+                                .child(btn(("claude-down", index), "").small().ghost().glyph(Glyph::ChevronDown).tooltip("Move down").disabled(index + 1 == total).on_click(cx.listener(move |this, _, window, cx| this.move_claude_account(index, index + 1, window, cx))))
+                        })
                         .when(!account.active, |d| {
                             d.child(btn(("claude-use", index), "Use").small().disabled(self.busy("claude-account")).on_click(cx.listener(move |this, _, window, cx| {
                                 this.change_account(Method::POST, format!("/api/v1/integrations/claude/accounts/{}/activate", api::escape(&use_id)), Some(json!({})), Some(format!("Sandboxes now use {use_name}")), window, cx)
@@ -1792,7 +1831,7 @@ impl SettingsPage {
         let switch = self.auto_switch();
         let count = self.accounts.as_ref().map(|a| a.len()).unwrap_or(0);
         let busy = self.busy("claude-auto-switch");
-        let enabled = switch.enabled;
+        let enabled = switch.enabled != busy;
         let name = |id: &str| self.accounts.iter().flatten().find(|a| a.id == id).map(|a| a.name()).unwrap_or_else(|| "another account".into());
         div()
             .pt_1()
@@ -1804,7 +1843,7 @@ impl SettingsPage {
                     .flex()
                     .items_start()
                     .gap_3()
-                    .child(sui::switch("claude-auto-switch", enabled, busy, &theme).when(!busy, |d| d.on_click(cx.listener(move |this, _, window, cx| this.set_auto_switch(!enabled, window, cx)))))
+                    .child(sui::switch("claude-auto-switch", enabled, false, &theme).when(!busy, |d| d.on_click(cx.listener(move |this, _, window, cx| this.set_auto_switch(!enabled, window, cx)))))
                     .child(
                         div()
                             .flex_1()
@@ -1814,11 +1853,7 @@ impl SettingsPage {
                             .gap_0p5()
                             .child(div().text_size(px(13.)).text_color(theme.text).child("Switch accounts automatically"))
                             .child(hint(
-                                if count < 2 {
-                                    "Add another account first. Then, when the one in use passes 90% of a limit, sandboxes move to the account with the most room left."
-                                } else {
-                                    "When the account in use passes 90% of a limit, or Claude stops accepting it, sandboxes move to the account with the most room left."
-                                },
+                                if count < 2 { "Needs a second account." } else { "At 90% of a limit, sandboxes move to the next account in the list. Reorder it with the arrows." },
                                 &theme,
                             )),
                     ),
@@ -1971,13 +2006,14 @@ impl SettingsPage {
     fn toggle_card(&self, id: &'static str, which: Glyph, title: &str, enabled: bool, text: String, apply: fn(&mut Self, bool, &mut Window, &mut Context<Self>), cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let busy = self.busy(id);
+        let enabled = enabled != busy;
         let body = card_body()
             .child(head(
                 Some(logo_box(which, &theme).into_any_element()),
                 title.to_string(),
                 vec![if enabled { badge("On", Tone::Success, &theme) } else { badge("Off", Tone::Plain, &theme) }.into_any_element()],
                 Some(text.into()),
-                vec![sui::switch(SharedString::from(format!("{id}-switch")), enabled, busy, &theme).when(!busy, |d| d.on_click(cx.listener(move |this, _, window, cx| apply(this, !enabled, window, cx)))).into_any_element()],
+                vec![sui::switch(SharedString::from(format!("{id}-switch")), enabled, false, &theme).when(!busy, |d| d.on_click(cx.listener(move |this, _, window, cx| apply(this, !enabled, window, cx)))).into_any_element()],
                 &theme,
             ))
             .children(self.error(id, &theme));

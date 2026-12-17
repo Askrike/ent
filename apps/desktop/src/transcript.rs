@@ -674,7 +674,10 @@ impl SessionView {
     fn tool_result(&self, event: &SessionEvent) -> ToolResult {
         let images = self.event_images(event);
         let text = tf::visible_result_text(event.text.trim_end(), images.len());
-        ToolResult { error: event.is_error || tf::reports_failure(&text), text: text.into(), truncated: event.truncated, images, blocks: None }
+        let declined = tf::declined_by_user(&event.text);
+        let error = !declined && (event.is_error || tf::reports_failure(&text));
+        let persisted = if error || declined { None } else { tf::persisted_output(&text) };
+        ToolResult { error, text: text.into(), truncated: event.truncated, images, blocks: None, declined, persisted }
     }
 
     fn push_tool(&mut self, event: &SessionEvent, entry: ToolEntry) -> (usize, usize, Option<usize>) {
@@ -1450,9 +1453,9 @@ impl SessionView {
         } else if message.interrupts() {
             "Next"
         } else {
-            "Queued"
+            "Up next"
         };
-        let from = (message.kind != "person").then(|| message.sender());
+        let from = message.tag();
         let pending = message.pending();
         let held = pending && message.state_detail == "waiting for the terminal draft";
         let problem = delivery_problem(&message);
@@ -1485,16 +1488,19 @@ impl SessionView {
                 d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
             })
             .when(!busy && pending, |d| {
-                d.child(button(("queued-cancel", index), "Cancel").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))))
+                d.child(
+                    crate::ui::icon_button(("queued-cancel", index), crate::ui::Icon::X, theme)
+                        .tooltip(items::tip("Remove"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))),
+                )
             })
             .when(!problem.is_empty(), |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.warning).child(problem)))
-            .when(held, |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.faint).child("Waits until the text typed in the terminal is sent or cleared")))
+            .when(held, |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.faint).child(TERMINAL_DRAFT_NOTE)))
             .into_any_element()
     }
 
     fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let expired = message.status == "expired";
-        let hint = if expired { "Not delivered within 24 h".to_string() } else { message_state_text(&message) };
+        let hint = format!("Not sent · {}", message_state_text(&message));
         let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
         div()
             .id(("troubled", index))
@@ -1508,13 +1514,13 @@ impl SessionView {
             .bg(theme.user_bg)
             .tooltip(items::tip(hint))
             .child(if busy { items::spinner(SharedString::from(format!("troubled-spin-{index}")), 12., theme.faint) } else { crate::ui::icon(crate::ui::Icon::Alert, 13., theme.danger).into_any_element() })
-            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.danger).child(if expired { "Expired" } else { "Not sent" }))
+            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.danger).child("Not sent"))
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
             .when(!busy, |d| {
-                d.child(button(("troubled-again", index), "Send again").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_again(again_id.clone(), cx))))
+                d.child(button(("troubled-again", index), "Retry").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_again(again_id.clone(), cx))))
                     .child(
                         crate::ui::icon_button(("troubled-dismiss", index), crate::ui::Icon::X, theme)
-                            .tooltip(items::tip("Dismiss"))
+                            .tooltip(items::tip("Remove"))
                             .on_click(cx.listener(move |this, _, _, cx| this.dismiss_message(dismiss_id.clone(), cx))),
                     )
             })
@@ -1628,17 +1634,22 @@ fn delivery_problem(message: &api::QueuedMessage) -> String {
     }
 }
 
+const TERMINAL_DRAFT_NOTE: &str = "Waits until the text typed in the terminal is sent or cleared";
+
 fn message_state_text(message: &api::QueuedMessage) -> String {
+    let detail = message.state_detail.trim();
     match message.status.as_str() {
-        "expired" => "Expired".into(),
-        "failed" if message.error.is_empty() => "Failed".into(),
-        "failed" => format!("Failed: {}", message.error),
-        "delivering" if message.state_detail.is_empty() => "Sending…".into(),
-        "delivering" => message.state_detail.clone(),
-        _ if message.state_detail == "waiting for the terminal draft" => "Waits until the text typed in the terminal is sent or cleared".into(),
-        _ if message.interrupts() && message.state_detail.is_empty() => "Interrupting Claude".into(),
-        _ if message.state_detail.is_empty() => "Waits for the current turn".into(),
-        _ => message.state_detail.clone(),
+        "expired" => "Not delivered within 24 hours".into(),
+        "failed" if message.error.is_empty() => "Could not be delivered".into(),
+        "failed" => upper_first(&message.error),
+        "delivering" if detail.is_empty() => "Sending…".into(),
+        "delivering" => upper_first(detail),
+        _ if detail == "waiting for the terminal draft" => TERMINAL_DRAFT_NOTE.into(),
+        _ if detail == "paused after you stopped Claude" => "Paused after you stopped Claude".into(),
+        _ if detail == "Claude is working" => "Sends when Claude finishes".into(),
+        _ if message.interrupts() && detail.is_empty() => "Interrupting Claude".into(),
+        _ if detail.is_empty() => "Sends when Claude finishes".into(),
+        _ => upper_first(detail),
     }
 }
 
@@ -1652,9 +1663,8 @@ fn queue_detail(message: &api::QueuedMessage) -> String {
         _ => "",
     };
     let source = if !source.is_empty() && message.kind == "person" { format!(" · {source}") } else { String::new() };
-    let order = if message.interrupts() { "sent as soon as Claude stops" } else { "sent one at a time, after the current turn" };
     let ago = crate::time::ago_phrase(&message.created_at);
-    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message), order.to_string()].into_iter().filter(|p| !p.is_empty()).collect();
+    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message)].into_iter().filter(|p| !p.is_empty()).collect();
     parts.join(" · ")
 }
 

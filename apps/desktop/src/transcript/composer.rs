@@ -68,6 +68,7 @@ pub struct ComposeState {
     menu_index: usize,
     menu_dismissed_for: Option<String>,
     stopping: bool,
+    stopping_slow: bool,
     send_when_ready: Option<&'static str>,
     pub dragging: bool,
 }
@@ -85,6 +86,7 @@ impl ComposeState {
             menu_index: 0,
             menu_dismissed_for: None,
             stopping: false,
+            stopping_slow: false,
             send_when_ready: None,
             dragging: false,
         }
@@ -399,13 +401,26 @@ impl SessionView {
         }
         let Some(store) = self.store.clone() else { return };
         self.compose.stopping = true;
+        self.compose.stopping_slow = false;
         cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                if this.compose.stopping {
+                    this.compose.stopping_slow = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         let path = format!("{}/interrupt", api::session_path(&self.sandbox_id, &self.session_id));
         let task = store.update(cx, |store, cx| store.call(cx, move |c| c.post_unit(&path, json!({}))));
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
                 this.compose.stopping = false;
+                this.compose.stopping_slow = false;
                 if let Some(store) = this.store.clone() {
                     let sandbox_id = this.sandbox_id.clone();
                     store.update(cx, |store, cx| match result {
@@ -699,7 +714,7 @@ impl SessionView {
             );
         }
         let dragging = self.compose.dragging;
-        let stopping = self.compose.stopping;
+        let stopping = self.compose.stopping && self.compose.stopping_slow;
         let keys_open = self.compose.keys_open;
         let tool = |id: &'static str, icon: &'static str, active: bool, theme: &Theme| {
             let (hover, color) = (theme.hover, if active { theme.text } else { theme.muted });

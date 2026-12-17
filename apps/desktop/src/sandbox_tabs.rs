@@ -334,13 +334,12 @@ impl Workspace {
             );
             for (i, port) in ports.iter().enumerate() {
                 let listener = listening.as_ref().and_then(|l| l.iter().find(|l| l.port == port.port).cloned());
-                let busy = self.sandbox_ui.port_busy.contains(&port.port);
                 let link = if port.public { Some(port.url.clone()) } else { self.sandbox_ui.signed.get(&port.port).cloned() };
                 let number = port.port;
                 let id = sandbox.id.clone();
                 let (toggle_id, copy_id, open_id, remove_id) = (id.clone(), id.clone(), id.clone(), id.clone());
                 let (copy_port, open_port) = (port.clone(), port.clone());
-                let public = port.public;
+                let public = port.public != self.sandbox_ui.port_flipping.contains(&number);
                 let copy_key = format!("port-{number}");
                 let is_copied = copied == copy_key;
                 card = card.child(
@@ -375,17 +374,19 @@ impl Workspace {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(parts::switch(("port-public", i), public, busy, &theme).on_click(cx.listener(move |this, _, _, cx| {
+                                .child(parts::switch(("port-public", i), public, false, &theme).on_click(cx.listener(move |this, _, _, cx| {
                                     if this.sandbox_ui.port_busy.contains(&number) {
                                         return;
                                     }
                                     this.sandbox_ui.port_busy.insert(number);
+                                    this.sandbox_ui.port_flipping.insert(number);
                                     this.host_port(
                                         toggle_id.clone(),
                                         number,
                                         !public,
                                         move |this, result, cx| {
                                             this.sandbox_ui.port_busy.remove(&number);
+                                            this.sandbox_ui.port_flipping.remove(&number);
                                             this.store.update(cx, |store, cx| match result {
                                                 Ok(_) => store.toast(format!("Port {number} is now {}", if public { "private" } else { "public" }), None, false, cx),
                                                 Err(error) => store.toast("Could not change access", Some(error), true, cx),

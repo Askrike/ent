@@ -12,10 +12,12 @@ use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 
 const ANSWER_GRACE: Duration = Duration::from_secs(5);
 const POLL_EVERY: Duration = Duration::from_millis(1500);
+const SLOW_PROMPT: Duration = Duration::from_millis(300);
 
 pub struct BannerState {
     pub prompt: Option<SessionPrompt>,
     loaded: bool,
+    loading_since: Option<Instant>,
     answered: Option<(String, String, Instant)>,
     closed: bool,
     closes_at: Option<Instant>,
@@ -38,7 +40,7 @@ impl BannerState {
             }
             _ => {}
         });
-        Self { prompt: None, loaded: false, answered: None, closed: false, closes_at: None, typing: false, sending: false, typed, poll: None, _subscription: Some(subscription) }
+        Self { prompt: None, loaded: false, loading_since: None, answered: None, closed: false, closes_at: None, typing: false, sending: false, typed, poll: None, _subscription: Some(subscription) }
     }
 }
 
@@ -84,6 +86,14 @@ impl SessionView {
         }
         if self.banner.poll.is_some() {
             return;
+        }
+        if !self.banner.loaded {
+            self.banner.loading_since = Some(Instant::now());
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SLOW_PROMPT).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
         }
         self.banner.poll = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -307,6 +317,9 @@ impl SessionView {
             return Some(settled(icon, content, &theme).into_any_element());
         }
         if !self.banner.loaded {
+            if self.banner.loading_since.is_some_and(|since| since.elapsed() < SLOW_PROMPT) {
+                return None;
+            }
             return Some(settled("help", div().child("Reading what Claude is asking…").into_any_element(), &theme).into_any_element());
         }
         let activity = self.current_activity().filter(|a| format::card_kind(&a.tool).is_none()).cloned();

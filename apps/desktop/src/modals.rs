@@ -429,9 +429,8 @@ impl SaveTemplateModal {
                 InputEvent::Submit => this.submit(cx),
                 InputEvent::Cancel => this.close(cx),
                 InputEvent::Changed => {
-                    let lower = this.name.read(cx).text().to_lowercase();
-                    if lower != this.name.read(cx).text() {
-                        this.name.update(cx, |input, cx| input.set_text(lower, cx));
+                    if this.name.read(cx).text().chars().any(|c| c.is_uppercase()) {
+                        this.name.update(cx, |input, cx| input.lowercase_in_place(cx));
                     }
                     this.prefill(cx);
                     cx.notify();

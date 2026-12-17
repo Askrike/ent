@@ -101,6 +101,10 @@ pub fn updated(session: &Session) -> i64 {
     parse_rfc3339(&session.updated_at).unwrap_or_default()
 }
 
+pub fn started(session: &Session) -> i64 {
+    parse_rfc3339(if session.started_at.is_empty() { &session.updated_at } else { &session.started_at }).unwrap_or_default()
+}
+
 pub struct Family<'a> {
     pub root: &'a Session,
     pub members: Vec<&'a Session>,

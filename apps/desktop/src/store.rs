@@ -142,6 +142,7 @@ pub struct Store {
     pub loaded: bool,
     pub routines_loaded: bool,
     pub load_error: Option<String>,
+    pub fixed_sizes: bool,
     pub link: Link,
     pub toast: Option<Toast>,
     pub revision: u64,
@@ -204,6 +205,7 @@ impl Store {
             loaded: false,
             routines_loaded: false,
             load_error: None,
+            fixed_sizes: false,
             link: Link::Idle,
             toast: None,
             revision: 0,
@@ -557,6 +559,7 @@ impl Store {
     fn apply_status(&mut self, status: api::SignedInStatus) {
         self.settings_links = status.settings_links.into_iter().filter(api::ServerLink::web).collect();
         self.ext_pages = api::settings_pages(status.pages);
+        self.fixed_sizes = status.fixed_sizes;
     }
 
     pub fn load_status(&mut self, cx: &mut Context<Self>) {
@@ -1276,12 +1279,7 @@ impl Store {
                     done(this, sandbox, cx);
                 }
                 Err(error) if error.unauthorized() => this.fail("Could not create the sandbox", error, cx),
-                Err(error) => {
-                    if error.link.is_some() {
-                        this.fail("Could not create the sandbox", error.clone(), cx);
-                    }
-                    failed(this, error, cx);
-                }
+                Err(error) => failed(this, error, cx),
             })
             .ok();
         })

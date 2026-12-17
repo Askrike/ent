@@ -33,7 +33,7 @@ pub struct Choice {
 }
 
 pub enum Kind {
-    Rename { sandbox_id: String },
+    Rename { sandbox_id: String, current: String },
     Fork { sandbox_id: String, name: String, running: bool },
     Delete { sandbox_id: String, name: String, offline_worker: Option<String> },
     Power { sandbox_id: String, name: String, restart: bool },
@@ -55,6 +55,7 @@ pub struct Dialog {
     note: Option<SharedString>,
     hint: Option<SharedString>,
     confirm_focus: FocusHandle,
+    opened_at: std::time::Instant,
     _subscription: Subscription,
 }
 
@@ -63,7 +64,7 @@ impl EventEmitter<DialogEvent> for Dialog {}
 impl Dialog {
     fn build(kind: Kind, input: Entity<TextInput>, choices: Vec<Choice>, selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let subscription = cx.subscribe_in(&input, window, |this: &mut Self, _, event, _, cx| match event {
-            InputEvent::Submit => this.confirm(cx),
+            InputEvent::Submit if !this.just_opened() => this.confirm(cx),
             InputEvent::Cancel => cx.emit(DialogEvent::Dismiss),
             _ => {}
         });
@@ -73,7 +74,11 @@ impl Dialog {
         } else {
             input.read(cx).focus_handle(cx).focus(window, cx);
         }
-        Self { kind, input, choices, selected, note: None, hint: None, confirm_focus, _subscription: subscription }
+        Self { kind, input, choices, selected, note: None, hint: None, confirm_focus, opened_at: std::time::Instant::now(), _subscription: subscription }
+    }
+
+    fn just_opened(&self) -> bool {
+        self.opened_at.elapsed() < std::time::Duration::from_millis(500)
     }
 
     pub fn power(sandbox_id: String, name: String, restart: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -88,13 +93,14 @@ impl Dialog {
 
     pub fn rename(sandbox_id: String, current: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let current = current.to_string();
+        let text = current.clone();
         let input = cx.new(|cx| {
             let mut input = TextInput::new(cx, "New name");
-            input.set_text(current, cx);
+            input.set_text(text, cx);
             input.select_all_text(cx);
             input
         });
-        Self::build(Kind::Rename { sandbox_id }, input, Vec::new(), 0, window, cx)
+        Self::build(Kind::Rename { sandbox_id, current }, input, Vec::new(), 0, window, cx)
     }
 
     pub fn fork(sandbox_id: String, name: String, running: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -132,9 +138,12 @@ impl Dialog {
     fn confirm(&mut self, cx: &mut Context<Self>) {
         let text = self.input.read(cx).text().trim().to_string();
         match &self.kind {
-            Kind::Rename { sandbox_id } => {
+            Kind::Rename { sandbox_id, current } => {
                 if text.is_empty() {
                     return;
+                }
+                if text == current.trim() {
+                    return cx.emit(DialogEvent::Dismiss);
                 }
                 cx.emit(DialogEvent::Rename { sandbox_id: sandbox_id.clone(), name: text });
             }
@@ -271,7 +280,7 @@ impl Render for Dialog {
             .key_context("Dialog")
             .when(confirm_only, |d| {
                 d.track_focus(&self.confirm_focus).on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| match event.keystroke.key.as_str() {
-                    "enter" => this.confirm(cx),
+                    "enter" if !event.is_held && !this.just_opened() => this.confirm(cx),
                     "escape" => cx.emit(DialogEvent::Dismiss),
                     _ => {}
                 }))

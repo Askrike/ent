@@ -530,7 +530,13 @@ impl Render for NewSession {
         let focused = self.is_focused(window, cx);
         let target = self.target(cx);
         let loaded = self.store.read(cx).loaded || self.store.read(cx).has_cached_data();
-        let note: Option<String> = if !loaded { Some("Loading your sandboxes…".to_string()) } else { match target.as_ref().map(|(t, label)| (t.clone(), label.clone())) {
+        let load_error = self.store.read(cx).load_error.clone();
+        let note: Option<String> = if !loaded {
+            Some(match load_error {
+                Some(error) => format!("Could not load your sandboxes: {error}"),
+                None => "Loading your sandboxes…".to_string(),
+            })
+        } else { match target.as_ref().map(|(t, label)| (t.clone(), label.clone())) {
             Some((SessionTarget::Stopped(_), label)) => Some(format!("{} is stopped. It starts when you send your first message.", label.trim_end_matches(" (stopped)"))),
             Some((SessionTarget::New, _)) => Some(match crate::store::first_sandbox_price(&self.store.read(cx).sizes) {
                 Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),

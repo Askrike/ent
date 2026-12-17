@@ -152,7 +152,7 @@ fn server_default_size(sizes: &[Size]) -> String {
     sizes.first().map(|s| s.name.clone()).unwrap_or_else(|| DEFAULT_SIZE.into())
 }
 
-pub fn preferred_size(sizes: &[Size], workers: &[&Worker], room: Option<Need>) -> String {
+pub fn preferred_size(sizes: &[Size], workers: &[&Worker], room: Option<Need>, custom_allowed: bool) -> String {
     let fallback = server_default_size(sizes);
     if workers.is_empty() && room.is_none() {
         return fallback;
@@ -167,6 +167,9 @@ pub fn preferred_size(sizes: &[Size], workers: &[&Worker], room: Option<Need>) -
     if fitting.is_empty() {
         let smallest = sizes.iter().min_by_key(|s| s.memory_mb);
         let custom_fits = quota_problem(MINIMUM, room).is_none() && (workers.is_empty() || fit_problem(MIN_MEMORY_MB, workers, MIN_DISK_GB).is_none());
+        if !custom_allowed {
+            return smallest.map(|s| s.name.clone()).unwrap_or(fallback);
+        }
         return match smallest {
             Some(smallest) if !custom_fits => smallest.name.clone(),
             _ => CUSTOM.into(),
@@ -203,11 +206,28 @@ pub fn custom_size_problem(size: Need) -> Option<String> {
     None
 }
 
+pub fn closest_fixed_size(template: &Template, sizes: &[Size]) -> Option<String> {
+    let roomy = sizes.iter().filter(|s| s.cpus >= template.cpus && s.memory_mb >= template.memory_mb && s.disk_gb >= template.disk_gb);
+    if let Some(least) = roomy.min_by_key(|s| s.memory_mb) {
+        return Some(least.name.clone());
+    }
+    sizes.iter().find(|s| s.name == template.size).or_else(|| sizes.iter().max_by_key(|s| s.memory_mb)).map(|s| s.name.clone())
+}
+
+pub fn largest_fixed_size_within(sizes: &[Size], limit: Need) -> Option<String> {
+    sizes
+        .iter()
+        .filter(|s| s.cpus as f64 <= limit.cpus && s.memory_mb as f64 <= limit.memory_mb && s.disk_gb as f64 <= limit.disk_gb)
+        .max_by_key(|s| s.memory_mb)
+        .map(|s| s.name.clone())
+}
+
 fn size_blurb(name: &str) -> &'static str {
     match name {
         "small" => "Scripts and quick fixes",
         "medium" => "Most agent sessions",
         "large" => "Big builds and test suites",
+        "xlarge" => "The heaviest builds and many agents at once",
         _ => "",
     }
 }
@@ -277,6 +297,10 @@ pub struct NewSandboxDialog {
     active_repo: Option<usize>,
     pending: bool,
     error: Option<String>,
+    error_link: Option<crate::api::ServerLink>,
+    clean: bool,
+    custom_allowed: bool,
+    opened_at: std::time::Instant,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -284,10 +308,10 @@ impl EventEmitter<NewSandboxEvent> for NewSandboxDialog {}
 
 impl NewSandboxDialog {
     pub fn new(store: Entity<Store>, initial_from: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (sizes, room, github_installed, templates) = {
+        let (sizes, room, github_installed, templates, custom_allowed) = {
             let s = store.read(cx);
             let templates = s.templates_loaded.then(|| usable_templates(&s.templates));
-            (s.sizes.clone(), quota_room(s.me.as_ref(), &s.sandboxes), s.integrations.as_ref().is_some_and(|i| i.github.installed), templates)
+            (s.sizes.clone(), quota_room(s.me.as_ref(), &s.sandboxes), s.integrations.as_ref().is_some_and(|i| i.github.installed), templates, !s.fixed_sizes)
         };
         let name = cx.new(|cx| TextInput::new(cx, "optional, like mossy-oak"));
         let cpus = cx.new(|cx| TextInput::new(cx, "1"));
@@ -306,6 +330,8 @@ impl NewSandboxDialog {
             room,
             github_installed,
             templates,
+            custom_allowed,
+            opened_at: std::time::Instant::now(),
             from: String::new(),
             size: String::new(),
             size_chosen: false,
@@ -321,9 +347,11 @@ impl NewSandboxDialog {
             active_repo: None,
             pending: false,
             error: None,
+            error_link: None,
+            clean: false,
             _subscriptions: subscriptions,
         };
-        dialog.size = preferred_size(&dialog.sizes, &dialog.target_workers(), dialog.room);
+        dialog.size = preferred_size(&dialog.sizes, &dialog.target_workers(), dialog.room, dialog.custom_allowed);
         if dialog.size == CUSTOM {
             let fit = fitting_custom_size(&dialog.target_workers(), dialog.room, None);
             dialog.set_custom(fit, cx);
@@ -339,7 +367,7 @@ impl NewSandboxDialog {
             this.update(cx, |this, cx| {
                 this.workers = workers;
                 if !this.size_chosen && this.from.is_empty() {
-                    this.size = preferred_size(&this.sizes, &this.target_workers(), this.room);
+                    this.size = preferred_size(&this.sizes, &this.target_workers(), this.room, this.custom_allowed);
                     if this.size == CUSTOM {
                         let fit = fitting_custom_size(&this.target_workers(), this.room, None);
                         this.set_custom(fit, cx);
@@ -387,9 +415,8 @@ impl NewSandboxDialog {
             InputEvent::Cancel => cx.emit(NewSandboxEvent::Dismiss),
             InputEvent::Changed => {
                 if field == Field::Name {
-                    let text = self.name.read(cx).text().to_string();
-                    if text.chars().any(|c| c.is_uppercase()) {
-                        self.name.update(cx, |input, cx| input.set_text(text.to_lowercase(), cx));
+                    if self.name.read(cx).text().chars().any(|c| c.is_uppercase()) {
+                        self.name.update(cx, |input, cx| input.lowercase_in_place(cx));
                     }
                 }
                 if field == Field::Repo {
@@ -412,7 +439,8 @@ impl NewSandboxDialog {
                 cx.notify();
             }
             InputEvent::Submit if field == Field::Repo => self.repo_enter(cx),
-            InputEvent::Submit => self.submit(cx),
+            InputEvent::Submit if self.opened_at.elapsed() >= std::time::Duration::from_millis(500) => self.submit(cx),
+            InputEvent::Submit => {}
             _ => {}
         }
         let _ = window;
@@ -547,9 +575,11 @@ impl NewSandboxDialog {
         self.from = name;
         if let Some(template) = self.chosen_template().cloned() {
             let named = self.sizes.iter().find(|s| s.name == template.size && s.cpus == template.cpus && s.memory_mb == template.memory_mb && s.disk_gb == template.disk_gb);
-            match named {
-                Some(size) => self.size = size.name.clone(),
-                None => {
+            let closest = if self.custom_allowed { None } else { closest_fixed_size(&template, &self.sizes) };
+            match (named, closest) {
+                (Some(size), _) => self.size = size.name.clone(),
+                (None, Some(closest)) => self.size = closest,
+                (None, None) => {
                     self.size = CUSTOM.into();
                     let custom = Need {
                         cpus: if template.cpus > 0 { template.cpus as f64 } else { 1. },
@@ -560,7 +590,7 @@ impl NewSandboxDialog {
                 }
             }
         } else {
-            self.size = preferred_size(&self.sizes, &self.target_workers(), self.room);
+            self.size = preferred_size(&self.sizes, &self.target_workers(), self.room, self.custom_allowed);
             if self.size == CUSTOM {
                 let fit = fitting_custom_size(&self.target_workers(), self.room, None);
                 self.set_custom(fit, cx);
@@ -613,6 +643,7 @@ impl NewSandboxDialog {
         if self.pending {
             return;
         }
+        self.error_link = None;
         let template = self.chosen_template().cloned();
         if template.is_none() && !self.repo_query.read(cx).text().trim().is_empty() && !self.add_typed_repo(cx) {
             if self.visible_repos(cx).is_empty() {
@@ -655,6 +686,9 @@ impl NewSandboxDialog {
             if !self.repos.is_empty() {
                 body.insert("repos".into(), json!(self.repos));
             }
+            if self.clean {
+                body.insert("clean".into(), json!(true));
+            }
         }
         let dialog = cx.entity().downgrade();
         let failed_dialog = dialog.clone();
@@ -682,11 +716,17 @@ impl NewSandboxDialog {
         self.pending = false;
         let mut message = error.message.clone();
         if let Some(fits) = &error.fits {
-            self.size = CUSTOM.into();
-            self.set_custom(Need::of(fits), cx);
-            message = format!("{}. The custom size is now the largest that fits.", message.trim_end_matches('.'));
+            if self.custom_allowed {
+                self.size = CUSTOM.into();
+                self.set_custom(Need::of(fits), cx);
+                message = format!("{}. The custom size is now the largest that fits.", message.trim_end_matches('.'));
+            } else if let Some(fitting) = largest_fixed_size_within(&self.sizes, Need::of(fits)).filter(|name| *name != self.size) {
+                message = format!("{}. The size is now {fitting}, the largest that fits.", message.trim_end_matches('.'));
+                self.size = fitting;
+            }
         }
         self.error = Some(message);
+        self.error_link = error.link.clone();
         cx.notify();
     }
 
@@ -720,17 +760,18 @@ impl NewSandboxDialog {
         let template = self.chosen_template();
         let hint = match (template, &self.templates) {
             (Some(t), _) => format!(
-                "A copy of {} {}{}.",
+                "A copy of {} {}{}.{}",
                 t.name,
                 version_label(t.version),
-                if t.setup.is_empty() { "" } else { ", then its setup command runs once after the first boot" }
+                if t.setup.is_empty() { "" } else { ", then its setup command runs once after the first boot" },
+                if t.clean { " It is clean: none of your credentials reach it." } else { "" }
             ),
             (None, Some(list)) if list.is_empty() => "Save a prepared sandbox as a template to start new ones from it.".into(),
             _ => "Ubuntu 24.04 with Claude Code. Pick a template to start from a prepared disk instead.".into(),
         };
         let mut options: Vec<(String, String)> = vec![(String::new(), "Blank image".into())];
         for t in self.templates.as_deref().unwrap_or_default() {
-            options.push((t.name.clone(), format!("Template {} · {}", t.name, version_label(t.version))));
+            options.push((t.name.clone(), format!("Template {} · {}{}", t.name, version_label(t.version), if t.clean { " · clean" } else { "" })));
         }
         let chips = if self.templates.is_none() {
             div().text_size(px(12.5)).text_color(theme.faint).child("Loading templates…")
@@ -796,7 +837,7 @@ impl NewSandboxDialog {
                 ui::picker("new-sandbox-worker", Some(Icon::Sandbox), label, "", &theme).h(px(32.)).on_click(cx.listener(move |this, _, _, cx| {
                     this.placement = next.clone();
                     if !this.size_chosen {
-                        this.size = preferred_size(&this.sizes, &this.target_workers(), this.room);
+                        this.size = preferred_size(&this.sizes, &this.target_workers(), this.room, this.custom_allowed);
                     }
                     cx.notify();
                 })),
@@ -843,10 +884,12 @@ impl NewSandboxDialog {
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_size(name.clone(), cx))),
             );
         }
-        cards = cards.child(
-            self.size_card(self.sizes.len(), "Custom".into(), vec!["Pick vCPU, memory and disk".into()], "From 1 vCPU, 1 GB memory and 20 GB disk".into(), false, self.size == CUSTOM, &theme)
-                .on_click(cx.listener(|this, _, _, cx| this.start_custom(cx))),
-        );
+        if self.custom_allowed {
+            cards = cards.child(
+                self.size_card(self.sizes.len(), "Custom".into(), vec!["Pick vCPU, memory and disk".into()], "From 1 vCPU, 1 GB memory and 20 GB disk".into(), false, self.size == CUSTOM, &theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.start_custom(cx))),
+            );
+        }
         let custom = self.custom_size(cx);
         let template_disk = self.chosen_template().map(|t| t.disk_gb).filter(|d| *d > 0);
         div()
@@ -869,6 +912,48 @@ impl NewSandboxDialog {
             .when(self.size == CUSTOM && custom.memory_mb > 0. && custom.memory_mb < DESKTOP_MEMORY_GB * 1024., |d| {
                 d.child(Self::hint(format!("Claude Code and the desktop browser together need at least {DESKTOP_MEMORY_GB} GB of memory; with less they run out and hang."), &theme))
             })
+    }
+
+    fn render_clean(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if self.chosen_template().is_some() {
+            return None;
+        }
+        let theme = *cx.theme();
+        let checked = self.clean;
+        let check = div()
+            .id("new-sandbox-clean")
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(13.))
+            .text_color(theme.text)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.clean = !this.clean;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .size(px(14.))
+                    .flex_none()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(if checked { theme.accent } else { theme.border_strong })
+                    .bg(if checked { theme.accent } else { theme.app })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(checked, |d| d.child(ui::icon(Icon::Check, 10., theme.accent_text))),
+            )
+            .child("Clean sandbox");
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .child(check)
+                .child(Self::hint("None of your credentials: no Claude sign-in, GitHub access, Settings variables, apps or saved logins. For automated agents. Forks and templates of it stay clean.", &theme)),
+        )
     }
 
     fn render_repos(&self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
@@ -1053,7 +1138,24 @@ impl Render for NewSandboxDialog {
             .child(name_row)
             .child(self.render_size(window, cx))
             .child(self.render_repos(window, cx))
-            .when_some(self.error.clone(), |d, error| d.child(div().text_size(px(12.5)).text_color(theme.danger).child(error)));
+            .children(self.render_clean(cx))
+            .when_some(self.error.clone(), |d, error| {
+                let link = self.error_link.clone();
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .text_size(px(12.5))
+                        .text_color(theme.danger)
+                        .child(error)
+                        .when_some(link, |d, link| {
+                            let href = link.href.clone();
+                            d.child(div().id("new-sandbox-error-link").text_color(theme.link).cursor_pointer().child(link.label.clone()).on_click(move |_, _, cx| cx.open_url(&href)))
+                        }),
+                )
+            });
         div()
             .key_context("Dialog")
             .on_action(cx.listener(|this, _: &NextChoice, window, cx| this.move_focus(1, window, cx)))
@@ -1131,19 +1233,19 @@ mod tests {
     #[test]
     fn default_size_falls_back_to_the_largest_that_fits() {
         let roomy = worker(64 * 1024, 500);
-        assert_eq!(preferred_size(&sizes(), &[&roomy], None), "medium");
+        assert_eq!(preferred_size(&sizes(), &[&roomy], None, true), "medium");
         let tight = worker(64 * 1024, 40);
         assert_eq!(fit_problem(8192., &[&tight], 50.).as_deref(), Some("Needs 50 GB disk, 35 GB free"));
-        assert_eq!(preferred_size(&sizes(), &[&tight], None), "small");
+        assert_eq!(preferred_size(&sizes(), &[&tight], None, true), "small");
         let full = worker(512, 500);
-        assert_eq!(preferred_size(&sizes(), &[&full], None), "small");
-        assert_eq!(preferred_size(&sizes(), &[], None), "medium");
+        assert_eq!(preferred_size(&sizes(), &[&full], None, true), "small");
+        assert_eq!(preferred_size(&sizes(), &[], None, true), "medium");
     }
 
     #[test]
     fn quotas_limit_the_default_and_explain_themselves() {
         let room = Some(Need { cpus: 2., memory_mb: 4096., disk_gb: 100. });
-        assert_eq!(preferred_size(&sizes(), &[], room), "small");
+        assert_eq!(preferred_size(&sizes(), &[], room, true), "small");
         assert_eq!(quota_problem(Need { cpus: 4., memory_mb: 8192., disk_gb: 50. }, room).as_deref(), Some("Over your limit: 2 vCPU left"));
     }
 

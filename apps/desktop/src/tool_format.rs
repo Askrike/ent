@@ -326,6 +326,43 @@ pub fn reports_failure(text: &str) -> bool {
     serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("success").cloned()) == Some(Value::Bool(false))
 }
 
+const DECLINED_TOOL_TEXT: &str = "The user doesn't want to proceed with this tool use.";
+
+pub fn declined_by_user(text: &str) -> bool {
+    text.trim_start().starts_with(DECLINED_TOOL_TEXT)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PersistedOutput {
+    pub size: String,
+    pub path: String,
+    pub preview_size: String,
+    pub preview: String,
+}
+
+impl PersistedOutput {
+    pub fn note(&self) -> String {
+        format!("The output was {}, so Claude Code saved it to {} and showed the first {}.", self.size, self.path, self.preview_size)
+    }
+}
+
+pub fn persisted_output(text: &str) -> Option<PersistedOutput> {
+    let rest = text.trim().strip_prefix("<persisted-output>")?.trim_start().strip_prefix("Output too large (")?;
+    let (size, rest) = rest.split_once(')')?;
+    let rest = rest.strip_prefix(". Full output saved to: ")?;
+    let path_end = rest.find(char::is_whitespace)?;
+    let (path, rest) = rest.split_at(path_end);
+    let rest = rest.trim_start().strip_prefix("Preview (first ")?;
+    let (preview_size, rest) = rest.split_once(')')?;
+    let body = rest.strip_prefix(":\n")?.strip_suffix("</persisted-output>")?;
+    let body = body.strip_suffix('\n').unwrap_or(body);
+    let preview = body.strip_suffix("\n...").unwrap_or(body);
+    if size.is_empty() || path.is_empty() || preview_size.is_empty() {
+        return None;
+    }
+    Some(PersistedOutput { size: size.into(), path: path.into(), preview_size: preview_size.into(), preview: preview.into() })
+}
+
 pub struct GroupTool<'a> {
     pub tool: &'a str,
     pub input: &'a str,
@@ -541,12 +578,13 @@ pub fn from_label(kind: &str, sender: &str, routine: &str) -> Option<(Icon, Stri
     let label = match kind {
         "person" | "" => return None,
         "reminder" => "from reminder".to_string(),
+        "routine" if !sender.is_empty() && sender != routine => format!("from routine · {sender}"),
         "routine" if routine.is_empty() => "from a routine".into(),
         "routine" => format!("from routine · {}", human_name(routine)),
         "slack" if sender.is_empty() => "from Slack".into(),
         "slack" => format!("from Slack · {sender}"),
-        "session" | "peer" if sender.is_empty() => "from another session".into(),
-        "session" | "peer" => format!("from session · {sender}"),
+        "session" | "peer" if sender.is_empty() => "Message from another session".into(),
+        "session" | "peer" => format!("Message from {sender}"),
         _ if !sender.is_empty() => format!("from {sender}"),
         "api" => "from the API".into(),
         _ => return None,
@@ -598,6 +636,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_saved_large_output_as_preview_and_path() {
+        let text = "<persisted-output>\nOutput too large (340.7KB). Full output saved to: /home/user/.claude/projects/x/tool-results/b.txt\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>";
+        let persisted = persisted_output(text).unwrap();
+        assert_eq!(persisted.size, "340.7KB");
+        assert_eq!(persisted.path, "/home/user/.claude/projects/x/tool-results/b.txt");
+        assert_eq!(persisted.preview_size, "2KB");
+        assert_eq!(persisted.preview, "1\n2");
+        assert_eq!(persisted_output("1\n2\n3"), None);
+    }
+
+    #[test]
+    fn spots_a_step_the_user_declined() {
+        assert!(declined_by_user("The user doesn't want to proceed with this tool use. The tool use was rejected"));
+        assert!(!declined_by_user("Exit code 1"));
+    }
+
+    #[test]
     fn phrases_match_the_web() {
         let bash = r#"{"command":"ls -la","description":"List files"}"#;
         assert_eq!(tool_phrase("Bash", bash, Status::Done), "List files");
@@ -635,6 +690,8 @@ mod tests {
         assert_eq!(text, "look");
         assert_eq!(files, vec![SentFile { dir: "20261216-101010-abcdef".into(), name: "shot.png".into() }]);
         assert_eq!(from_label("routine", "", "nightly-qa").unwrap().1, "from routine · Nightly qa");
+        assert_eq!(from_label("routine", "us-routines-manual", "us-routines-manual").unwrap().1, "from routine · Us routines manual");
+        assert_eq!(from_label("routine", "Nightly CI check", "check-ci").unwrap().1, "from routine · Nightly CI check");
         assert_eq!(from_label("api", "", "").unwrap().1, "from the API");
         assert_eq!(format_elapsed(75), "1m 15s");
     }

@@ -351,13 +351,14 @@ impl SettingsPage {
             return div().text_size(px(13.)).text_color(if message.is_some() { theme.danger } else { theme.faint }).child(message.unwrap_or_else(|| "Loading…".into())).into_any_element();
         };
         let query = self.inputs.apps_search.read(cx).text().to_string();
-        let all_groups = group_apps(&list.apps, &query);
-        if !self.apps.category.is_empty() && !all_groups.iter().any(|g| g.0 == self.apps.category) {
+        let every_group = group_apps(&list.apps, "");
+        let all_groups = if query.trim().is_empty() { every_group.clone() } else { group_apps(&list.apps, &query) };
+        if !self.apps.category.is_empty() && !every_group.iter().any(|g| g.0 == self.apps.category) {
             self.apps.category.clear();
         }
         let groups = if self.apps.category.is_empty() { with_all_apps(all_groups.clone()) } else { all_groups.iter().filter(|g| g.0 == self.apps.category).cloned().collect() };
         let mut column = div().flex().flex_col().gap_5();
-        if all_groups.len() >= 2 {
+        if every_group.len() >= 2 {
             let total: usize = all_groups.iter().map(|g| g.2.len()).sum();
             let mut chips = div().flex().flex_wrap().gap_1p5();
             let chip = |key: String, title: String, count: usize, current: &str, cx: &mut Context<Self>| {
@@ -387,8 +388,9 @@ impl SettingsPage {
             };
             let current = self.apps.category.clone();
             chips = chips.child(chip(String::new(), "All".into(), total, &current, cx));
-            for (key, title, apps) in &all_groups {
-                chips = chips.child(chip(key.clone(), title.clone(), apps.len(), &current, cx));
+            for (key, title, _) in &every_group {
+                let count = all_groups.iter().find(|g| g.0 == *key).map_or(0, |g| g.2.len());
+                chips = chips.child(chip(key.clone(), title.clone(), count, &current, cx));
             }
             column = column.child(chips);
         }
@@ -408,7 +410,7 @@ impl SettingsPage {
                         .gap_2()
                         .child(glyph(Glyph::Plug, 20., theme.muted))
                         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(if query.is_empty() { "No apps yet".to_string() } else { format!("No app matches “{query}”") }))
-                        .child(div().text_size(px(12.5)).text_color(theme.muted).child("Ask an admin to turn on the app you need.")),
+                        .child(div().text_size(px(12.5)).text_color(theme.muted).child(if query.is_empty() { "Ask an admin to turn on the app you need." } else { "Try another name, or ask an admin to turn on the app you need." })),
                 ),
             );
         }

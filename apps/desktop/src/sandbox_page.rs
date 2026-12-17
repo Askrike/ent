@@ -50,6 +50,7 @@ pub struct SandboxUi {
     pub port_input: Option<Entity<TextInput>>,
     pub port_public: bool,
     pub port_busy: HashSet<u16>,
+    pub port_flipping: HashSet<u16>,
     pub port_pending: bool,
     pub port_error: Option<String>,
     pub signed: HashMap<u16, String>,
@@ -740,6 +741,21 @@ impl Workspace {
                 .when(!sandbox.group.is_empty() && sandbox.group != "default", |d| d.child(parts::badge(sandbox.group.clone(), theme.muted, &theme)))
                 .into_any_element(),
         ));
+        if sandbox.access.is_empty() {
+            let backup = if sandbox.state == "stopped" && !sandbox.worker_offline {
+                let path = format!("{}/backup", api::sandbox_path(&sandbox.id));
+                let store = self.store.clone();
+                div()
+                    .id("sb-backup-tip")
+                    .flex()
+                    .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Save this sandbox's whole disk as a file on your computer; ent restore makes a new sandbox from it")).into())
+                    .child(button("sb-backup", "Download backup").icon(Icon::Download).small().on_click(move |_, _, cx| store.update(cx, |store, cx| store.open_dashboard(&path, cx))))
+                    .into_any_element()
+            } else {
+                div().text_color(theme.muted).child("Stop the sandbox to download its disk as a file").into_any_element()
+            };
+            rows.push(("Backup", backup));
+        }
         if !sandbox.owner.is_empty() {
             let owner = sandbox.owner.clone();
             rows.push((

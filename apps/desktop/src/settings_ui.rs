@@ -95,6 +95,7 @@ pub enum Glyph {
     Monitor,
     FileText,
     ChevronDown,
+    ChevronUp,
 }
 
 impl Glyph {
@@ -130,6 +131,7 @@ impl Glyph {
             Glyph::Monitor => "icons/monitor.svg",
             Glyph::FileText => "icons/fileText.svg",
             Glyph::ChevronDown => "icons/chevronDown.svg",
+            Glyph::ChevronUp => "icons/chevronUp.svg",
         }
     }
 }

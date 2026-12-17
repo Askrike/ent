@@ -40,6 +40,7 @@ pub struct LoginLink {
 pub struct SignedInStatus {
     pub settings_links: Vec<ServerLink>,
     pub pages: Vec<PageRef>,
+    pub fixed_sizes: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -321,11 +322,17 @@ fn error_from(status: u16, body: &str) -> ApiError {
         .unwrap_or_else(|| match status {
             401 => "Your sign-in expired. Sign in again.".to_string(),
             404 => "Not found".to_string(),
-            _ if body.trim().is_empty() => format!("Request failed ({status})"),
-            _ => body.trim().chars().take(200).collect(),
+            _ if is_plain_message(body) => body.trim().to_string(),
+            500.. => format!("The ent server had a problem ({status}). Try again in a moment."),
+            _ => format!("Request failed ({status})"),
         });
     let fits = parsed_fits(body);
     ApiError { status, message, link, fits }
+}
+
+fn is_plain_message(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && trimmed.chars().count() <= 300 && !trimmed.starts_with('<')
 }
 
 fn plain(message: String) -> String {
@@ -592,6 +599,7 @@ pub struct UsageSample {
 pub struct Template {
     pub id: String,
     pub name: String,
+    pub clean: bool,
     pub version: u32,
     pub state: String,
     pub error: String,
@@ -928,6 +936,7 @@ pub struct QueuedMessage {
     pub created_at: String,
     pub error: String,
     pub route: String,
+    pub priority: i64,
 }
 
 impl QueuedMessage {
@@ -947,13 +956,18 @@ impl QueuedMessage {
         self.mode == "interrupt"
     }
 
-    fn rank(&self) -> u8 {
-        if self.status == "delivering" {
-            0
-        } else if self.interrupts() {
-            1
-        } else {
-            2
+    fn delivery_order(&self) -> (bool, i64, bool, i64) {
+        (self.status != "delivering", -self.priority, self.kind != "person", self.seq)
+    }
+
+    pub fn tag(&self) -> Option<&'static str> {
+        match (self.kind.as_str(), self.source.as_str()) {
+            ("routine", _) if self.reminder => Some("reminder"),
+            ("routine", _) => Some("routine"),
+            ("slack", _) => Some("Slack"),
+            ("api", _) | (_, "api") => Some("API"),
+            (_, "cli") => Some("CLI"),
+            _ => None,
         }
     }
 
@@ -1011,7 +1025,7 @@ pub struct SessionShare {
 
 pub fn waiting_in_order(messages: &[QueuedMessage]) -> Vec<QueuedMessage> {
     let mut waiting: Vec<QueuedMessage> = messages.iter().filter(|m| m.waiting()).cloned().collect();
-    waiting.sort_by_key(|m| (m.rank(), m.seq));
+    waiting.sort_by_key(|m| m.delivery_order());
     waiting
 }
 
@@ -1234,6 +1248,9 @@ pub struct Trigger {
     pub secret: Option<String>,
     pub next_fire_at: Option<String>,
     pub last_fire_at: Option<String>,
+    pub repo: String,
+    pub events: Vec<String>,
+    pub branch: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -1468,6 +1485,14 @@ mod queued_message_tests {
     }
 
     #[test]
+    fn turns_a_proxy_error_page_into_a_sentence() {
+        assert_eq!(error_from(502, "<html><body>Bad Gateway</body></html>").message, "The ent server had a problem (502). Try again in a moment.");
+        assert_eq!(error_from(400, &"x".repeat(400)).message, "Request failed (400)");
+        assert_eq!(error_from(503, "upstream connect error").message, "upstream connect error");
+        assert_eq!(error_from(409, r#"{"error":"name taken"}"#).message, "name taken");
+    }
+
+    #[test]
     fn orders_like_the_dashboard() {
         let list = vec![
             message("queued", 1, "pending", "queue"),
@@ -1477,7 +1502,28 @@ mod queued_message_tests {
             message("later", 5, "pending", "queue"),
         ];
         let ids: Vec<String> = waiting_in_order(&list).into_iter().map(|m| m.id).collect();
-        assert_eq!(ids, ["sending", "urgent", "queued", "later"]);
+        assert_eq!(ids, ["sending", "queued", "urgent", "later"]);
+    }
+
+    #[test]
+    fn orders_by_priority_then_people_before_routines() {
+        let routine = QueuedMessage { kind: "routine".into(), ..message("routine", 1, "pending", "queue") };
+        let urgent = QueuedMessage { kind: "routine".into(), priority: 1, ..message("urgent", 9, "pending", "queue") };
+        let list = vec![routine, message("one", 3, "pending", "queue"), urgent, message("two", 5, "pending", "queue")];
+        let ids: Vec<String> = waiting_in_order(&list).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["urgent", "one", "two", "routine"]);
+    }
+
+    #[test]
+    fn tags_messages_like_the_dashboard() {
+        let mut m = message("a", 1, "pending", "queue");
+        assert_eq!(m.tag(), None);
+        m.source = "cli".into();
+        assert_eq!(m.tag(), Some("CLI"));
+        m.kind = "routine".into();
+        assert_eq!(m.tag(), Some("routine"));
+        m.reminder = true;
+        assert_eq!(m.tag(), Some("reminder"));
     }
 
     #[test]

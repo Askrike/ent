@@ -188,6 +188,7 @@ impl RoutineForm {
                 sandbox = if routine.place_name.is_empty() { place("sandbox") } else { routine.place_name.clone() };
             }
             repeat = match routine.triggers.len() {
+                _ if routine.triggers.iter().any(|t| t.kind == "github") => "several".into(),
                 0 => "manual".into(),
                 1 => {
                     let only = &routine.triggers[0];
@@ -351,6 +352,7 @@ impl RoutineForm {
                                 "once" => json!({ "kind": "once", "at": t.at }),
                                 "cron" => json!({ "kind": "cron", "cron": t.cron }),
                                 "interval" => json!({ "kind": "interval", "every": t.every }),
+                                "github" => json!({ "kind": "github", "repo": t.repo, "events": t.events, "branch": t.branch }),
                                 _ => json!({ "kind": "webhook" }),
                             };
                             if self.mode == Mode::Edit {
@@ -547,7 +549,8 @@ impl Render for RoutineForm {
         let mut repeats = div().flex().flex_wrap().gap_1p5();
         let mut options: Vec<(&str, &str)> = REPEATS.to_vec();
         if self.repeat == "several" {
-            options.push(("several", "Several triggers"));
+            let github_only = self.original.as_ref().is_some_and(|r| !r.triggers.is_empty() && r.triggers.iter().all(|t| t.kind == "github"));
+            options.push(("several", if github_only { "On GitHub events" } else { "Several triggers" }));
         }
         for (key, label) in options {
             let key_owned = key.to_string();

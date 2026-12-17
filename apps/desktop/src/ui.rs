@@ -27,7 +27,7 @@ icons!(
     "lock", "users", "alert", "download", "arrowDown", "file", "slack", "cornerDownLeft", "plug", "chevronLeft",
     "loader", "folder", "archive", "archiveRestore", "book", "sort", "paperclip", "sparkles", "spinner", "circle",
     "logout", "logo", "phone", "eye", "github", "cpu", "memory", "disk", "maximize", "minimize", "pause", "user",
-    "link", "more",
+    "link", "more", "chevronUp",
 );
 
 impl AssetSource for Assets {

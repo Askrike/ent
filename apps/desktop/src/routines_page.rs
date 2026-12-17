@@ -94,7 +94,9 @@ pub fn routine_label(routine: &Routine) -> String {
         return routine.title.trim().to_string();
     }
     if routine.reminder {
-        return format!("Reminder: {}", clip_words(&routine.prompt, 48));
+        let words = clip_words(&routine.prompt, 48);
+        let starts_with_reminder = words.get(..8).is_some_and(|head| head.eq_ignore_ascii_case("reminder")) && !words[8..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        return if starts_with_reminder { words } else { format!("Reminder: {words}") };
     }
     human_name(&routine.name)
 }
@@ -294,7 +296,34 @@ pub fn describe_trigger(trigger: &Trigger, zone: &str) -> String {
                 describe_every(&trigger.every)
             }
         }
+        "github" if !trigger.repo.is_empty() => {
+            let events = if trigger.events.is_empty() { vec!["push".to_string()] } else { trigger.events.clone() };
+            describe_github(&trigger.repo, &events, &trigger.branch)
+        }
+        "github" if !trigger.describe.is_empty() => trigger.describe.clone(),
+        "github" => "On GitHub events".into(),
         _ => "When its link is called".into(),
+    }
+}
+
+pub fn describe_github(repo: &str, events: &[String], branch: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for event in ["push", "pull_request", "tag"] {
+        if !events.iter().any(|e| e == event) {
+            continue;
+        }
+        parts.push(match (event, branch.is_empty()) {
+            ("push", false) => format!("a push to {branch}"),
+            ("push", true) => "a push".into(),
+            ("pull_request", false) => format!("a pull request into {branch}"),
+            ("pull_request", true) => "a pull request".into(),
+            _ => "a new tag".into(),
+        });
+    }
+    match parts.as_slice() {
+        [] => format!("On GitHub events in {repo}"),
+        [only] => format!("On {only} in {repo}"),
+        [rest @ .., last] => format!("On {} or {last} in {repo}", rest.join(", ")),
     }
 }
 
@@ -431,6 +460,9 @@ fn next_run(routine: &Routine, zone: &str, theme: &Theme) -> gpui::Div {
     if let Some(at) = &routine.next_fire_at {
         return div().text_color(theme.text).child(format!("Next {}", parts::format_when(at, zone)));
     }
+    if routine.triggers.iter().any(|t| t.kind == "github") {
+        return div().text_color(theme.text).child("Runs on GitHub events");
+    }
     if routine.triggers.iter().any(|t| t.kind == "webhook") {
         return div().text_color(theme.text).child("Runs when called");
     }
@@ -508,6 +540,11 @@ impl Workspace {
         self.routine_ui.busy.insert(id.clone());
         let path = format!("/api/v1/routines/{}", api::escape(&id));
         let status = if active { "active" } else { "paused" };
+        let flips = matches!(routine.status.as_str(), "active" | "paused");
+        let original = routine.clone();
+        if flips {
+            self.upsert_routine(Routine { status: status.into(), ..routine }, cx);
+        }
         let task = parts::request(&self.store, cx, move |c| c.patch::<Routine>(&path, json!({ "status": status })));
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -516,7 +553,12 @@ impl Workspace {
                 this.routine_ui.toggling = false;
                 match result {
                     Ok(updated) => this.upsert_routine(updated, cx),
-                    Err(error) => this.store.update(cx, |store, cx| store.toast(format!("Could not {} {label}", if active { "resume" } else { "pause" }), Some(error.message), true, cx)),
+                    Err(error) => {
+                        if flips {
+                            this.upsert_routine(original, cx);
+                        }
+                        this.store.update(cx, |store, cx| store.toast(format!("Could not {} {label}", if active { "resume" } else { "pause" }), Some(error.message), true, cx))
+                    }
                 }
                 cx.notify();
             })
@@ -689,7 +731,7 @@ impl Workspace {
                         d.child(button(("routine-run-now", index), "Run now").icon(Icon::Play).small().ghost().disabled(busy || active_run).on_click(cx.listener(move |this, _, _, cx| this.run_routine_now(run_routine.clone(), cx))))
                     })
                     .when(!finished, |d| {
-                        d.child(parts::switch(("routine-switch", index), enabled, busy, theme).on_click(cx.listener(move |this, _, _, cx| {
+                        d.child(parts::switch(("routine-switch", index), enabled, false, theme).on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             if !this.routine_ui.busy.contains(&toggle_routine.id) {
                                 this.set_routine_status(toggle_routine.clone(), !enabled, cx);
@@ -1227,7 +1269,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(parts::switch("routine-active", enabled, toggling, &theme).on_click(cx.listener(move |this, _, _, cx| {
+                    .child(parts::switch("routine-active", enabled, false, &theme).on_click(cx.listener(move |this, _, _, cx| {
                         if this.routine_ui.toggling {
                             return;
                         }
@@ -1518,5 +1560,21 @@ mod tests {
     fn names_routines_readably() {
         assert_eq!(human_name("djulkalendern-daily"), "Djulkalendern daily");
         assert_eq!(clip_words("check the deploy notes and the currently deployed commit then report back", 20), "check the deploy…");
+    }
+
+    #[test]
+    fn describes_github_triggers_like_the_web() {
+        let events = |list: &[&str]| list.iter().map(|e| e.to_string()).collect::<Vec<_>>();
+        assert_eq!(describe_github("acme/app", &events(&["push"]), "main"), "On a push to main in acme/app");
+        assert_eq!(describe_github("acme/app", &events(&["tag", "push", "pull_request"]), ""), "On a push, a pull request or a new tag in acme/app");
+        assert_eq!(describe_github("acme/app", &[], ""), "On GitHub events in acme/app");
+    }
+
+    #[test]
+    fn does_not_say_reminder_twice() {
+        let reminder = |prompt: &str| Routine { name: "standup".into(), prompt: prompt.into(), reminder: true, ..Default::default() };
+        assert_eq!(routine_label(&reminder("Reminder: standup in ten minutes")), "Reminder: standup in ten minutes");
+        assert_eq!(routine_label(&reminder("standup in ten minutes")), "Reminder: standup in ten minutes");
+        assert_eq!(routine_label(&reminder("Reminders are fun")), "Reminder: Reminders are fun");
     }
 }

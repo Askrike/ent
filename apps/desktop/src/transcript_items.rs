@@ -82,6 +82,8 @@ pub struct ToolResult {
     pub truncated: bool,
     pub images: Vec<ImageRef>,
     pub blocks: Option<Vec<Block>>,
+    pub declined: bool,
+    pub persisted: Option<tf::PersistedOutput>,
 }
 
 pub enum ToolBody {
@@ -188,6 +190,7 @@ impl ToolEntry {
 
     pub fn status(&self, working: bool) -> Status {
         match &self.result {
+            Some(r) if r.declined => Status::Idle,
             Some(r) if r.error => Status::Error,
             Some(_) => Status::Done,
             None if working => Status::Running,
@@ -501,6 +504,10 @@ fn diff_panel(id: SharedString, diff: &Diff, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+fn pending_note(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
+    div().text_size(px(12.5)).text_color(theme.faint).child(text.into()).into_any_element()
+}
+
 fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> AnyElement {
     let theme = row.theme;
     let base = format!("tool-{}-{position}", row.index);
@@ -509,17 +516,21 @@ fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> A
     let slot = |n: usize| -> Key { (row.index, TOOL_KEYS + position * TOOL_KEY_STRIDE + n, 0) };
     let output = || -> Option<AnyElement> {
         match &entry.result {
+            Some(result) if result.declined => Some(pending_note("Not run: you stopped Claude or declined this step.", theme)),
+            Some(ToolResult { persisted: Some(persisted), .. }) => Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(output_panel(id("out"), slot(2), "Output", &SharedString::from(persisted.preview.clone()), false, true, theme))
+                    .child(pending_note(persisted.note(), theme))
+                    .into_any_element(),
+            ),
             Some(result) if !result.text.is_empty() || result.images.is_empty() => {
                 Some(output_panel(id("out"), slot(2), if failed { "Error" } else { "Output" }, &result.text, failed, result.truncated, theme))
             }
             Some(_) => None,
-            None => Some(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(theme.faint)
-                    .child(if status == Status::Running { "Waiting for output…" } else { "No output recorded." })
-                    .into_any_element(),
-            ),
+            None => Some(pending_note(if status == Status::Running { "Waiting for output…" } else { "No output recorded." }, theme)),
         }
     };
     let mut body = div().flex().flex_col().gap(px(10.)).p(px(10.)).border_t_1().border_color(theme.border);

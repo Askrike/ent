@@ -190,6 +190,21 @@ impl TextInput {
     }
 
 
+    pub fn lowercase_in_place(&mut self, cx: &mut Context<Self>) {
+        let lower = self.content.to_lowercase();
+        if lower == self.content {
+            return;
+        }
+        let keeps_offsets = lower.len() == self.content.len();
+        let selection = self.selected_range.clone();
+        let reversed = self.selection_reversed;
+        self.set_text(lower, cx);
+        if keeps_offsets {
+            self.selected_range = selection;
+            self.selection_reversed = reversed;
+        }
+    }
+
     pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;

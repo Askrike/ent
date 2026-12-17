@@ -25,10 +25,24 @@ pub struct ExtPage {
     error: Option<String>,
     loading: bool,
     fields: Vec<Vec<Field>>,
-    running: Option<(usize, String)>,
+    running: Option<RunningAction>,
+    running_slow: bool,
     pending: Option<(usize, PageAction)>,
     reload_on_focus: bool,
     _subscriptions: Vec<Subscription>,
+}
+
+#[derive(Clone, PartialEq)]
+struct RunningAction {
+    section: usize,
+    id: String,
+    values: std::collections::BTreeMap<String, String>,
+}
+
+impl RunningAction {
+    fn of(section: usize, action: &PageAction) -> Self {
+        Self { section, id: action.id.clone(), values: action.values.clone() }
+    }
 }
 
 impl ExtPage {
@@ -41,6 +55,7 @@ impl ExtPage {
             loading: false,
             fields: Vec::new(),
             running: None,
+            running_slow: false,
             pending: None,
             reload_on_focus: false,
             _subscriptions: Vec::new(),
@@ -229,7 +244,20 @@ impl Workspace {
         let body = action.body(values.iter().map(|(k, v)| (k.as_str(), v.as_str())));
         let path = state.page_ref.action_path(&action.id);
         let key = (state.page_ref.extension.clone(), state.page_ref.id.clone());
-        state.running = Some((section_ix, action.id.clone()));
+        let running = RunningAction::of(section_ix, &action);
+        state.running = Some(running.clone());
+        state.running_slow = false;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                if let Some(state) = this.ext_page.as_mut().filter(|p| p.running.as_ref() == Some(&running)) {
+                    state.running_slow = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         let task = self.store.update(cx, |store, cx| store.call(cx, move |c| c.post::<PageActionResult>(&path, body)));
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -244,6 +272,7 @@ impl Workspace {
         let current = match current {
             Some(state) => {
                 state.running = None;
+                state.running_slow = false;
                 true
             }
             None => false,
@@ -332,7 +361,7 @@ impl Workspace {
 
     fn render_ext_section(&self, ix: usize, section: &PageSection, state: &ExtPage, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let tone = tone_color(section.tone, theme);
-        let busy = state.running.is_some();
+        let busy = state.running.is_some() && state.running_slow;
         let fields = state.fields.get(ix).map(Vec::as_slice).unwrap_or(&[]);
         let blocks = state.blocks.get(ix).map(Vec::as_slice).unwrap_or(&[]);
         let mut parts: Vec<AnyElement> = Vec::new();
@@ -412,7 +441,7 @@ impl Workspace {
     }
 
     fn action_button(&self, id: impl Into<gpui::ElementId>, section_ix: usize, action: &PageAction, busy: bool, full: bool, state: &ExtPage, cx: &mut Context<Self>) -> AnyElement {
-        let running = state.running.as_ref().is_some_and(|(s, a)| *s == section_ix && *a == action.id);
+        let running = state.running_slow && state.running.as_ref() == Some(&RunningAction::of(section_ix, action));
         let label: SharedString = if running { "Working…".into() } else { action.label.clone().into() };
         let mut b = button(id, label).danger(action.danger).disabled(action.disabled || busy);
         if action.primary {
