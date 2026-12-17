@@ -388,9 +388,10 @@ export const AppsView = clientEntry(
       )
     }
 
-    function CategoryChips(groups: ReturnType<typeof groupApps>) {
-      if (groups.length < 2) return null
+    function CategoryChips(everyGroup: ReturnType<typeof groupApps>, groups: ReturnType<typeof groupApps>) {
+      if (everyGroup.length < 2) return null
       let total = groups.reduce((sum, group) => sum + group.apps.length, 0)
+      let counts = new Map(appCategories(groups).map((entry) => [entry.key, entry.count]))
       let chip = (key: string, title: string, count: number) => (
         <button
           key={key}
@@ -409,7 +410,7 @@ export const AppsView = clientEntry(
       return (
         <div class="app-chips" role="group" aria-label="Filter apps by category">
           {chip('', 'All', total)}
-          {appCategories(groups).map((entry) => chip(entry.key, entry.title, entry.count))}
+          {appCategories(everyGroup).map((entry) => chip(entry.key, entry.title, counts.get(entry.key) ?? 0))}
         </div>
       )
     }
@@ -443,8 +444,9 @@ export const AppsView = clientEntry(
     }
 
     return () => {
-      let allGroups = groupApps(list.apps, query)
-      if (category && !allGroups.some((group) => group.key === category)) category = ''
+      let everyGroup = groupApps(list.apps)
+      let allGroups = query ? groupApps(list.apps, query) : everyGroup
+      if (category && !everyGroup.some((group) => group.key === category)) category = ''
       let groups = category ? allGroups.filter((group) => group.key === category) : withAllApps(allGroups)
       return (
         <div class="page">
@@ -477,13 +479,21 @@ export const AppsView = clientEntry(
             </label>
           </div>
           {RequestBanner()}
-          {CategoryChips(allGroups)}
+          {CategoryChips(everyGroup, allGroups)}
           {!category && handle.props.slack && slackCardShown(handle.props.slack) && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
           {groups.length === 0 ? (
             <div class="card logins-empty">
               <Icon name="plug" size={20} />
               <p>{query ? `No app matches “${query}”` : 'No apps yet'}</p>
-              <span>{list.admin ? 'Turn apps on in Admin → Apps.' : 'Ask an admin to turn on the app you need.'}</span>
+              <span>
+                {query
+                  ? list.admin
+                    ? 'Try another name, or turn the app on in Admin → Apps.'
+                    : 'Try another name, or ask an admin to turn on the app you need.'
+                  : list.admin
+                    ? 'Turn apps on in Admin → Apps.'
+                    : 'Ask an admin to turn on the app you need.'}
+              </span>
             </div>
           ) : (
             groups.map((group) => (
@@ -497,7 +507,7 @@ export const AppsView = clientEntry(
             ))
           )}
           {list.admin && (
-            <p class="hint">
+            <p class="hint apps-admin-hint">
               Turn apps on or off for everyone, set them up and add custom apps in{' '}
               <a class="link" href="/admin/apps">
                 Admin → Apps

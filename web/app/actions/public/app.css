@@ -11152,6 +11152,10 @@ video.file-media {
   margin-top: 24px;
 }
 
+.apps-admin-hint {
+  margin-top: 20px;
+}
+
 .app-group-title {
   display: flex;
   align-items: baseline;
