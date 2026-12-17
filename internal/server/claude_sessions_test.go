@@ -30,7 +30,8 @@ func TestParseSessionListing(t *testing.T) {
 			`{"type":"ai-title","aiTitle":"Fix flaky test"}` + "\n" +
 			`{"type":"last-prompt","lastPrompt":"also run with -race"}` + "\n" +
 			`{"type":"assistant","cwd":"/home/user/app/sub","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"All green."},{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}` + "\n" +
-			`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{}}]}}` + "\n",
+			`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{}}]}}` + "\n" +
+			`{"type":"assistant","message":{"model":"<synthetic>","stop_reason":"stop_sequence","content":[{"type":"text","text":"No response requested."}]}}` + "\n",
 		"file 10 1796650000 -home-user/not-a-session.jsonl\n",
 		"live\n" + `{"pid":1953,"sessionId":"` + sid + `","cwd":"/home/user/app","status":"busy","tmux":"claude:@0.%0"}` + "\n",
 	}, recordSeparator)
@@ -781,5 +782,15 @@ func TestTypingIntoTwoPanesNeverSharesATmuxBuffer(t *testing.T) {
 	b := buffer.FindStringSubmatch(tmuxInsertScript("%2", "for session two"))
 	if a == nil || b == nil || a[1] == b[1] {
 		t.Fatalf("both pastes used the same tmux buffer: %v %v", a, b)
+	}
+}
+
+func TestClaudeCodesResumePlaceholderIsNotShownAsAReply(t *testing.T) {
+	if events := transcriptEvents([]byte(`{"type":"assistant","uuid":"a1","message":{"model":"<synthetic>","stop_reason":"stop_sequence","content":[{"type":"text","text":"No response requested."}]}}`)); len(events) != 0 {
+		t.Fatalf("the resume placeholder became %+v", events)
+	}
+	events := transcriptEvents([]byte(`{"type":"assistant","uuid":"a2","message":{"model":"<synthetic>","stop_reason":"stop_sequence","content":[{"type":"text","text":"API Error: overloaded"}]}}`))
+	if len(events) == 0 || events[0].Kind != api.SessionAssistant || events[0].Text != "API Error: overloaded" {
+		t.Fatalf("an API error became %+v", events)
 	}
 }

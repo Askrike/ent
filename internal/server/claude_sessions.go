@@ -391,7 +391,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			if line.Message.Model != "" && !strings.HasPrefix(line.Message.Model, "<") {
 				s.Model = line.Message.Model
 			}
-			if text := assistantText(line.Message.Content); text != "" {
+			if text := assistantText(line.Message.Content); text != "" && !resumePlaceholder(line) {
 				s.LastMessage = replyPreview(text)
 				if !line.Timestamp.IsZero() {
 					s.LastReplyAt = line.Timestamp.UTC()
@@ -619,6 +619,9 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 			}
 		}
 	case "assistant":
+		if resumePlaceholder(line) {
+			return nil
+		}
 		var blocks []contentBlock
 		json.Unmarshal(line.Message.Content, &blocks)
 		for _, b := range blocks {
@@ -639,6 +642,12 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 		}
 	}
 	return events
+}
+
+const resumePlaceholderText = "No response requested."
+
+func resumePlaceholder(line transcriptLine) bool {
+	return line.Message.Model == "<synthetic>" && strings.TrimSpace(assistantText(line.Message.Content)) == resumePlaceholderText
 }
 
 func queueEvents(line transcriptLine) []api.SessionEvent {
