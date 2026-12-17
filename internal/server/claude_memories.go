@@ -28,8 +28,13 @@ emit user "" "$HOME/.claude/CLAUDE.md"
 folder_of_key() {
   [ -z "$2" ] && { printf '%s' "$1"; return 0; }
   for entry in "$1"/* "$1"/.[!.]*; do
+    name=${entry##*/}
+    case "$2" in
+      "-${name%%[!A-Za-z0-9]*}"*) ;;
+      *) continue ;;
+    esac
     [ -d "$entry" ] || continue
-    name=$(printf '%s' "${entry##*/}" | tr -c 'A-Za-z0-9' '-')
+    name=$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-')
     case "$2" in
       "-$name"|"-$name"-*) folder_of_key "$entry" "${2#"-$name"}" && return 0 ;;
     esac
