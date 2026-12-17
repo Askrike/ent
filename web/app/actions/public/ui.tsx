@@ -744,8 +744,10 @@ function swallowNextClick() {
   function stopSwallowing() {
     clearTimeout(timer)
     window.removeEventListener('click', swallow, true)
+    window.removeEventListener('pointercancel', stopSwallowing, true)
   }
   window.addEventListener('click', swallow, true)
+  window.addEventListener('pointercancel', stopSwallowing, true)
 }
 
 export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, current: () => HTMLDetailsElement | null) {
