@@ -76,6 +76,8 @@ export function Dialog(
     opener = null
     openerSection = null
     if (document.activeElement !== document.body && document.activeElement !== null) return
+    let closedMenu = target?.closest('details:not([open])')
+    if (closedMenu) target = closedMenu.querySelector<HTMLElement>(':scope > summary')
     if (target?.isConnected) return target.focus({ preventScroll: true })
     if (!section?.isConnected) return
     let candidates = Array.from(section.querySelectorAll<HTMLElement>(tabbableSelector)).filter(isTabbable)
