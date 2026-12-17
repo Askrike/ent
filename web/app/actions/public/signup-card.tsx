@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { toast } from './toast.ts'
 import type { SignupSettings } from './types.ts'
-import { ErrorText, Spinner } from './ui.tsx'
+import { ErrorText, Spinner, slowAfterMs } from './ui.tsx'
 
 export function signupSummary(signup: SignupSettings): string {
   let accounts = signup.accounts === 1 ? '1 account' : `${signup.accounts} accounts`
@@ -16,9 +16,22 @@ export function signupSummary(signup: SignupSettings): string {
 
 export function SignupCard(handle: Handle<{ signup: SignupSettings; onSaved: (signup: SignupSettings) => void }>) {
   let busy = false
+  let slow = false
+  let dirty = false
   let error: string | null = null
 
+  function changed(form: HTMLFormElement) {
+    let data = new FormData(form)
+    let signup = handle.props.signup
+    let limit = String(data.get('limit') ?? '').trim()
+    let next = String(data.get('mode') ?? 'invite') !== (signup.mode === 'open' ? 'open' : 'invite') || limit !== (signup.limit > 0 ? String(signup.limit) : '')
+    if (next === dirty) return
+    dirty = next
+    handle.update()
+  }
+
   async function save(form: HTMLFormElement) {
+    if (busy || !dirty) return
     let data = new FormData(form)
     let limit = Number(String(data.get('limit') ?? '').trim() || '0')
     if (!Number.isInteger(limit) || limit < 0) {
@@ -27,16 +40,22 @@ export function SignupCard(handle: Handle<{ signup: SignupSettings; onSaved: (si
       return
     }
     busy = true
-    error = null
-    handle.update()
+    let slowTimer = setTimeout(() => {
+      slow = true
+      handle.update()
+    }, slowAfterMs)
     try {
       let saved = await api<SignupSettings>('/api/v1/admin/signup', { method: 'PUT', body: { mode: String(data.get('mode') ?? 'invite'), limit } })
+      error = null
+      dirty = false
       toast.success('Sign-up saved', signupSummary(saved))
       handle.props.onSaved(saved)
     } catch (err) {
       error = errorMessage(err)
     } finally {
+      clearTimeout(slowTimer)
       busy = false
+      slow = false
       handle.update()
     }
   }
@@ -46,10 +65,14 @@ export function SignupCard(handle: Handle<{ signup: SignupSettings; onSaved: (si
     return (
       <section class="card" aria-labelledby="signup-title">
         <form
-          mix={on('submit', (event) => {
-            event.preventDefault()
-            save(event.currentTarget)
-          })}
+          mix={[
+            on('submit', (event) => {
+              event.preventDefault()
+              save(event.currentTarget)
+            }),
+            on('input', (event) => changed(event.currentTarget)),
+            on('change', (event) => changed(event.currentTarget)),
+          ]}
         >
           <div class="card-header">
             <div>
@@ -83,8 +106,8 @@ export function SignupCard(handle: Handle<{ signup: SignupSettings; onSaved: (si
             <ErrorText message={error} />
           </div>
           <div class="card-footer">
-            <button type="submit" class="btn btn-primary" disabled={busy}>
-              {busy && <Spinner />}
+            <button type="submit" class="btn btn-primary" disabled={slow || !dirty}>
+              {slow && <Spinner />}
               Save
             </button>
           </div>
