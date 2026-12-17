@@ -273,6 +273,12 @@ export function inboxSnapshot(list: ClaudeSession[]) {
   return list.filter((session) => keep.has(session))
 }
 
+export function sidebarSnapshot(list: ClaudeSession[], path: string) {
+  let inbox = new Set(inboxSnapshot(list))
+  let recent = new Set(sidebarRecent(list, path).map(familyKey))
+  return list.filter((session) => inbox.has(session) || recent.has(familyKey(session)))
+}
+
 const openFamiliesKey = 'ent-inbox-open'
 
 function readOpenFamilies() {

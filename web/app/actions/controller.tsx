@@ -26,7 +26,7 @@ import { SandboxesView } from './public/sandboxes-view.tsx'
 import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView, sortFromCookies } from './public/sessions-view.tsx'
-import { inboxSnapshot } from './public/shell-parts.tsx'
+import { sidebarSnapshot } from './public/shell-parts.tsx'
 import { composerSandboxes, rememberedFromCookies } from './public/new-session-dialog.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
@@ -150,7 +150,7 @@ async function page(context: AppContext, status: Status, section: Section | unde
     <Shell
       status={status}
       section={section}
-      sessions={sessions && inboxSnapshot(sessions)}
+      sessions={sessions && sidebarSnapshot(sessions, path)}
       path={path}
       sidebarWidth={sidebarWidthFromCookies(context.request.headers.get('Cookie'))}
     >
