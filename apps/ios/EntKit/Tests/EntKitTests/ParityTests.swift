@@ -32,6 +32,15 @@ import FoundationNetworking
         #expect(Routine(id: "r", name: "djulkalendern-daily").displayName == "Djulkalendern daily")
     }
 
+    @Test func startsARunsReasonWithACapital() throws {
+        let failed = try JSON.decoder().decode(RoutineRun.self, from: Data(#"{"id":"r1","routineId":"rt1","status":"failed","reason":"sandbox alpha is gone"}"#.utf8))
+        #expect(failed.note == "Sandbox alpha is gone")
+        let summarized = try JSON.decoder().decode(RoutineRun.self, from: Data(#"{"id":"r2","routineId":"rt1","status":"succeeded","summary":"all green","reason":"x"}"#.utf8))
+        #expect(summarized.note == "all green")
+        let running = try JSON.decoder().decode(RoutineRun.self, from: Data(#"{"id":"r3","routineId":"rt1","status":"running","stateDetail":"starting alpha"}"#.utf8))
+        #expect(running.note == "Starting alpha")
+    }
+
     @Test func buildsSchedules() {
         var draft = RoutineDraft()
         draft.hour = 7

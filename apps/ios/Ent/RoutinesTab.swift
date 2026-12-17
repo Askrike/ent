@@ -210,7 +210,7 @@ struct RunStatusLine: View {
         if let when = run.finishedAt ?? run.startedAt ?? run.createdAt {
             parts.append(RelativeTime.short(when))
         }
-        let summary = ToolInput.oneLine(run.summary.isEmpty ? run.reason : run.summary, max: 80)
+        let summary = ToolInput.oneLine(run.note, max: 80)
         if !summary.isEmpty { parts.append(summary) }
         return parts.joined(separator: " · ")
     }
@@ -398,7 +398,7 @@ struct RunRow: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    let detail = run.summary.isEmpty ? (run.stateDetail.isEmpty ? run.reason : run.stateDetail) : run.summary
+                    let detail = run.note
                     if !detail.isEmpty {
                         Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
                     }

@@ -120,6 +120,15 @@ public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
         return nil
     }
 
+    public var note: String {
+        if status.active, !stateDetail.isEmpty { return RoutineRun.upperFirst(stateDetail) }
+        return summary.isEmpty ? RoutineRun.upperFirst(reason) : summary
+    }
+
+    static func upperFirst(_ text: String) -> String {
+        text.prefix(1).uppercased() + text.dropFirst()
+    }
+
     public var verdict: String {
         if status.active { return status.label }
         switch outcome {
