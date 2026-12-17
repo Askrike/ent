@@ -219,6 +219,23 @@ struct ClaudeAccountsSection: View {
                 .accessibilityAddTraits(claude.active ? [.isSelected] : [])
                 .accessibilityHint(claude.active ? "In use" : "Use this account for new sessions")
             }
+            .onMove { source, destination in
+                Task { await settings.moveClaudeAccounts(from: source, to: destination) }
+            }
+            if !settings.claudeAccounts.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Switch accounts automatically", isOn: Binding(get: { settings.autoSwitch.enabled }, set: { value in Task { await settings.setAutoSwitch(value) } }))
+                        .disabled(settings.savingAutoSwitch)
+                    Text(settings.autoSwitchHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let last = settings.lastSwitchText() {
+                        Text(last)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         } header: {
             HStack {
                 Text("Claude")

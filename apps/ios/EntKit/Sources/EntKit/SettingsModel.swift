@@ -6,6 +6,7 @@ import Observation
 public final class SettingsModel {
     public let account: Account
     public private(set) var claudeAccounts: [ClaudeAccount] = []
+    public private(set) var savingAutoSwitch = false
     public private(set) var environment: [EnvVar] = []
     public private(set) var integrations: Integrations?
     public private(set) var links: [ServerLink] = []
@@ -55,6 +56,53 @@ public final class SettingsModel {
         do {
             claudeAccounts = try await account.client.claudeAccounts(refresh: true)
         } catch {
+            self.error = Account.describe(error)
+        }
+    }
+
+    public var autoSwitch: ClaudeAutoSwitch {
+        integrations?.claudeAutoSwitch ?? ClaudeAutoSwitch(enabled: false)
+    }
+
+    public var autoSwitchHint: String {
+        claudeAccounts.count < 2 ? "Needs a second account." : "At 90% of a limit, sandboxes move to the next account in the list. Drag to reorder."
+    }
+
+    public func lastSwitchText(now: Date = Date()) -> String? {
+        guard let last = autoSwitch.lastSwitch else { return nil }
+        func name(_ id: String) -> String {
+            claudeAccounts.first { $0.id == id }?.displayName ?? "another account"
+        }
+        let when = last.at.map { " " + RelativeTime.ago($0, now: now) } ?? ""
+        return "Switched from \(name(last.from)) to \(name(last.to))\(when), because \(last.reason)."
+    }
+
+    public func setAutoSwitch(_ enabled: Bool) async {
+        let previous = autoSwitch
+        integrations?.claudeAutoSwitch = ClaudeAutoSwitch(enabled: enabled)
+        savingAutoSwitch = true
+        defer { savingAutoSwitch = false }
+        do {
+            integrations?.claudeAutoSwitch = try await account.client.setClaudeAutoSwitch(enabled)
+        } catch {
+            integrations?.claudeAutoSwitch = previous
+            self.error = Account.describe(error)
+        }
+    }
+
+    public func moveClaudeAccounts(from source: IndexSet, to destination: Int) async {
+        let previous = claudeAccounts
+        let moving = source.map { previous[$0] }
+        var next = previous.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+        let insertAt = destination - source.filter { $0 < destination }.count
+        next.insert(contentsOf: moving, at: min(max(insertAt, 0), next.count))
+        guard next != previous, let moved = source.first.map({ previous[$0] }), let position = next.firstIndex(where: { $0.id == moved.id }) else { return }
+        claudeAccounts = next
+        do {
+            let fresh = try await account.client.moveClaudeAccount(moved.id, toPosition: position + 1)
+            if !fresh.isEmpty { claudeAccounts = fresh }
+        } catch {
+            claudeAccounts = previous
             self.error = Account.describe(error)
         }
     }

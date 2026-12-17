@@ -120,6 +120,14 @@ extension APIClient {
         _ = try await call("POST", "/api/v1/integrations/claude/accounts/\(APIClient.segment(id))/activate", body: NoBody())
     }
 
+    public func moveClaudeAccount(_ id: String, toPosition position: Int) async throws -> [ClaudeAccount] {
+        try await send("PATCH", "/api/v1/integrations/claude/accounts/\(APIClient.segment(id))", body: ["position": position])
+    }
+
+    public func setClaudeAutoSwitch(_ enabled: Bool) async throws -> ClaudeAutoSwitch {
+        try await send("PUT", "/api/v1/integrations/claude/auto-switch", body: ["enabled": enabled])
+    }
+
     public func integrations() async throws -> Integrations {
         try await get("/api/v1/integrations")
     }

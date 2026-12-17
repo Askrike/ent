@@ -15,6 +15,17 @@ public enum RelativeTime {
         return date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar))
     }
 
+    public static func ago(_ date: Date, now: Date = Date()) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 45 { return "just now" }
+        let minutes = Int(seconds / 60)
+        if minutes < 1 { return "\(Int(seconds))s ago" }
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h ago" }
+        return "\(hours / 24)d ago"
+    }
+
     public static func elapsed(since start: Date, now: Date = Date()) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(start)))
         if seconds < 60 { return "\(seconds)s" }

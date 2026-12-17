@@ -622,10 +622,11 @@ public struct Integrations: Decodable, Sendable, Equatable {
     public var github: GitHub?
     public var sessionModel: Model?
     public var claude: Claude?
+    public var claudeAutoSwitch: ClaudeAutoSwitch?
     public var git: GitIdentity
 
     enum CodingKeys: String, CodingKey {
-        case github, sessionModel, claude, git
+        case github, sessionModel, claude, claudeAutoSwitch, git
     }
 
     public init(from decoder: any Decoder) throws {
@@ -633,7 +634,46 @@ public struct Integrations: Decodable, Sendable, Equatable {
         github = c.optional(.github)
         sessionModel = c.optional(.sessionModel)
         claude = c.optional(.claude)
+        claudeAutoSwitch = c.optional(.claudeAutoSwitch)
         git = c.value(.git, or: GitIdentity())
+    }
+}
+
+public struct ClaudeAutoSwitch: Decodable, Sendable, Equatable {
+    public struct Switch: Decodable, Sendable, Equatable {
+        public var from: String
+        public var to: String
+        public var at: Date?
+        public var reason: String
+
+        enum CodingKeys: String, CodingKey {
+            case from, to, at, reason
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            from = c.value(.from, or: "")
+            to = c.value(.to, or: "")
+            at = c.date(.at)
+            reason = c.value(.reason, or: "")
+        }
+    }
+
+    public var enabled: Bool
+    public var lastSwitch: Switch?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, lastSwitch
+    }
+
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = c.value(.enabled, or: false)
+        lastSwitch = c.optional(.lastSwitch)
     }
 }
 

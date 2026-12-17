@@ -469,6 +469,27 @@ import FoundationNetworking
         #expect(model.error == nil)
     }
 
+    @Test func switchesClaudeAccountsAutomaticallyInListOrder() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/integrations/claude/accounts", json: #"[{"id":"a1","label":"Work","active":true},{"id":"a2","label":"Home"},{"id":"a3","label":"Spare"}]"#)
+        transport.on("GET", "/api/v1/integrations", json: #"{"claudeAutoSwitch":{"enabled":false,"lastSwitch":{"from":"a1","to":"a2","at":"2026-12-17T10:00:00Z","reason":"Work reached 90% of its weekly limit"}}}"#)
+        transport.on("PUT", "/api/v1/integrations/claude/auto-switch", json: #"{"enabled":true}"#)
+        transport.on("PATCH", "/api/v1/integrations/claude/accounts/a3", json: #"[{"id":"a3","label":"Spare"},{"id":"a1","label":"Work","active":true},{"id":"a2","label":"Home"}]"#)
+        let model = SettingsModel(account: account(transport))
+        await model.load()
+        #expect(!model.autoSwitch.enabled)
+        #expect(model.autoSwitchHint == "At 90% of a limit, sandboxes move to the next account in the list. Drag to reorder.")
+        #expect(model.lastSwitchText(now: try #require(JSON.parseDate("2026-12-17T10:05:00Z"))) == "Switched from Work to Home 5m ago, because Work reached 90% of its weekly limit.")
+        await model.setAutoSwitch(true)
+        #expect(model.autoSwitch.enabled)
+        let switched = try JSONSerialization.jsonObject(with: transport.requests("PUT", "/api/v1/integrations/claude/auto-switch").first?.httpBody ?? Data()) as? [String: Any]
+        #expect(switched?["enabled"] as? Bool == true)
+        await model.moveClaudeAccounts(from: IndexSet(integer: 2), to: 0)
+        #expect(model.claudeAccounts.map(\.id) == ["a3", "a1", "a2"])
+        let moved = try JSONSerialization.jsonObject(with: transport.requests("PATCH", "/api/v1/integrations/claude/accounts/a3").first?.httpBody ?? Data()) as? [String: Any]
+        #expect(moved?["position"] as? Int == 1)
+    }
+
     @Test func pollsStatsOnlyWhileRunning() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes/sb1/stats", json: #"{"memTotalMB":4000,"memUsedMB":2000,"diskTotalGB":30,"diskUsedGB":3,"cpu":25}"#)
