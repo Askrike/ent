@@ -884,7 +884,7 @@ export const SessionView = clientEntry(
       let state = sessionState({ ...session, signIn: undefined, secret: undefined })
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
       if (state === 'working' && !session.working && onlyHeldByTerminalDraft(messages)) state = 'ready'
-      if (state === 'ready' && session.running && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
+      if (state === 'ready' && backlogLoaded && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving
       let waiting = state === 'waiting' && !resolving
@@ -892,6 +892,10 @@ export const SessionView = clientEntry(
       let sandboxHref = `/sandboxes/${encodeURIComponent(sandboxName || sandboxId)}`
       let target = { sandboxId, sessionId: session.id }
       let question = pendingQuestion(log.events, log.results, working || waiting)
+      if (question && working) {
+        working = false
+        waiting = true
+      }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
       let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow() }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
@@ -914,7 +918,7 @@ export const SessionView = clientEntry(
       return (
         <div class="page transcript-page" data-quiet={backlogSettled ? undefined : ''}>
           <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
-            <SessionStatus session={session} compact />
+            <SessionStatus session={{ running: session.running, working, waiting }} compact />
             <span class="transcript-bar-title">{sessionTitle(session)}</span>
             <span class="live" data-state={!sandboxRunning ? 'stopped' : browserOffline ? 'offline' : dotConnecting ? 'connecting' : 'live'}>
               <span class="live-dot" />

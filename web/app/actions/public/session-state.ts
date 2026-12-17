@@ -14,6 +14,7 @@ export interface TranscriptState {
   promptIds: Set<string>
   messageIds: Set<string>
   texts: Map<string, number>
+  textAt: Map<string, number>
   turns: number
   absorbed: number
   removed: number
@@ -21,7 +22,7 @@ export interface TranscriptState {
 }
 
 export function newTranscriptState(): TranscriptState {
-  return { turnOpen: false, openedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
+  return { turnOpen: false, openedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
 }
 
 function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
@@ -78,6 +79,7 @@ export function reduceTranscript(state: TranscriptState, event: SessionEvent) {
       if (event.from?.messageId) state.messageIds.add(event.from.messageId)
       let text = event.text?.trim()
       if (text) state.texts.set(text, (state.texts.get(text) ?? 0) + 1)
+      if (text) state.textAt.set(text, Math.max(state.textAt.get(text) ?? 0, Date.parse(event.time) || 0))
       if (!event.command) openTurn(state, event)
       return state
     }
@@ -223,6 +225,8 @@ export interface SendingItem {
   local?: LocalSend
   batch?: string
   members: number
+  since?: number
+  typed?: boolean
 }
 
 export interface SessionPage {
@@ -251,7 +255,8 @@ export function sessionPage(input: {
   pressed?: Map<string, string>
   now: number
 }): SessionPage {
-  let { state, live, messages, locals, dismissed, now } = input
+  let { state, live, locals, dismissed, now } = input
+  let messages = input.messages.map(settledStatus)
   let pressed = input.pressed ?? new Map<string, string>()
   let sendingBefore = input.sendingBefore ?? new Set<string>()
   let sendingKeys = new Set<string>()
@@ -286,15 +291,26 @@ export function sessionPage(input: {
     if (shown.kind === 'sending' && !(message && confirmed.has(message.status))) ahead = true
     let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
     if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
-    else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: batchOf(message) })
+    else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: batchOf(message), since: message ? Date.parse(message.createdAt) : undefined, typed: Boolean(message && message.status !== 'pending') })
     else if (local) sending.push({ ...base, failed: shown.reason, members: 1 })
     else {
       tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, failed: shown.reason })
     }
   }
+  sending = sending.filter((item) => !arrivedAsText(state, item))
   for (let item of terminalQueue(state)) tray.push({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })
   let heading = tray.find((item) => !item.failed)?.reason ?? 'Not sent'
   return { tray, sending, heading, sendingKeys }
+}
+
+export function probing(message: Message) {
+  if (message.status !== 'delivering') return false
+  let detail = message.stateDetail?.trim() ?? ''
+  return detail === 'Claude is working' || detail === pausedDetail || /^(starting|waiting for) /i.test(detail) || / is (stopped|stopping|moving|pending|creating|starting)$/.test(detail)
+}
+
+function settledStatus(message: Message): Message {
+  return probing(message) ? { ...message, status: 'pending' } : message
 }
 
 export function deliveryOrder(a: Message | undefined, b: Message | undefined) {
@@ -312,10 +328,18 @@ function batchOf(message: Message | undefined) {
   return 'outgoing'
 }
 
+const clockSkewMs = 10_000
+
+function arrivedAsText(state: TranscriptState, item: SendingItem) {
+  if (!item.typed || item.failed || item.since === undefined || !Number.isFinite(item.since)) return false
+  let at = state.textAt.get(item.text.trim())
+  return at !== undefined && at >= item.since - clockSkewMs
+}
+
 function addSending(sending: SendingItem[], item: SendingItem) {
   let last = sending[sending.length - 1]
   if (last && !last.failed && item.batch && last.batch === item.batch) {
-    sending[sending.length - 1] = { ...last, text: `${last.text}\n\n${item.text}`, members: last.members + 1 }
+    sending[sending.length - 1] = { ...last, text: `${last.text}\n\n${item.text}`, members: last.members + 1, since: Math.min(last.since ?? Infinity, item.since ?? Infinity), typed: Boolean(last.typed && item.typed) }
     return
   }
   sending.push(item)

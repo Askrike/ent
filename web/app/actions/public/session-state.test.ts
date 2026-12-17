@@ -350,7 +350,7 @@ describe('frame by frame', () => {
       { state: busy, messages: queued, pressed },
       { state: busy, messages: queued.map((m) => ({ ...m, mode: 'interrupt' as const })), pressed },
       { state: stopped, messages: queued, pressed },
-      { state: stopped, messages: queued.map((m) => ({ ...m, status: 'delivering' as const })), pressed },
+      { state: stopped, messages: queued.map((m) => ({ ...m, status: 'delivered' as const, stateDetail: '', promptId: 'p-int', deliveredAt: new Date(0).toISOString() })), pressed },
       { state: stopped, messages: queued, pressed },
     ])
     assert.deepEqual(
@@ -388,7 +388,7 @@ describe('frame by frame', () => {
     let pages = play([
       { state: idle, live: paused, messages: held },
       { state: idle, messages: held, locals: [local], pressed },
-      { state: idle, messages: [...held.map((m) => ({ ...m, status: 'delivering' as const })), message({ id: 'c', seq: 3, text: 'K3', idempotencyKey: 'k3', status: 'delivering' })], locals: [local], pressed },
+      { state: idle, messages: [...held.map((m) => ({ ...m, status: 'delivering' as const, stateDetail: '' })), message({ id: 'c', seq: 3, text: 'K3', idempotencyKey: 'k3', status: 'delivering' })], locals: [local], pressed },
     ])
     assert.deepEqual(
       pages.map((page) => [page.tray.map((item) => item.text), page.sending.map((item) => item.text)]),
@@ -425,11 +425,37 @@ describe('tray order', () => {
       ['urgent', 'one', 'two edited', 'routine'],
     )
     let idle = replay(event('user', { text: 'go' }), event('turn_end'))
-    let batch = [one, edited].map((m) => ({ ...m, status: 'delivering' as const }))
+    let batch = [one, edited].map((m) => ({ ...m, status: 'delivering' as const, stateDetail: '' }))
     let sending = sessionPage({ state: idle, live, messages: [routine, ...batch.reverse()], locals: [local], dismissed: new Set(), now: 0 })
     assert.deepEqual(
       sending.sending.map((item) => item.text),
       ['one\n\ntwo edited'],
     )
+  })
+})
+
+describe('a busy probe', () => {
+  it('keeps a message the server is only asking a busy Claude about in Up next, and never locks it as Sending', () => {
+    let busy = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }))
+    let probe = message({ status: 'delivering', stateDetail: 'Claude is working' })
+    let first = sessionPage({ state: newTranscriptState(), live: { ...live, transcriptLoaded: false }, messages: [probe], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(first.tray[0]?.reason, 'Sends when Claude finishes')
+    assert.equal(first.sendingKeys.size, 0)
+    let later = sessionPage({ state: busy, live, messages: [message({ stateDetail: 'Claude is working' })], locals: [], dismissed: new Set(), sendingBefore: first.sendingKeys, now: 0 })
+    assert.equal(later.tray.length, 1)
+    let typed = sessionPage({ state: busy, live, messages: [message({ status: 'delivering' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(typed.sending.length, 1)
+  })
+})
+
+describe('a slow server', () => {
+  it('lets a typed batch leave Sending in the frame its text reaches the transcript, before the server confirms it', () => {
+    let batch = ['one', 'two'].map((text, i) => message({ id: `b${i}`, seq: i + 1, text, status: 'delivering', createdAt: '2026-12-17T01:00:00Z' }))
+    let before = replay(event('user', { text: 'go' }), event('turn_end'))
+    assert.equal(sessionPage({ state: before, live, messages: batch, locals: [], dismissed: new Set(), now: 0 }).sending.length, 1)
+    let arrived = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'one\n\ntwo', time: '2026-12-17T01:00:02Z' }))
+    assert.equal(sessionPage({ state: arrived, live, messages: batch, locals: [], dismissed: new Set(), now: 0 }).sending.length, 0)
+    let old = replay(event('user', { text: 'one\n\ntwo', time: '2026-12-16T01:00:00Z' }), event('turn_end'))
+    assert.equal(sessionPage({ state: old, live, messages: batch, locals: [], dismissed: new Set(), now: 0 }).sending.length, 1)
   })
 })
