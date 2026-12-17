@@ -418,6 +418,15 @@ export function toolStatus(event: SessionEvent, results: Map<string, SessionEven
   return working ? 'running' : 'idle'
 }
 
+const persistedOutputPattern = /^\s*<persisted-output>\s*Output too large \(([^)]+)\)\. Full output saved to: (\S+)\s+Preview \(first ([^)]+)\):\n([\s\S]*?)\n?<\/persisted-output>\s*$/
+
+export function persistedOutput(text: string | undefined) {
+  let match = text ? persistedOutputPattern.exec(text) : null
+  if (!match) return undefined
+  let preview = match[4].replace(/\n\.\.\.$/, '')
+  return { size: match[1], path: match[2], previewSize: match[3], preview }
+}
+
 const declinedToolText = "The user doesn't want to proceed with this tool use."
 
 export function declinedByUser(text: string | undefined) {

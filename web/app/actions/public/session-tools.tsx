@@ -27,6 +27,7 @@ import {
   toolPhrase,
   toolStatus,
   declinedByUser,
+  persistedOutput,
   toolSummary,
   type Question,
   type QuestionAnswer,
@@ -130,8 +131,16 @@ function ToolBody(handle: Handle<{ event: SessionEvent; result?: SessionEvent; s
     let edits = kind === 'edit' ? parseEdits(event.tool, event.input) : null
     let command = kind === 'bash' ? toolCommand(event.input) : ''
     let resultText = visibleResultText(result?.text, result?.images)
+    let persisted = failed ? undefined : persistedOutput(resultText)
     let output = declinedByUser(result?.text) ? (
       <div class="tool-pending">Not run: you stopped Claude or declined this step.</div>
+    ) : persisted ? (
+      <>
+        <ToolOutput label="Output" text={persisted.preview} truncated />
+        <div class="tool-pending">
+          {`The output was ${persisted.size}, so Claude Code saved it to ${persisted.path} and showed the first ${persisted.previewSize}.`}
+        </div>
+      </>
     ) : result ? (
       resultText || !result.images?.length ? (
         <ToolOutput label={failed ? 'Error' : 'Output'} text={resultText} error={failed} truncated={result.truncated} />

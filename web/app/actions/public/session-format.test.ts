@@ -4,6 +4,7 @@ import { describe, it } from 'remix/test'
 import { modelChoice, modelVersion, subagentLabel } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
+  persistedOutput,
   isSessionPath,
   EventLog,
   continuesFrom,
@@ -322,6 +323,12 @@ describe('tool rendering helpers', () => {
     let failed = { ...declined, text: 'Exit code 1' }
     assert.equal(toolStatus(use, new Map([['b1', declined]]), false), 'idle')
     assert.equal(toolStatus(use, new Map([['b1', failed]]), false), 'error')
+  })
+
+  it('reads Claude Code\'s saved large output as a preview and where the rest is', () => {
+    let text = '<persisted-output>\nOutput too large (340.7KB). Full output saved to: /home/user/.claude/projects/x/tool-results/b.txt\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>'
+    assert.deepEqual(persistedOutput(text), { size: '340.7KB', path: '/home/user/.claude/projects/x/tool-results/b.txt', previewSize: '2KB', preview: '1\n2' })
+    assert.equal(persistedOutput('1\n2\n3'), undefined)
   })
 
   it('names the verdict Claude reported for a routine run', () => {
