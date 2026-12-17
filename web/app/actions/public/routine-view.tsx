@@ -252,6 +252,7 @@ export const RoutineView = clientEntry(
     let draft: RoutineDraft = draftFromRoutine(routine, ownZone())
     let saved = JSON.stringify(draftToInput(draft, ownZone()))
     let saving = false
+    let slowSave = false
     let saveError: string | null = null
     let running = false
     let toggling = false
@@ -319,16 +320,22 @@ export const RoutineView = clientEntry(
         handle.update()
         return
       }
+      if (saving) return
       saving = true
       saveError = null
-      handle.update()
+      let slowTimer = setTimeout(() => {
+        slowSave = true
+        handle.update()
+      }, 300)
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: draftToInput(draft, ownZone()) }), true)
         toast.success('Routine saved')
       } catch (caught) {
         saveError = errorMessage(caught)
       }
+      clearTimeout(slowTimer)
       saving = false
+      slowSave = false
       handle.update()
     }
 
@@ -350,6 +357,7 @@ export const RoutineView = clientEntry(
     }
 
     function discard() {
+      if (saving) return
       draft = draftFromRoutine(routine, ownZone())
       saveError = null
       handle.update()
@@ -558,12 +566,12 @@ export const RoutineView = clientEntry(
                 </div>
                 <div class="card-footer">
                   {changed && (
-                    <button type="button" class="btn btn-ghost" disabled={saving} mix={on('click', discard)}>
+                    <button type="button" class="btn btn-ghost" disabled={slowSave} mix={on('click', discard)}>
                       Discard
                     </button>
                   )}
-                  <button type="submit" class="btn btn-primary" disabled={saving || !changed}>
-                    {saving && <Spinner />}
+                  <button type="submit" class="btn btn-primary" disabled={slowSave || !changed}>
+                    {slowSave && <Spinner />}
                     Save
                   </button>
                 </div>

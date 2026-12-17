@@ -40,6 +40,7 @@ export interface RoutineDraft {
   action: RoutineAction
   sessionSandbox: string
   sessionId: string
+  sessionTitle: string
   placeKind: PlaceKind
   placeSandbox: string
   placeTemplate: string
@@ -96,6 +97,7 @@ export function emptyDraft(now: number, zone: string): RoutineDraft {
     action: 'start',
     sessionSandbox: '',
     sessionId: '',
+    sessionTitle: '',
     placeKind: 'sandbox',
     placeSandbox: '',
     placeTemplate: '',
@@ -201,6 +203,7 @@ export function draftFromRoutine(routine: Routine, zone: string): RoutineDraft {
     action: routine.action,
     sessionSandbox: routine.session?.sandboxName ?? '',
     sessionId: routine.session?.claudeId ?? '',
+    sessionTitle: routine.session?.title ?? '',
     placeKind: routine.place?.kind ?? 'sandbox',
     placeSandbox: routine.place?.kind !== 'template' ? routine.placeName || routine.place?.sandbox || '' : '',
     placeTemplate: routine.place?.kind === 'template' ? routine.placeName || routine.place?.template || '' : '',

@@ -603,7 +603,7 @@ function WhereField(
             <div class="grid-2">
               {loadingSelect}
               <select class="select" disabled aria-label="Session">
-                <option>Loading sessions…</option>
+                <option>{(draft.sessionId && draft.sessionTitle) || 'Loading sessions…'}</option>
               </select>
             </div>
           ) : (
@@ -659,6 +659,7 @@ function WhereField(
             if (choice === 'message') {
               draft.sessionSandbox = event.currentTarget.value
               draft.sessionId = ''
+              draft.sessionTitle = ''
             } else draft.placeSandbox = event.currentTarget.value
             onChange()
           })}
@@ -701,7 +702,7 @@ function WhereField(
             </select>
           ) : sessions === 'loading' || sessions === null ? (
             <select class="select" disabled aria-label="Session" aria-busy="true">
-              <option>Loading sessions…</option>
+              <option>{(draft.sessionId && draft.sessionTitle) || 'Loading sessions…'}</option>
             </select>
           ) : (sessions === 'error' || sessions.length === 0) && !draft.sessionId ? (
             <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : stopped ? stoppedHint : 'This sandbox has no sessions yet.'}</span>
@@ -712,6 +713,7 @@ function WhereField(
               value={draft.sessionId}
               mix={on('change', (event) => {
                 draft.sessionId = event.currentTarget.value
+                draft.sessionTitle = event.currentTarget.selectedOptions[0]?.textContent ?? ''
                 onChange()
               })}
             >
