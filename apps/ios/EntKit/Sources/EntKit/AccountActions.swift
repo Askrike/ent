@@ -83,9 +83,9 @@ extension Account {
         return routine
     }
 
-    public func createSandbox(name: String, size: String, template: String?) async throws -> Sandbox {
+    public func createSandbox(name: String, size: String, template: String?, clean: Bool = false) async throws -> Sandbox {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sandbox = try await client.createSandbox(name: trimmed.isEmpty ? nil : trimmed, size: template == nil ? size : nil, template: template)
+        let sandbox = try await client.createSandbox(name: trimmed.isEmpty ? nil : trimmed, size: template == nil ? size : nil, template: template, clean: clean)
         upsert(sandbox)
         return sandbox
     }

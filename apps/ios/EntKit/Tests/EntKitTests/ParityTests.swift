@@ -391,6 +391,10 @@ import FoundationNetworking
         _ = try await account.createSandbox(name: "fresh", size: "small", template: "web-stack")
         let createBody = transport.requests("POST", "/api/v1/sandboxes").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
         #expect(createBody == ["name": "fresh", "from": "web-stack"])
+        _ = try await account.createSandbox(name: "agent", size: "small", template: nil, clean: true)
+        let cleanBody = transport.requests("POST", "/api/v1/sandboxes").last?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(cleanBody?["clean"] as? Bool == true)
+        #expect(cleanBody?["size"] as? String == "small")
         _ = try await account.saveTemplate(from: account.sandbox("sb1")!, name: "base")
         #expect(account.templates.first?.state == .saving)
         try await account.delete(account.sandbox("sb2")!)

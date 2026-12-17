@@ -68,13 +68,14 @@ extension APIClient {
         try await list("/api/v1/sizes")
     }
 
-    public func createSandbox(name: String?, size: String?, template: String?) async throws -> Sandbox {
+    public func createSandbox(name: String?, size: String?, template: String?, clean: Bool = false) async throws -> Sandbox {
         struct Body: Encodable {
             var name: String?
             var size: String?
             var from: String?
+            var clean: Bool?
         }
-        return try await send("POST", "/api/v1/sandboxes", body: Body(name: name, size: size, from: template))
+        return try await send("POST", "/api/v1/sandboxes", body: Body(name: name, size: size, from: template, clean: clean ? true : nil))
     }
 
     public func restartSandbox(_ id: String) async throws -> Sandbox {

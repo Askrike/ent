@@ -399,6 +399,7 @@ struct NewSandboxView: View {
     @State private var name = ""
     @State private var size: String
     @State private var template: String
+    @State private var clean = false
     @State private var creating = false
     @State private var error: ShownError?
     @Environment(\.dismiss) private var dismiss
@@ -455,6 +456,11 @@ struct NewSandboxView: View {
                         }
                     }
                 }
+                Section {
+                    Toggle("Clean sandbox", isOn: $clean)
+                } footer: {
+                    Text("None of your credentials: no Claude sign-in, GitHub access, Settings variables, apps or saved logins. For automated agents. Forks and templates of it stay clean.")
+                }
                 if let error {
                     Section {
                         FailureText(failure: error)
@@ -478,7 +484,7 @@ struct NewSandboxView: View {
                             Task {
                                 defer { creating = false }
                                 do {
-                                    let sandbox = try await account.createSandbox(name: name, size: size, template: template.isEmpty ? nil : template)
+                                    let sandbox = try await account.createSandbox(name: name, size: size, template: template.isEmpty ? nil : template, clean: clean)
                                     onCreated(sandbox)
                                 } catch {
                                     self.error = ShownError(error)
@@ -687,6 +693,17 @@ struct SandboxDetailView: View {
                 }
                 if !sandbox.template.isEmpty {
                     LabeledContent("Template", value: sandbox.template)
+                }
+                if sandbox.clean {
+                    LabeledContent("Credentials") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("None of yours")
+                            Text("Clean sandbox: no Claude sign-in, GitHub access, Settings variables, apps or saved logins")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
                 }
             }
             Section {
