@@ -17,7 +17,7 @@ import { permissionRows, permissionsFor, tokenAccessHint, tokenAccessLabel, toke
 import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
-import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 
@@ -1431,7 +1431,7 @@ export const SettingsView = clientEntry(
                       let replaced = env.some((variable) => variable.key === key)
                       env = (await api<EnvVar[]>('/api/v1/env', { method: 'PUT', body: { vars: { [key]: value }, secret: envSecret } })) ?? []
                       form.reset()
-                      if (form.contains(document.activeElement) || document.activeElement === document.body) form.querySelector<HTMLInputElement>('input[name=key]')?.focus()
+                      if (prefersAutofocus() && (form.contains(document.activeElement) || document.activeElement === document.body)) form.querySelector<HTMLInputElement>('input[name=key]')?.focus()
                       toast.success(replaced ? `Replaced the value of ${key}` : `Saved ${key}`)
                     })
                   })}

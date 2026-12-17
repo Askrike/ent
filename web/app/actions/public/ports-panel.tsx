@@ -1,5 +1,5 @@
 import { reachable } from './sandbox-actions.ts'
-import { on } from 'remix/component'
+import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, ApiError, errorMessage } from './api.ts'
@@ -10,6 +10,7 @@ import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
 import { CodeBlock, ErrorText, Spinner, Switch, writeClipboard } from './ui.tsx'
 
 const detectInterval = 5_000
+const slowAfterMs = 300
 
 async function copyFresh(load: () => Promise<string>) {
   if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -44,6 +45,8 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   let makePublic = false
   let typedPort: string | null = null
   let working = new Set<number>()
+  let slowShares = new Set<number>()
+  let panel: HTMLElement | null = null
   let listening: ListeningPort[] | null = null
   let detectUnavailable: string | null = null
   let signedLinks = new Map<number, string>()
@@ -105,17 +108,27 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     return result
   }
 
-  async function share(port: number) {
+  async function share(port: number, button: HTMLButtonElement) {
+    if (working.has(port)) return
     working.add(port)
-    handle.update()
+    let slowTimer = setTimeout(() => {
+      slowShares.add(port)
+      handle.update()
+    }, slowAfterMs)
+    let hadFocus = document.activeElement === button
     try {
       await host(port, false)
       toast.success(`Sharing port ${port}`, 'Only people with the signed link can open it. Copy it from the table.')
     } catch (caught) {
       toast.error(`Could not share port ${port}`, errorMessage(caught))
     }
+    clearTimeout(slowTimer)
     working.delete(port)
+    slowShares.delete(port)
     handle.update()
+    if (hadFocus && !button.isConnected && (document.activeElement === document.body || document.activeElement === null)) {
+      handle.queueTask(() => panel?.querySelector<HTMLElement>(`[data-copy-port="${port}"]`)?.focus({ preventScroll: true }))
+    }
   }
 
   async function openPort(port: Port) {
@@ -157,7 +170,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     let inputValue = typedPort ?? (suggested ? String(suggested) : '')
     let stopped = sandbox.state !== 'running'
     return (
-      <div class="stack">
+      <div class="stack" mix={ref((node) => (panel = node))}>
         <section class="card">
           <div class="card-header">
             <div>
@@ -256,6 +269,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                             class="btn btn-sm"
                             title={port.public ? 'Copy the public URL' : 'Copy a signed link that works for 7 days'}
                             aria-label={`Copy the link to port ${port.port}`}
+                            data-copy-port={port.port}
                             mix={on('click', () => copyLink(port))}
                           >
                             <Icon name={copied === port.port ? 'check' : 'copy'} size={13} />
@@ -319,8 +333,8 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                     <span class="mono">{candidate.port}</span>
                     {candidate.process && <span class="muted small">{candidate.process}</span>}
                     {candidate.servesHome && <HomeWarning />}
-                    <button type="button" class="btn btn-sm" disabled={working.has(candidate.port)} mix={on('click', () => share(candidate.port))}>
-                      {working.has(candidate.port) ? <Spinner /> : <Icon name="lock" size={12} />}
+                    <button type="button" class="btn btn-sm" disabled={slowShares.has(candidate.port)} mix={on('click', (event) => share(candidate.port, event.currentTarget))}>
+                      {slowShares.has(candidate.port) ? <Spinner /> : <Icon name="lock" size={12} />}
                       Share
                     </button>
                   </li>

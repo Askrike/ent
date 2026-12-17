@@ -85,7 +85,7 @@ export function Dialog(
     let closedMenu = target?.closest('details:not([open])')
     if (closedMenu) target = closedMenu.querySelector<HTMLElement>(':scope > summary')
     if (target?.isConnected) return target.focus({ preventScroll: true })
-    if (!section?.isConnected) return
+    if (!section?.isConnected || !prefersAutofocus()) return
     let candidates = Array.from(section.querySelectorAll<HTMLElement>(tabbableSelector)).filter(isTabbable)
     let fallback = candidates.find((element) => element.matches('input, textarea')) ?? candidates[0]
     fallback?.focus({ preventScroll: true })
