@@ -975,8 +975,10 @@ html[data-sidebar-resizing] canvas {
   transition: background 100ms ease;
 }
 
-.table tbody tr:hover {
-  background: var(--bg-subtle);
+@media (hover: hover) {
+  .table tbody tr:hover {
+    background: var(--bg-subtle);
+  }
 }
 
 .table .actions {
@@ -4176,8 +4178,10 @@ kbd {
   cursor: pointer;
 }
 
-.session-group-head:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .session-group-head:hover {
+    background: var(--hover);
+  }
 }
 
 .session-group-chevron {
@@ -4867,8 +4871,10 @@ html[data-terminal-docked] {
   cursor: pointer;
 }
 
-.tool-head:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .tool-head:hover {
+    background: var(--hover);
+  }
 }
 
 .tool-chevron {
@@ -5661,8 +5667,10 @@ html[data-terminal-docked] {
   cursor: pointer;
 }
 
-.tool-group-head:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .tool-group-head:hover {
+    background: var(--hover);
+  }
 }
 
 .tool-group[data-open] > .tool-group-head .tool-chevron {
@@ -6728,9 +6736,11 @@ html[data-terminal-docked] {
     background 100ms ease;
 }
 
-.ask-option:hover {
-  border-color: var(--border-hover);
-  background: var(--hover);
+@media (hover: hover) {
+  .ask-option:hover {
+    border-color: var(--border-hover);
+    background: var(--hover);
+  }
 }
 
 .ask-option[data-selected] {
@@ -10343,8 +10353,10 @@ video.file-media {
   display: none;
 }
 
-.memory-item > summary:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .memory-item > summary:hover {
+    background: var(--hover);
+  }
 }
 
 .memory-item > summary > .icon {
@@ -11390,8 +11402,10 @@ video.file-media {
   border-top: 1px solid var(--border);
 }
 
-.list-row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .list-row:hover {
+    background: var(--hover);
+  }
 }
 
 .list-row > .pill {
