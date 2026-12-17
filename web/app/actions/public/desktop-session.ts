@@ -47,6 +47,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       onState({ kind: 'connecting' })
     }
     let connected = false
+    let rejected = false
     let client = new RFB(container, websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/vnc`), { wsProtocols: ['binary'] })
     applySize(client)
     client.viewOnly = viewOnly
@@ -62,7 +63,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     client.addEventListener('disconnect', (event) => {
       if (disposed || rfb !== client) return
       let clean = (event as CustomEvent<{ clean: boolean }>).detail?.clean
-      if ((connected || silent) && !clean && reconnectSilently()) return
+      if (!rejected && !(connected && clean) && reconnectSilently()) return
       onState({
         kind: 'closed',
         reason: connected
@@ -82,6 +83,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     })
     client.addEventListener('securityfailure', (event) => {
       let reason = (event as CustomEvent<{ reason?: string }>).detail?.reason
+      rejected = true
       onState({ kind: 'error', message: reason || 'The desktop rejected the connection.' })
     })
     container.append(pasteTarget)
