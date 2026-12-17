@@ -71,6 +71,18 @@ public final class SignInModel {
         throw APIError(status: 0, message: lastError.map(Account.describe) ?? "Couldn't reach that server.")
     }
 
+    public static let hostedServer = "ent.garden"
+
+    public static func prefersOwnServer(_ lastServer: String) -> Bool {
+        guard let host = ServerURL.normalize(lastServer)?.host?.lowercased() else { return false }
+        return host != hostedServer
+    }
+
+    public func beginHosted() async -> URL? {
+        serverText = Self.hostedServer
+        return await begin()
+    }
+
     public func begin() async -> URL? {
         cancel()
         phase = .checking

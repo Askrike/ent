@@ -38,6 +38,40 @@ import Testing
         #expect(transport.requests("GET", "/api/v1/me").first?.value(forHTTPHeaderField: "Authorization") == "Bearer ent_new")
     }
 
+    @Test func startsSignInOnTheHostedServer() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.garden"}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://ent.garden/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10000}"#)
+        let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "ent for iPhone")
+        let verify = await model.beginHosted()
+        #expect(verify?.absoluteString == "https://ent.garden/device")
+        #expect(model.serverText == "ent.garden")
+        #expect(transport.requests("POST", "/api/v1/auth/device").first?.url?.host == "ent.garden")
+        model.cancel()
+    }
+
+    @Test func hostedSignInFailsLikeAnyOtherServer() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", status: 404, json: #"{"error":"not found"}"#)
+        let model = SignInModel(transport: transport, deviceName: "x")
+        #expect(await model.beginHosted() == nil)
+        guard case .failed = model.phase else {
+            Issue.record("expected failure, got \(model.phase)")
+            return
+        }
+        #expect(!model.isBusy)
+    }
+
+    @Test func opensTheOwnServerFormOnlyForAnotherServer() {
+        #expect(SignInModel.hostedServer == "ent.garden")
+        for hosted in ["", "  ", "ent.garden", "https://ent.garden/", "ENT.GARDEN"] {
+            #expect(!SignInModel.prefersOwnServer(hosted), "\(hosted)")
+        }
+        for own in ["ent.example.com", "https://ent.example.com/x", "localhost:8080"] {
+            #expect(SignInModel.prefersOwnServer(own), "\(own)")
+        }
+    }
+
     @Test func stopsWaitingWhenTheApprovedAccountIsSuspended() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
