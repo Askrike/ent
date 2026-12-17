@@ -67,6 +67,12 @@ export function Dialog(
     return event.detail > 1 && performance.now() - openedAt < doubleClickGrace
   }
 
+  function leftoverEnterOfOpener(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing) return false
+    if (performance.now() - openedAt < doubleClickGrace) return true
+    return event.repeat && !(event.target instanceof HTMLTextAreaElement)
+  }
+
   let opener: HTMLElement | null = null
   let openerSection: HTMLElement | null = null
 
@@ -146,6 +152,16 @@ export function Dialog(
               'click',
               (event) => {
                 if (secondClickOfOpener(event)) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }
+              },
+              { capture: true, signal: handle.signal },
+            )
+            node.addEventListener(
+              'keydown',
+              (event) => {
+                if (leftoverEnterOfOpener(event)) {
                   event.preventDefault()
                   event.stopPropagation()
                 }
