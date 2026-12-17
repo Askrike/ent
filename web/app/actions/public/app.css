@@ -1971,6 +1971,26 @@ a.tab {
   color: var(--text-3);
 }
 
+@media (max-height: 520px) {
+  .dialog.wide {
+    --dialog-top: 8px;
+  }
+  .dialog.wide,
+  .dialog.wide .dialog-inner {
+    max-height: calc(100vh - 16px);
+  }
+  .ns-prompt {
+    min-height: 60px;
+  }
+  .dialog-header {
+    padding-top: 12px;
+  }
+  .dialog-body {
+    padding-top: 8px;
+    padding-bottom: 12px;
+  }
+}
+
 .ns-bar {
   display: flex;
   flex-wrap: wrap;
