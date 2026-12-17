@@ -358,3 +358,42 @@ func TestTheNextBatchIsRetriedFastRightAfterATurnEnds(t *testing.T) {
 		t.Fatalf("retried in %v", wait)
 	}
 }
+
+func TestAskingABusyClaudeNeverShowsTheBatchAsSending(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	events := s.events.Subscribe()
+	defer s.events.Unsubscribe(events)
+	deliverOnce(t, s, sess)
+	deliverOnce(t, s, sess)
+	for {
+		select {
+		case ev := <-events:
+			if ev.Message != nil && ev.Message.Status != api.MessagePending {
+				t.Fatalf("a busy Claude made the message look %s", ev.Message.Status)
+			}
+		default:
+			return
+		}
+	}
+}
+
+func TestATypedButUnconfirmedBatchShowsAsSending(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Route: "paste", Reason: "not confirmed yet"}
+	events := s.events.Subscribe()
+	defer s.events.Unsubscribe(events)
+	deliverOnce(t, s, sess)
+	for {
+		select {
+		case ev := <-events:
+			if ev.Message != nil && ev.Message.ID == first.ID && ev.Message.Status == api.MessageDelivering {
+				return
+			}
+		default:
+			t.Fatal("the typed batch was never published as sending")
+		}
+	}
+}

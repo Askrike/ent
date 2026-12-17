@@ -160,7 +160,7 @@ func (s *Server) waitDelivery(ctx context.Context, batch []store.MessageRecord, 
 func (s *Server) holdDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
 	for _, m := range batch {
 		s.store.NoteMessageDetail(ctx, m.ID, detail)
-		s.noteDetail(ctx, m, detail, false)
+		s.noteDetail(ctx, m, detail, m.Status == api.MessagePending)
 	}
 	return jobWait(time.Now().Add(d), detail), false, nil
 }
@@ -347,9 +347,6 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		ok, err := s.store.MarkMessageDelivering(ctx, member.ID)
 		if err != nil || !ok {
 			return jobWait(time.Now(), ""), false, err
-		}
-		if member.Status == api.MessagePending {
-			s.publishMessage(ctx, member.ID)
 		}
 	}
 	res, err := s.runDeliver(ctx, rec.ID, sess, batch)
