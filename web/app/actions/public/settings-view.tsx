@@ -21,6 +21,8 @@ import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 
+const slowAfterMs = 300
+
 function linkSectionId(link: ServerLink) {
   return `link-${link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
 }
@@ -68,6 +70,8 @@ export const SettingsView = clientEntry(
     let now = handle.props.now
     let confirm: Confirm | null = null
     let busy = new Set<string>()
+    let slow = new Set<string>()
+    let gitDirty = false
     let errors: Record<string, string | null> = {}
     let repos: Pick<Repo, 'fullName' | 'private'>[] | null = handle.props.repos ?? null
     let reposError: string | null = null
@@ -148,8 +152,22 @@ export const SettingsView = clientEntry(
       handle.update()
     })
 
+    function startBusy(key: string) {
+      busy.add(key)
+      setTimeout(() => {
+        if (!busy.has(key) || slow.has(key)) return
+        slow.add(key)
+        handle.update()
+      }, slowAfterMs)
+    }
+
+    function endBusy(key: string) {
+      busy.delete(key)
+      slow.delete(key)
+    }
+
     async function loadClaudeAccounts(refresh: boolean) {
-      busy.add('claude-usage')
+      startBusy('claude-usage')
       handle.update()
       try {
         let previousActive = claudeAccounts?.find((account) => account.active)?.id
@@ -162,7 +180,7 @@ export const SettingsView = clientEntry(
         if (handle.signal.aborted) return
         claudeAccountsError = errorMessage(error)
       }
-      busy.delete('claude-usage')
+      endBusy('claude-usage')
       handle.update()
     }
 
@@ -203,7 +221,7 @@ export const SettingsView = clientEntry(
         mergeClaudeAccounts(await work())
         await refreshIntegrations()
         if (message) toast.success(message, 'Running Claude sessions switch on their next message.')
-      })
+      }, false)
     }
 
     function moveClaudeAccount(from: number, to: number) {
@@ -301,7 +319,7 @@ export const SettingsView = clientEntry(
       return (
         <div class="claude-auto-switch">
           <label class="check">
-            <Switch checked={enabled} label="Switch accounts automatically" disabled={busy.has('claude-auto-switch')} onChange={setClaudeAutoSwitch} />
+            <Switch checked={enabled} label="Switch accounts automatically" disabled={slow.has('claude-auto-switch')} onChange={setClaudeAutoSwitch} />
             <span class="claude-auto-switch-text">
               <span>Switch accounts automatically</span>
               <span class="hint">
@@ -415,7 +433,7 @@ export const SettingsView = clientEntry(
                   <button
                     type="button"
                     class="btn btn-sm"
-                    disabled={busy.has('claude-account')}
+                    disabled={slow.has('claude-account')}
                     mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}/activate`, { method: 'POST' }), `Sandboxes now use ${name}`))}
                   >
                     Use
@@ -504,8 +522,9 @@ export const SettingsView = clientEntry(
       handle.update()
     }
 
-    async function task(key: string, work: () => Promise<void>) {
-      busy.add(key)
+    async function task(key: string, work: () => Promise<void>, exclusive = true) {
+      if (exclusive && busy.has(key)) return
+      startBusy(key)
       errors[key] = null
       handle.update()
       try {
@@ -513,7 +532,7 @@ export const SettingsView = clientEntry(
       } catch (error) {
         errors[key] = errorMessage(error)
       }
-      busy.delete(key)
+      endBusy(key)
       handle.update()
     }
 
@@ -739,8 +758,8 @@ export const SettingsView = clientEntry(
                             handle.update()
                           })}
                         />
-                        <button type="button" class="btn btn-primary" disabled={busy.has('github')} mix={on('click', connectGitHub)}>
-                          {busy.has('github') ? <Spinner /> : <Icon name="github" size={15} />}
+                        <button type="button" class="btn btn-primary" disabled={slow.has('github')} mix={on('click', connectGitHub)}>
+                          {slow.has('github') ? <Spinner /> : <Icon name="github" size={15} />}
                           Connect GitHub
                         </button>
                       </div>
@@ -754,8 +773,8 @@ export const SettingsView = clientEntry(
                         <Icon name="plug" size={14} />
                         Install on your account
                       </a>
-                      <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
-                        {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
+                      <button type="button" class="btn" disabled={slow.has('github')} mix={on('click', syncGitHub)}>
+                        {slow.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
                         I installed it, refresh
                       </button>
                     </div>
@@ -913,8 +932,8 @@ export const SettingsView = clientEntry(
                             Add organization
                           </a>
                         )}
-                        <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
-                          {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
+                        <button type="button" class="btn" disabled={slow.has('github')} mix={on('click', syncGitHub)}>
+                          {slow.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
                           Refresh
                         </button>
                         <span class="spacer" />
@@ -986,8 +1005,10 @@ export const SettingsView = clientEntry(
                           <span class="hint">
                             {claudeCheckedAt() ? `Usage checked ${timeAgo(claudeCheckedAt(), now)}` : 'Usage not checked yet'}
                           </span>
-                          <button type="button" class="btn btn-sm btn-ghost" disabled={busy.has('claude-usage')} mix={on('click', () => loadClaudeAccounts(true))}>
-                            {busy.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
+                          <button type="button" class="btn btn-sm btn-ghost" disabled={slow.has('claude-usage')} mix={on('click', () => {
+                              if (!busy.has('claude-usage')) loadClaudeAccounts(true)
+                            })}>
+                            {slow.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
                             Refresh
                           </button>
                         </div>
@@ -1030,8 +1051,8 @@ export const SettingsView = clientEntry(
                       <span class="label">Paste a token from <code>claude setup-token</code></span>
                       <div class="input-group" style={{ maxWidth: '640px' }}>
                         <input class="input mono" name="token" type="password" placeholder="sk-ant-oat01-…" required autocomplete="off" aria-label="Claude token" />
-                        <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
-                          {busy.has('claude') && <Spinner />}
+                        <button type="submit" class="btn btn-primary" disabled={slow.has('claude')}>
+                          {slow.has('claude') && <Spinner />}
                           Save token
                         </button>
                         <button
@@ -1067,8 +1088,8 @@ export const SettingsView = clientEntry(
                       <span class="label">Approve access in the Claude tab, then paste the code it shows</span>
                       <div class="input-group" style={{ maxWidth: '640px' }}>
                         <input class="input mono" name="code" type="text" placeholder="Authentication code" required autocomplete="off" spellcheck={false} aria-label="Claude authentication code" />
-                        <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
-                          {busy.has('claude') && <Spinner />}
+                        <button type="submit" class="btn btn-primary" disabled={slow.has('claude')}>
+                          {slow.has('claude') && <Spinner />}
                           Finish sign-in
                         </button>
                         <button
@@ -1093,8 +1114,8 @@ export const SettingsView = clientEntry(
                   ) : (
                     <div class="stack-sm">
                       <div class="row-wrap">
-                        <button type="button" class="btn btn-primary" disabled={busy.has('claude')} mix={on('click', () => signInClaude())}>
-                          {busy.has('claude') ? <Spinner /> : <Icon name="asterisk" size={14} />}
+                        <button type="button" class="btn btn-primary" disabled={slow.has('claude')} mix={on('click', () => signInClaude())}>
+                          {slow.has('claude') ? <Spinner /> : <Icon name="asterisk" size={14} />}
                           Sign in with Claude
                         </button>
                         <button
@@ -1148,13 +1169,13 @@ export const SettingsView = clientEntry(
                         The model new Claude sessions start with. You can pick another when starting a session, and change the session's model from inside it.
                       </p>
                     </div>
-                    {busy.has('session-model') && <Spinner />}
+                    {slow.has('session-model') && <Spinner />}
                     <select
                       class="select"
                       style={{ width: 'auto', flex: 'none' }}
                       aria-label="Session model"
                       value={modelChoice(integrations.sessionModel.model)}
-                      disabled={busy.has('session-model')}
+                      disabled={slow.has('session-model')}
                       mix={on('change', (event) => {
                         let select = event.currentTarget
                         let model = select.value
@@ -1202,12 +1223,12 @@ export const SettingsView = clientEntry(
                         </p>
                       )}
                     </div>
-                    {busy.has('auto-stop') && <Spinner />}
+                    {slow.has('auto-stop') && <Spinner />}
                     <select
                       class="select"
                       style={{ width: 'auto', flex: 'none' }}
                       aria-label="Auto-stop"
-                      disabled={busy.has('auto-stop')}
+                      disabled={slow.has('auto-stop')}
                       mix={on('change', (event) => {
                         let select = event.currentTarget
                         let autoStop = select.value
@@ -1276,18 +1297,29 @@ export const SettingsView = clientEntry(
 
               <section id="git" class="card settings-section" aria-labelledby="git-title">
                 <form
-                  mix={on('submit', (event) => {
-                    event.preventDefault()
-                    let data = new FormData(event.currentTarget)
-                    task('git', async () => {
-                      let saved = await api<Integrations['git']>('/api/v1/integrations/git', {
-                        method: 'PUT',
-                        body: { name: String(data.get('name') ?? ''), email: String(data.get('email') ?? '') },
+                  mix={[
+                    on('input', (event) => {
+                      let data = new FormData(event.currentTarget)
+                      let dirty = String(data.get('name') ?? '') !== (git.name ?? '') || String(data.get('email') ?? '') !== (git.email ?? '')
+                      if (dirty === gitDirty) return
+                      gitDirty = dirty
+                      handle.update()
+                    }),
+                    on('submit', (event) => {
+                      event.preventDefault()
+                      if (!gitDirty) return
+                      let data = new FormData(event.currentTarget)
+                      task('git', async () => {
+                        let saved = await api<Integrations['git']>('/api/v1/integrations/git', {
+                          method: 'PUT',
+                          body: { name: String(data.get('name') ?? ''), email: String(data.get('email') ?? '') },
+                        })
+                        integrations = { ...integrations, git: saved }
+                        gitDirty = false
+                        toast.success('Git identity saved')
                       })
-                      integrations = { ...integrations, git: saved }
-                      toast.success('Git identity saved')
-                    })
-                  })}
+                    }),
+                  ]}
                 >
                   <div class="card-header">
                     <div>
@@ -1313,8 +1345,8 @@ export const SettingsView = clientEntry(
                     <ErrorText message={errors.git} />
                   </div>
                   <div class="card-footer">
-                    <button type="submit" class="btn btn-primary" disabled={busy.has('git')}>
-                      {busy.has('git') && <Spinner />}
+                    <button type="submit" class="btn btn-primary" disabled={!gitDirty || slow.has('git')}>
+                      {slow.has('git') && <Spinner />}
                       Save
                     </button>
                   </div>
@@ -1415,8 +1447,8 @@ export const SettingsView = clientEntry(
                     />
                     Secret
                   </label>
-                  <button type="submit" class="btn btn-primary" disabled={busy.has('env')}>
-                    {busy.has('env') ? <Spinner /> : <Icon name="plus" size={14} />}
+                  <button type="submit" class="btn btn-primary" disabled={slow.has('env')}>
+                    {slow.has('env') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Add
                   </button>
                   {errors.env && (
@@ -1615,8 +1647,8 @@ export const SettingsView = clientEntry(
                     {tokenReachHint(tokenReach, tokenReadOnly)}
                     {(tokenReadOnly || tokenReach !== 'all') && !(tokenReadOnly && tokenReach === 'own') && ' Admin sandboxes and admin rights stay out of its reach.'}
                   </p>
-                  <button type="submit" class="btn btn-primary" disabled={busy.has('tokens') || (tokenReadOnly && tokenReach === 'own')}>
-                    {busy.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
+                  <button type="submit" class="btn btn-primary" disabled={slow.has('tokens') || (tokenReadOnly && tokenReach === 'own')}>
+                    {slow.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token
                   </button>
                   {errors.tokens && (

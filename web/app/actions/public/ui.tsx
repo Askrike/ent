@@ -626,8 +626,16 @@ export function ToggleCard(
     children?: RemixNode
   }>,
 ) {
+  let wanted: boolean | null = null
+  let sawBusy = false
   return () => {
-    let { id, icon, title, enabled, busy, error, onChange, children } = handle.props
+    let { id, icon, title, busy, error, onChange, children } = handle.props
+    if (busy) sawBusy = true
+    else if (sawBusy) {
+      sawBusy = false
+      wanted = null
+    }
+    let enabled = wanted ?? handle.props.enabled
     let titleId = `${id ?? `toggle-card-${handle.id}`}-title`
     return (
       <section id={id} class="card settings-section" aria-labelledby={titleId}>
@@ -645,8 +653,16 @@ export function ToggleCard(
                 {children}
               </p>
             </div>
-            {busy && <Spinner />}
-            <Switch checked={enabled} label={title} disabled={busy} onChange={onChange} />
+            <Switch
+              checked={enabled}
+              label={title}
+              onChange={(next) => {
+                if (busy) return
+                onChange(next)
+                wanted = next
+                handle.update()
+              }}
+            />
           </div>
           <ErrorText message={error} />
         </div>
