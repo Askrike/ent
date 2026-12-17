@@ -115,6 +115,13 @@ func (d *Deliverer) settle(ctx context.Context, s Session) Session {
 	return s
 }
 
+func (d *Deliverer) pause(ctx context.Context, wait time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(wait):
+	}
+}
+
 func wait(reason string, pid int) api.DeliverResult {
 	return api.DeliverResult{Result: api.DeliverWait, Reason: reason, PID: pid}
 }
@@ -154,16 +161,31 @@ func (d *Deliverer) Deliver(ctx context.Context, req api.DeliverRequest) api.Del
 	if pastedAt, ok := d.pastedAt(req.MessageID); ok {
 		return d.unseenPaste(pastedAt, s.PID)
 	}
+	interrupted := false
 	if req.Interrupt && s.Status != "idle" && s.Pane() != "" {
 		if err := d.Term.Escape(ctx, s.Pane()); err == nil {
 			s = d.waitIdle(ctx, s)
+			interrupted = s.Status == "idle"
 		}
 	}
 	if s.Status != "idle" {
 		return wait(notIdleReason(s.Status, s.WaitingFor), s.PID)
 	}
-	s = d.settle(ctx, s)
+	if d.turnStarting(req.ClaudeID) {
+		return wait(ReasonWorking, s.PID)
+	}
+	if req.TurnOpen && !d.turnEnded(req.ClaudeID) {
+		return wait(ReasonTurnEnding, s.PID)
+	}
+	if interrupted {
+		d.pause(ctx, InterruptSettleTime)
+	} else {
+		s = d.settle(ctx, s)
+	}
 	sit := d.situation(ctx, req, s)
+	if interrupted {
+		sit.IdleFor = max(sit.IdleFor, SettleTime)
+	}
 	route, reason := Decide(sit)
 	if route == RouteChannel {
 		err := d.Push(d.Env.ChannelSocket(s.PID), ChannelPush{
@@ -192,6 +214,20 @@ func (d *Deliverer) Deliver(ctx context.Context, req api.DeliverRequest) api.Del
 		}
 	}
 	return d.confirm(ctx, req, route, s.PID)
+}
+
+func (d *Deliverer) turnStarting(claudeID string) bool {
+	tail, ok := transcriptTail(d.Env.Transcript(claudeID))
+	return ok && PromptAwaitingTurn(tail, d.Now())
+}
+
+func (d *Deliverer) turnEnded(claudeID string) bool {
+	path := d.Env.Transcript(claudeID)
+	if _, ok := LastTurnEndFile(path); ok {
+		return true
+	}
+	info, err := os.Stat(path)
+	return err != nil || d.Now().Sub(info.ModTime()) >= quietTurnEnds
 }
 
 func (d *Deliverer) confirm(ctx context.Context, req api.DeliverRequest, route Route, pid int) api.DeliverResult {

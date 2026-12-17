@@ -342,11 +342,6 @@ func (s *Store) NoteMessageDetail(ctx context.Context, id, detail string) error 
 	return err
 }
 
-func (s *Store) MarkMessageWaiting(ctx context.Context, id, detail string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE messages SET status = 'pending', state_detail = ? WHERE id = ? AND status IN ('pending','delivering')`, detail, id)
-	return err
-}
-
 func (s *Store) MarkMessageDelivered(ctx context.Context, id, claudeID, route, promptID string, at time.Time) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE messages SET status = 'delivered', claude_id = ?, route = ?, prompt_id = ?, state_detail = '', delivered_at = ? WHERE id = ? AND status IN ('pending','delivering')`, claudeID, route, promptID, at.Unix(), id)
 	if err != nil {

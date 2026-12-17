@@ -64,6 +64,7 @@ type Server struct {
 	started         time.Time
 	certificates    atomic.Pointer[autocert.Manager]
 	sandboxOwners   sync.Map
+	typing          typingClaims
 	memberStreams   memberStreams
 	diskCopies      sync.Map
 	backups         sync.Map

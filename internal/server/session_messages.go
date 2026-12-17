@@ -175,11 +175,11 @@ func (s *Server) handleCancelMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	cancelled, err := s.cancelMessage(r.Context(), m, "cancelled by you")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, err)
 		return
 	}
 	if !cancelled {
-		writeError(w, http.StatusConflict, tooLateToCancel(m.Status))
+		writeError(w, cancelRefusal(s.currentStatus(r.Context(), m)), tooLateToCancel(s.currentStatus(r.Context(), m)))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -325,7 +325,24 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 		}
 		sessions[i].Pending, _ = s.store.OpenMessageCount(ctx, rec.ID)
 		sessions[i].Paused = rec.Paused && sessions[i].Pending > 0
+		if rec.Paused && rec.Idle {
+			sessions[i].Working = false
+		}
 	}
+}
+
+func (s *Server) currentStatus(ctx context.Context, m store.MessageRecord) api.MessageStatus {
+	if now, err := s.store.Message(ctx, m.ID); err == nil {
+		return now.Status
+	}
+	return m.Status
+}
+
+func cancelRefusal(status api.MessageStatus) int {
+	if status == api.MessageCancelled {
+		return http.StatusGone
+	}
+	return http.StatusConflict
 }
 
 func tooLateToCancel(status api.MessageStatus) string {

@@ -1,11 +1,12 @@
 package server
 
 import (
+	"errors"
+	"testing"
 	"time"
 
-	"testing"
-
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -165,8 +166,10 @@ func TestInterruptAndSendNeverStopsATurnThatStartedAfterThePress(t *testing.T) {
 	busyOn(t, s, sess, "p-routine-turn")
 	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
 	deliverOnce(t, s, sess)
-	if req := agent.last(t); req.Interrupt {
-		t.Fatal("pressed Escape on a turn that began after Interrupt and send")
+	for _, req := range agent.requests {
+		if req.Interrupt {
+			t.Fatal("pressed Escape on a turn that began after Interrupt and send")
+		}
 	}
 }
 
@@ -198,9 +201,13 @@ func TestSendNowAfterEntDeliveredTheQueuedBatchDoesNotEscape(t *testing.T) {
 		t.Fatalf("DDD recorded turn %q", m.InterruptTurn)
 	}
 	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	asked := len(agent.requests)
 	deliverOnce(t, s, sess)
-	if req := agent.last(t); req.Interrupt || req.Text != "DDD" {
-		t.Fatalf("pressed Escape on the turn ent had just started from the queue: %+v", req)
+	if len(agent.requests) != asked {
+		t.Fatalf("asked Claude during the turn ent had just started from the queue: %+v", agent.last(t))
+	}
+	if m := statusOf(t, s, late.ID); m.Status != api.MessagePending {
+		t.Fatalf("DDD is %s", m.Status)
 	}
 }
 
@@ -419,5 +426,171 @@ func TestAMessageFromAnotherSessionIsSignedWithThatSessionsTitle(t *testing.T) {
 	peers.name(t.Context(), other.From)
 	if other.From.Sender != "A1" {
 		t.Fatalf("unknown pid must keep the name Claude gave, got %q", other.From.Sender)
+	}
+}
+
+func TestNothingIsTypedUntilTheTurnEntStartedEnds(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "S0", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	if m := statusOf(t, s, first.ID); m.Status != api.MessageDelivered {
+		t.Fatalf("S0 is %s", m.Status)
+	}
+	second := queueMessage(t, s, sess, "S1", api.KindPerson, "dashboard")
+	third := queueMessage(t, s, sess, "S2", api.KindPerson, "dashboard")
+	command := queueMessage(t, s, sess, "/context", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	deliverOnce(t, s, sess)
+	if len(agent.requests) != 1 {
+		t.Fatalf("typed into Claude while the turn ent started was open: %+v", agent.last(t))
+	}
+	for _, id := range []string{second.ID, command.ID, third.ID} {
+		if m := statusOf(t, s, id); m.Status != api.MessagePending {
+			t.Fatalf("%s is %s", m.Text, m.Status)
+		}
+	}
+
+	s.onTurnStopped(t.Context(), reload(t, s, sess), api.HookEvent{PromptID: "p-batch", LastAssistantMessage: "done"})
+	agent.answer.PromptID = "p-next"
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "S1\n\nS2" || req.MessageID != second.ID {
+		t.Fatalf("after the turn ended delivered %+v", req)
+	}
+}
+
+func TestInterruptAndSendStillReachesTheTurnItWasPressedFor(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	queueMessage(t, s, sess, "long job", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	queueMessage(t, s, sess, "stop, do this", api.KindPerson, "dashboard")
+	fresh := reload(t, s, sess)
+	fresh.LastTurnAt = nil
+	if _, err := s.sendWaitingNow(t.Context(), fresh); err != nil {
+		t.Fatal(err)
+	}
+	agent.answer.PromptID = "p-new"
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); !req.Interrupt || req.Text != "stop, do this" {
+		t.Fatalf("delivered %+v", req)
+	}
+}
+
+func TestAfterTheTurnStartedTheAgentIsAskedToWaitForTheTurnEnd(t *testing.T) {
+	s, sess, _ := mailboxFixture(t)
+	started := time.Now().Add(-turnStartHold - time.Second)
+	sess.TurnPromptID, sess.TurnText, sess.LastTurnAt = "p", "S0", &started
+	batch := []store.MessageRecord{queueMessage(t, s, sess, "S1", api.KindPerson, "dashboard")}
+	if _, held := waitsForTurnStart(sess, batch, time.Now()); held {
+		t.Fatal("still holding without asking the agent after the turn started")
+	}
+	if req := s.deliverRequest(t.Context(), sess, batch); !req.TurnOpen {
+		t.Fatal("the agent was not told a turn is open")
+	}
+	recent := time.Now()
+	sess.LastTurnAt = &recent
+	if d, held := waitsForTurnStart(sess, batch, time.Now()); !held || d <= 0 || d > turnStartHold {
+		t.Fatalf("held %v for %v", held, d)
+	}
+	lost := time.Now().Add(-turnStopGrace - time.Second)
+	sess.LastTurnAt = &lost
+	if req := s.deliverRequest(t.Context(), sess, batch); req.TurnOpen {
+		t.Fatal("a turn whose Stop hook never came still holds the queue")
+	}
+	sess.LastTurnAt, sess.TurnText = &recent, "/context"
+	if _, held := waitsForTurnStart(sess, batch, time.Now()); held {
+		t.Fatal("a slash command, which never fires Stop, holds the queue")
+	}
+	sess.TurnText, sess.Idle = "S0", true
+	if req := s.deliverRequest(t.Context(), sess, batch); req.TurnOpen {
+		t.Fatal("an idle Claude holds the queue")
+	}
+}
+
+func TestATurnTheTranscriptShowsEndingIsRetriedWithinASecond(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	waiting := queueMessage(t, s, sess, "next", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: claudelive.ReasonTurnEnding}
+	out, _, err := s.deliverNext(t.Context(), sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wait := time.Until(out.waitUntil); wait > deliverTurnEnding {
+		t.Fatalf("retried in %v", wait)
+	}
+	if m := statusOf(t, s, waiting.ID); m.Status != api.MessagePending {
+		t.Fatalf("waiting for the hook made the message %s", m.Status)
+	}
+}
+
+func TestATypedBatchNeverGoesBackToUpNext(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Route: "paste", Reason: "not confirmed yet"}
+	deliverOnce(t, s, sess)
+	answers := []func() (api.DeliverResult, error){
+		func() (api.DeliverResult, error) { return api.DeliverResult{}, errors.New("exec timed out") },
+		func() (api.DeliverResult, error) {
+			return api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}, nil
+		},
+		func() (api.DeliverResult, error) {
+			return api.DeliverResult{Result: api.DeliverWait, Reason: claudelive.ReasonDraft}, nil
+		},
+	}
+	for i, answer := range answers {
+		s.deliverHook = func(api.DeliverRequest) (api.DeliverResult, error) { return answer() }
+		deliverOnce(t, s, sess)
+		if m := statusOf(t, s, first.ID); m.Status != api.MessageDelivering {
+			t.Fatalf("answer %d moved the typed message to %s", i, m.Status)
+		}
+	}
+	s.deliverHook = func(api.DeliverRequest) (api.DeliverResult, error) {
+		return api.DeliverResult{Result: api.DeliverUnseen, Route: "paste", Reason: claudelive.ReasonUnseen}, nil
+	}
+	deliverOnce(t, s, sess)
+	if m := statusOf(t, s, first.ID); m.Status != api.MessageFailed || m.Error != claudelive.ReasonUnseen {
+		t.Fatalf("an unseen paste is %s (%q)", m.Status, m.Error)
+	}
+}
+
+func TestAMessageIsSendingOnlyOnceSomethingWasTyped(t *testing.T) {
+	s, sess, _ := mailboxFixture(t)
+	command := queueMessage(t, s, sess, "/context", api.KindPerson, "dashboard")
+	var during api.MessageStatus
+	var cancelErr error
+	s.deliverHook = func(api.DeliverRequest) (api.DeliverResult, error) {
+		during = statusOf(t, s, command.ID).Status
+		_, cancelErr = s.cancelMessage(t.Context(), statusOf(t, s, command.ID), "cancelled by you")
+		return api.DeliverResult{Result: api.DeliverWait, Reason: claudelive.ReasonDraft}, nil
+	}
+	deliverOnce(t, s, sess)
+	if during != api.MessagePending {
+		t.Fatalf("while ent asked the agent the command was %s", during)
+	}
+	if !errors.Is(cancelErr, errBeingTyped) {
+		t.Fatalf("cancelled while ent may be typing it: %v", cancelErr)
+	}
+	if m := statusOf(t, s, command.ID); m.Status != api.MessagePending || m.StateDetail != claudelive.ReasonDraft {
+		t.Fatalf("a command waiting for the box is %s (%q)", m.Status, m.StateDetail)
+	}
+	if ok, err := s.cancelMessage(t.Context(), statusOf(t, s, command.ID), "cancelled by you"); err != nil || !ok {
+		t.Fatalf("could not cancel after the agent answered: %v %v", ok, err)
+	}
+}
+
+func TestStoppingClaudeShowsTheSessionNotWorkingAtOnce(t *testing.T) {
+	s, sess, _ := mailboxFixture(t)
+	queueMessage(t, s, sess, "long job", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	live := func() api.ClaudeSession {
+		sessions := []api.ClaudeSession{{ID: sess.ClaudeID, SandboxID: sess.SandboxID, Running: true, Working: true}}
+		s.annotateSessions(t.Context(), sessions)
+		return sessions[0]
+	}
+	if !live().Working {
+		t.Fatal("a running turn is not shown as working")
+	}
+	s.pauseAfterStop(t.Context(), reload(t, s, sess))
+	if live().Working {
+		t.Fatal("still shown as working after Stop")
 	}
 }

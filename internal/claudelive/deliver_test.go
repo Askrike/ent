@@ -302,3 +302,59 @@ func TestValidateDeliver(t *testing.T) {
 		}
 	}
 }
+
+func TestNothingIsTypedWhileClaudeIsStartingTheTurnItWasJustGiven(t *testing.T) {
+	h := newHarness(t, "idle")
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "paste", "paste-1")
+	second := request("person", "p2")
+	second.Text = "one more thing"
+	got := h.deliver(second)
+	if got.Result != api.DeliverWait || got.Reason != ReasonWorking || len(h.term.pastes) != 1 {
+		t.Fatalf("got %+v after %d pastes", got, len(h.term.pastes))
+	}
+	h.m.appendEntry(map[string]any{"type": "assistant", "timestamp": time.Now().UTC(), "message": map[string]any{"role": "assistant", "content": "done"}})
+	h.m.appendEntry(map[string]any{"type": "system", "subtype": "turn_duration", "timestamp": time.Now().UTC()})
+	expect(t, h.deliver(second), api.DeliverDelivered, "paste", "paste-2")
+}
+
+func TestAPromptClaudeNeverStartedDoesNotBlockForever(t *testing.T) {
+	tail := []byte(`{"type":"user","timestamp":"2026-12-17T03:00:00Z","message":{"role":"user","content":"hello"}}`)
+	at := time.Date(2026, 12, 17, 3, 0, 0, 0, time.UTC)
+	if !PromptAwaitingTurn(tail, at.Add(5*time.Second)) {
+		t.Fatal("a fresh prompt was not seen as a starting turn")
+	}
+	if PromptAwaitingTurn(tail, at.Add(2*time.Minute)) {
+		t.Fatal("an old unanswered prompt still blocks delivery")
+	}
+	local := []byte(`{"type":"user","timestamp":"2026-12-17T03:00:00Z","message":{"role":"user","content":"<command-name>/context</command-name>"}}
+{"type":"user","timestamp":"2026-12-17T03:00:00Z","message":{"role":"user","content":"<local-command-stdout>ctx</local-command-stdout>"}}`)
+	if PromptAwaitingTurn(local, at.Add(time.Second)) {
+		t.Fatal("a local command that already printed its output looks like a starting turn")
+	}
+}
+
+func TestAnOpenTurnIsTypedIntoOnlyOnceTheTranscriptShowsItEnded(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.m.appendEntry(map[string]any{"type": "user", "timestamp": time.Now().Add(-2 * time.Minute).UTC(), "message": map[string]any{"role": "user", "content": "S0"}})
+	h.m.appendEntry(map[string]any{"type": "assistant", "timestamp": time.Now().UTC(), "message": map[string]any{"role": "assistant", "content": "working"}})
+	req := request("person", "p1")
+	req.TurnOpen = true
+	got := h.deliver(req)
+	if got.Result != api.DeliverWait || got.Reason != ReasonTurnEnding || len(h.term.pastes) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	h.m.appendEntry(map[string]any{"type": "system", "subtype": "turn_duration", "timestamp": time.Now().UTC()})
+	expect(t, h.deliver(req), api.DeliverDelivered, "paste", "paste-1")
+}
+
+func TestInterruptAndSendTypesRightAfterClaudeStops(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.term.onEscape = func() { h.m.claudeStatus("idle", time.Now()) }
+	req := request("person", "p1")
+	req.Interrupt = true
+	began := time.Now()
+	expect(t, h.deliver(req), api.DeliverDelivered, "paste", "paste-1")
+	if took := time.Since(began); took >= SettleTime {
+		t.Fatalf("waited %v after Claude stopped before typing", took)
+	}
+}

@@ -16,6 +16,7 @@ const (
 
 const (
 	ReasonWorking     = "Claude is working"
+	ReasonTurnEnding  = "Claude is finishing its turn"
 	ReasonPermission  = "Claude is waiting for permission"
 	ReasonQuestion    = "Claude is waiting for an answer"
 	ReasonDraft       = "waiting for the terminal draft"
@@ -24,7 +25,10 @@ const (
 	ReasonNoPane      = "the session isn't in a tmux pane ent can reach"
 )
 
-const SettleTime = time.Second
+const (
+	SettleTime          = time.Second
+	InterruptSettleTime = 300 * time.Millisecond
+)
 
 type Situation struct {
 	Kind       string

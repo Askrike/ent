@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -31,8 +32,13 @@ const (
 	deliverWaitSandbox  = 5 * time.Second
 	deliverWaitAgent    = 30 * time.Second
 	deliverReadyTimeout = 4 * time.Minute
+	turnStopGrace       = 60 * time.Second
+	turnStartHold       = 5 * time.Second
+	deliverTurnEnding   = time.Second
 	messageWaitLimit    = 30 * time.Minute
 )
+
+var errBeingTyped = failWith(http.StatusConflict, "ent is typing this message into Claude right now")
 
 func newSessionKey() string { return "ses" + randomID(10) }
 func newMessageID() string  { return "msg" + randomID(12) }
@@ -151,18 +157,66 @@ func (s *Server) deliverJob(ctx context.Context, payload []byte) (jobOutcome, er
 
 func (s *Server) waitDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
 	for _, m := range batch {
-		s.store.MarkMessageWaiting(ctx, m.ID, detail)
-		s.noteDetail(ctx, m, detail, m.Status != api.MessagePending)
+		s.store.NoteMessageDetail(ctx, m.ID, detail)
+		s.noteDetail(ctx, m, detail, false)
 	}
 	return jobWait(time.Now().Add(d), detail), false, nil
 }
 
-func (s *Server) holdDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
+func (s *Server) holdTypedDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
 	for _, m := range batch {
+		s.store.MarkMessageDelivering(ctx, m.ID)
 		s.store.NoteMessageDetail(ctx, m.ID, detail)
 		s.noteDetail(ctx, m, detail, m.Status == api.MessagePending)
 	}
 	return jobWait(time.Now().Add(d), detail), false, nil
+}
+
+type typingClaims struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+func (c *typingClaims) claim(batch []store.MessageRecord) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ids == nil {
+		c.ids = map[string]bool{}
+	}
+	for _, m := range batch {
+		c.ids[m.ID] = true
+	}
+}
+
+func (c *typingClaims) release(batch []store.MessageRecord) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, m := range batch {
+		delete(c.ids, m.ID)
+	}
+}
+
+func (c *typingClaims) unlessClaimed(id string, act func() (bool, error)) (bool, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ids[id] {
+		return false, true, nil
+	}
+	ok, err := act()
+	return ok, false, err
+}
+
+func (s *Server) stillOpen(ctx context.Context, batch []store.MessageRecord) (bool, error) {
+	for _, member := range batch {
+		m, err := s.store.Message(ctx, member.ID)
+		if err != nil {
+			return false, err
+		}
+		if m.Status != api.MessagePending && m.Status != api.MessageDelivering {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *Server) noteDetail(ctx context.Context, m store.MessageRecord, detail string, moved bool) {
@@ -343,11 +397,13 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	default:
 		return s.waitDelivery(ctx, batch, rec.Name+" is "+string(rec.State), deliverWaitAgent)
 	}
-	for _, member := range batch {
-		ok, err := s.store.MarkMessageDelivering(ctx, member.ID)
-		if err != nil || !ok {
-			return jobWait(time.Now(), ""), false, err
-		}
+	if d, held := waitsForTurnStart(sess, batch, time.Now()); held {
+		return s.waitDelivery(ctx, batch, claudelive.ReasonWorking, d)
+	}
+	s.typing.claim(batch)
+	defer s.typing.release(batch)
+	if ok, err := s.stillOpen(ctx, batch); err != nil || !ok {
+		return jobWait(time.Now(), ""), false, err
 	}
 	res, err := s.runDeliver(ctx, rec.ID, sess, batch)
 	if err != nil {
@@ -388,11 +444,14 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		if strings.Contains(reason, "confirmed") {
 			d = 2 * time.Second
 		}
+		if reason == claudelive.ReasonTurnEnding {
+			d = deliverTurnEnding
+		}
 		if sess.Idle && time.Since(sess.UpdatedAt) < turnEndWindow {
 			d = deliverAfterTurnEnd
 		}
 		if res.Route != "" {
-			return s.holdDelivery(ctx, batch, reason, d)
+			return s.holdTypedDelivery(ctx, batch, reason, d)
 		}
 		return s.waitDelivery(ctx, batch, reason, d)
 	}
@@ -449,9 +508,24 @@ func interruptsTurn(sess store.SessionRecord, batch []store.MessageRecord) bool 
 	return false
 }
 
+func turnOpen(sess store.SessionRecord, batch []store.MessageRecord, now time.Time) bool {
+	if sess.Idle || sess.LastTurnAt == nil || batch[0].Status == api.MessageDelivering || interruptsTurn(sess, batch) {
+		return false
+	}
+	return !claudelive.IsSlashCommand(sess.TurnText) && now.Sub(*sess.LastTurnAt) < turnStopGrace
+}
+
+func waitsForTurnStart(sess store.SessionRecord, batch []store.MessageRecord, now time.Time) (time.Duration, bool) {
+	if !turnOpen(sess, batch, now) {
+		return 0, false
+	}
+	left := turnStartHold - now.Sub(*sess.LastTurnAt)
+	return left, left > 0
+}
+
 func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, batch []store.MessageRecord) api.DeliverRequest {
 	m := batch[0]
-	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: batchText(batch), Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: interruptsTurn(sess, batch)}
+	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: batchText(batch), Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: interruptsTurn(sess, batch), TurnOpen: turnOpen(sess, batch, time.Now())}
 	if s.fromReminder(ctx, m) {
 		req.Kind, req.Routine = reminderKind, ""
 		req.Text = strings.TrimPrefix(strings.TrimPrefix(req.Text, unattendedPrefix), consultPrefix)
@@ -536,6 +610,7 @@ func (s *Server) pauseAfterStop(ctx context.Context, sess store.SessionRecord) {
 		s.holdPaused(ctx, waiting)
 	}
 	s.sessionsChanged(sess.SandboxID)
+	s.publishSessions(sess.SandboxID)
 }
 
 func waitingPeople(open []store.MessageRecord) []store.MessageRecord {
@@ -611,7 +686,12 @@ func (s *Server) failMessage(ctx context.Context, m store.MessageRecord, reason 
 }
 
 func (s *Server) cancelMessage(ctx context.Context, m store.MessageRecord, reason string) (bool, error) {
-	ok, err := s.store.FinishMessage(ctx, m.ID, api.MessageCancelled, reason, api.MessagePending)
+	ok, typing, err := s.typing.unlessClaimed(m.ID, func() (bool, error) {
+		return s.store.FinishMessage(ctx, m.ID, api.MessageCancelled, reason, api.MessagePending)
+	})
+	if typing {
+		return false, errBeingTyped
+	}
 	if err != nil || !ok {
 		return ok, err
 	}

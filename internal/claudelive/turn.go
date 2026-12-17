@@ -82,6 +82,33 @@ func LastTurnEnd(tail []byte) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+const (
+	promptStartsTurnWithin = time.Minute
+	quietTurnEnds          = time.Minute
+)
+
+func PromptAwaitingTurn(tail []byte, now time.Time) bool {
+	lines := bytes.Split(tail, []byte{'\n'})
+	for i := len(lines) - 1; i >= 0; i-- {
+		var r turnRecord
+		if json.Unmarshal(lines[i], &r) != nil || r.IsSidechain {
+			continue
+		}
+		switch {
+		case r.endsTurn(), r.Type == "assistant":
+			return false
+		case r.Type != "user" || r.IsMeta || r.Message == nil:
+			continue
+		}
+		text := strings.TrimSpace(messageText(r.Message.Content))
+		if text == "" || strings.HasPrefix(text, "<local-command-") {
+			return false
+		}
+		return now.Sub(r.Timestamp) < promptStartsTurnWithin
+	}
+	return false
+}
+
 func AnsweredAfter(tail []byte, since time.Time) (time.Time, bool) {
 	lines := bytes.Split(tail, []byte{'\n'})
 	for i := len(lines) - 1; i >= 0; i-- {

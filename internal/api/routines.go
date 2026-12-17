@@ -381,6 +381,7 @@ type DeliverRequest struct {
 	Routine   string    `json:"routine,omitempty"`
 	Since     time.Time `json:"since"`
 	Interrupt bool      `json:"interrupt,omitempty"`
+	TurnOpen  bool      `json:"turnOpen,omitempty"`
 }
 
 type DeliverOutcome string
