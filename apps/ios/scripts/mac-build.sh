@@ -95,7 +95,7 @@ for appearance in light dark; do
   echo "› UI tests in $appearance mode"
   xcrun simctl ui "$device" appearance "$appearance"
   result="$out/ui-$appearance.xcresult"
-  only=(-only-testing:EntUITests/EntUITests/testSignInScreen -only-testing:EntUITests/EntUITests/testFollowAndSteerSessions -only-testing:EntUITests/EntUITests/testSandboxesAndSettings -only-testing:EntUITests/EntUITests/testRoutines -only-testing:EntUITests/EntUITests/testSandboxManagement)
+  only=(-only-testing:EntUITests/EntUITests/testSignInScreen -only-testing:EntUITests/EntUITests/testSignInWithOwnServer -only-testing:EntUITests/EntUITests/testGoingBackFromYourOwnServerToTheHostedOne -only-testing:EntUITests/EntUITests/testSignInOpensOnYourOwnServerWhenYouCameFromOne -only-testing:EntUITests/EntUITests/testFollowAndSteerSessions -only-testing:EntUITests/EntUITests/testSandboxesAndSettings -only-testing:EntUITests/EntUITests/testRoutines -only-testing:EntUITests/EntUITests/testSandboxManagement)
   if [ "$appearance" = light ]; then
     only+=(-only-testing:EntUITests/EntUITests/testLongTranscriptScrolling -only-testing:EntUITests/EntUITests/testLaunchPerformance)
   fi

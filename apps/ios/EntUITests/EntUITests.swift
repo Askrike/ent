@@ -46,15 +46,42 @@ final class EntUITests: XCTestCase {
     }
 
     func testSignInScreen() {
-        let app = launch(["-demo-signed-out"])
+        let app = launch(["-demo-signed-out", "-lastServer", ""])
         XCTAssertTrue(app.staticTexts["Sign in to ent"].waitForExistence(timeout: 10))
+        XCTAssertFalse(any("serverField", in: app).exists)
         snap("00-sign-in")
-        let field = any("serverField", in: app)
-        field.tap()
-        field.typeText("demo.ent.invalid")
-        app.buttons["continueButton"].tap()
+        app.buttons["hostedButton"].tap()
         XCTAssertTrue(app.staticTexts["Approve this iPhone"].waitForExistence(timeout: 10))
         snap("00-sign-in-code")
+    }
+
+    func testSignInWithOwnServer() {
+        let app = launch(["-demo-signed-out", "-lastServer", ""])
+        XCTAssertTrue(app.staticTexts["Sign in to ent"].waitForExistence(timeout: 10))
+        app.buttons["ownServerButton"].tap()
+        let field = any("serverField", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("demo.ent.invalid")
+        snap("00-sign-in-own-server")
+        app.buttons["continueButton"].tap()
+        XCTAssertTrue(app.staticTexts["Approve this iPhone"].waitForExistence(timeout: 10))
+    }
+
+    func testGoingBackFromYourOwnServerToTheHostedOne() {
+        let app = launch(["-demo-signed-out", "-lastServer", "demo.ent.invalid"])
+        let back = app.buttons["hostedInsteadButton"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(app.buttons["hostedButton"].waitForExistence(timeout: 5))
+        XCTAssertFalse(any("serverField", in: app).exists)
+    }
+
+    func testSignInOpensOnYourOwnServerWhenYouCameFromOne() {
+        let app = launch(["-demo-signed-out", "-lastServer", "demo.ent.invalid"])
+        let field = any("serverField", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "demo.ent.invalid")
     }
 
     func testFollowAndSteerSessions() {

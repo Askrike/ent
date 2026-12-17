@@ -4,7 +4,7 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 
 ## What it does
 
-- **Sign in** to any ent server with the same device flow as `ent login`: the app shows a sign-in code first, then Copy Code and Open Sign-In Page copies it and opens the server's `/device` page in an `ASWebAuthenticationSession`, where you sign in, paste the code and approve, and the app receives a `ent_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
+- **Sign in** to ent.garden, the hosted ent, with one tap on Continue with ent.garden, or to your own server under Use your own server (the app opens there if that is where you signed in last), with the same device flow as `ent login`: the app shows a sign-in code first, then Copy Code and Open Sign-In Page copies it and opens the server's `/device` page in an `ASWebAuthenticationSession`, where you sign in, paste the code and approve, and the app receives a `ent_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
 - **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
 - **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
 - **Dictate**: the mic in the composer and in New Session turns speech into text with Apple's `SpeechAnalyzer` and `SpeechTranscriber`, entirely on the device, writing words into the field as you speak. Tap it again to stop. The first use in a language downloads Apple's speech model for it.
@@ -68,7 +68,7 @@ apps/ios/scripts/mac-build.sh
 
 It installs XcodeGen with Homebrew if needed, generates `Ent.xcodeproj`, runs the EntKit tests on macOS, builds the app for the iOS Simulator in Release, and runs the UI tests on the newest iPhone Pro simulator (set `SIMULATOR=<udid>` to pick another) in light mode, dark mode and at the largest accessibility text size. Screenshots of every main screen land in `apps/ios/screenshots/{light,dark,large-type}/`, and the result bundles in `apps/ios/build/` hold the launch-time and scroll-hitch metrics.
 
-The UI tests and screenshots use demo mode (`-demo` launch argument): the app runs against `DemoTransport`, a canned server inside EntKit with sessions that need answers, a working session, sandboxes and a 1,750-event transcript, so no server or credentials are needed. `-demo-signed-out` starts at the sign-in screen. Demo mode also serves an extension page, Billing, in Settings.
+The UI tests and screenshots use demo mode (`-demo` launch argument): the app runs against `DemoTransport`, a canned server inside EntKit with sessions that need answers, a working session, sandboxes and a 1,750-event transcript, so no server or credentials are needed. `-demo-signed-out` starts at the sign-in screen; add `-lastServer <server>` to start it as if you last signed in there. Demo mode also serves an extension page, Billing, in Settings.
 
 To work in Xcode: `cd apps/ios && xcodegen generate && open Ent.xcodeproj`.
 

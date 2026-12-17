@@ -7,6 +7,7 @@ struct SignInView: View {
     let notice: String?
     @State private var web = WebAuthenticator()
     @State private var showToken = false
+    @State private var showOwnServer = false
     @FocusState private var serverFocused: Bool
     @AppStorage("lastServer") private var lastServer = ""
 
@@ -21,8 +22,10 @@ struct SignInView: View {
                 }
                 if let code = model.userCode {
                     approval(code)
-                } else {
+                } else if showOwnServer {
                     serverForm
+                } else {
+                    hostedChoice
                 }
                 if case .failed(let message) = model.phase {
                     Label(message, systemImage: "xmark.octagon")
@@ -40,6 +43,8 @@ struct SignInView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color.entPage)
         .onAppear {
+            guard SignInModel.prefersOwnServer(lastServer) else { return }
+            showOwnServer = true
             if model.serverText.isEmpty { model.serverText = lastServer }
         }
         .onChange(of: model.phase) { _, phase in
@@ -63,6 +68,41 @@ struct SignInView: View {
             Text("Follow your Claude sessions, answer what they need and steer them from your phone.")
                 .font(.body)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var hostedChoice: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button(action: beginHosted) {
+                HStack {
+                    if model.isBusy { ProgressView().tint(Color.inkText) }
+                    Text("Continue with \(SignInModel.hostedServer)")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.ink)
+            .controlSize(.large)
+            .disabled(model.isBusy)
+            .accessibilityIdentifier("hostedButton")
+            Text("You'll sign in on \(SignInModel.hostedServer), the hosted ent, then approve this iPhone.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button {
+                if !SignInModel.prefersOwnServer(model.serverText) { model.serverText = "" }
+                showOwnServer = true
+                serverFocused = true
+            } label: {
+                HStack {
+                    Text("Use your own server")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.primary)
+                }
+            }
+            .font(.subheadline)
+            .disabled(model.isBusy)
+            .accessibilityIdentifier("ownServerButton")
         }
     }
 
@@ -118,6 +158,14 @@ struct SignInView: View {
                 .padding(.top, 12)
             }
             .font(.subheadline)
+            Button("Use \(SignInModel.hostedServer) instead") {
+                showOwnServer = false
+                showToken = false
+                serverFocused = false
+            }
+            .font(.subheadline)
+            .disabled(model.isBusy)
+            .accessibilityIdentifier("hostedInsteadButton")
         }
     }
 
@@ -170,6 +218,11 @@ struct SignInView: View {
     private func openPage(_ code: String) {
         UIPasteboard.general.string = code
         if let url = currentURL, !Launch.isDemo { web.start(url) }
+    }
+
+    private func beginHosted() {
+        lastServer = SignInModel.hostedServer
+        Task { _ = await model.beginHosted() }
     }
 
     private func begin() {
