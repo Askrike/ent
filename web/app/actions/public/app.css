@@ -5233,6 +5233,18 @@ html[data-terminal-docked] {
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
+  .nav-more > summary .nav-dot {
+    position: absolute;
+    top: 9px;
+    left: calc(50% + 9px);
+    margin: 0;
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+  .nav-more-link .nav-badge {
+    position: static;
+    margin-left: auto;
+    border: 0;
+  }
   .nav .nav-link:hover,
   .nav .nav-link[aria-current='page'] {
     background: none;
