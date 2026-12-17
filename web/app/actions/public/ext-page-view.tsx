@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { AdminTabs } from './admin-parts.tsx'
 import { Icon } from './icons.tsx'
-import { pageHref } from './page-format.ts'
+import { pageHref, withQuery } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
 import { SettingsTabs } from './settings-tabs.tsx'
 import type { ExtensionPage, PageRef } from './types.ts'
@@ -33,7 +33,12 @@ export const ExtPageView = clientEntry(
           ) : (
             <div class="callout danger" role="alert">
               <Icon name="alert" />
-              <span>{error || `${title} is unavailable right now. Try again in a minute.`}</span>
+              <span>
+                {error || `${title} is unavailable right now. Try again in a minute.`}{' '}
+                <a class="link" href={withQuery(current, search)}>
+                  Reload
+                </a>
+              </span>
             </div>
           )}
         </div>
