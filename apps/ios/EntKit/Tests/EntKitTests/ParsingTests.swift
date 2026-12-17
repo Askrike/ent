@@ -114,6 +114,9 @@ import Testing
         let error = APIClient.error(status: 409, data: Data(#"{"error":"sandbox is not running"}"#.utf8))
         #expect(error.message == "sandbox is not running")
         #expect(APIClient.error(status: 502, data: Data("<html>".utf8)).message == "The server is unreachable right now.")
+        #expect(APIClient.error(status: 500, data: Data("<!DOCTYPE html><html><body>Internal Server Error</body></html>".utf8)).message == "The ent server had a problem (500). Try again in a moment.")
+        #expect(APIClient.error(status: 500, data: Data(String(repeating: "x", count: 301).utf8)).message == "The ent server had a problem (500). Try again in a moment.")
+        #expect(APIClient.error(status: 400, data: Data("name is required\n".utf8)).message == "name is required")
     }
 }
 

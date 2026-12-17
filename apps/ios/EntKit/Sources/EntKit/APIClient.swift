@@ -163,11 +163,16 @@ public final class APIClient: Sendable {
             let link = body.link.flatMap { $0.url == nil ? nil : $0 }
             return APIError(status: status, message: plain(message), code: body.code ?? "", link: link)
         }
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, text.count <= 300, !text.hasPrefix("<"), !text.hasPrefix("{"), status != 401, !(502...504).contains(status) {
+            return APIError(status: status, message: plain(text))
+        }
         switch status {
         case 401: return APIError(status: status, message: "Your sign-in has expired.")
         case 403: return APIError(status: status, message: "You don't have access to this.")
         case 404: return APIError(status: status, message: "Not found.")
         case 502, 503, 504: return APIError(status: status, message: "The server is unreachable right now.")
+        case 500...: return APIError(status: status, message: "The ent server had a problem (\(status)). Try again in a moment.")
         default: return APIError(status: status, message: "The server answered with status \(status).")
         }
     }
