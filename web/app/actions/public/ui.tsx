@@ -67,10 +67,28 @@ export function Dialog(
     return event.detail > 1 && performance.now() - openedAt < doubleClickGrace
   }
 
+  let opener: HTMLElement | null = null
+  let openerSection: HTMLElement | null = null
+
+  function returnFocus() {
+    let target = opener
+    let section = openerSection
+    opener = null
+    openerSection = null
+    if (document.activeElement !== document.body && document.activeElement !== null) return
+    if (target?.isConnected) return target.focus({ preventScroll: true })
+    if (!section?.isConnected) return
+    let candidates = Array.from(section.querySelectorAll<HTMLElement>(tabbableSelector)).filter(isTabbable)
+    let fallback = candidates.find((element) => element.matches('input, textarea')) ?? candidates[0]
+    fallback?.focus({ preventScroll: true })
+  }
+
   function sync() {
     if (!element) return
     if (handle.props.open) {
       if (!element.open) {
+        opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+        openerSection = opener?.closest('section') ?? null
         element.showModal()
         openedAt = performance.now()
         if (!element.querySelector('[autofocus]')) element.focus()
@@ -86,7 +104,10 @@ export function Dialog(
     if (element.open) element.close()
     if (pushedHistoryEntry) {
       pushedHistoryEntry = false
-      if (ownsHistoryEntry()) quietBack()
+      if (ownsHistoryEntry()) {
+        quietBack()
+        whenQuietBacksSettle(returnFocus)
+      } else returnFocus()
     }
   }
 

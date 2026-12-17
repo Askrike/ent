@@ -1397,6 +1397,7 @@ export const SettingsView = clientEntry(
                       let replaced = env.some((variable) => variable.key === key)
                       env = (await api<EnvVar[]>('/api/v1/env', { method: 'PUT', body: { vars: { [key]: value }, secret: envSecret } })) ?? []
                       form.reset()
+                      if (form.contains(document.activeElement) || document.activeElement === document.body) form.querySelector<HTMLInputElement>('input[name=key]')?.focus()
                       toast.success(replaced ? `Replaced the value of ${key}` : `Saved ${key}`)
                     })
                   })}
