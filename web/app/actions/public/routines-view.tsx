@@ -1,4 +1,4 @@
-import { clientEntry, on } from 'remix/component'
+import { clientEntry, navigate, on } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
@@ -16,8 +16,8 @@ function statusRank(routine: Routine) {
   return routine.status === 'active' || routine.status === 'suggested' ? 0 : routine.status === 'paused' ? 1 : 2
 }
 
-function byLabel(a: Routine, b: Routine) {
-  return statusRank(a) - statusRank(b) || routineLabel(a).localeCompare(routineLabel(b))
+function sortedBy(rank: (routine: Routine) => number) {
+  return (a: Routine, b: Routine) => rank(a) - rank(b) || routineLabel(a).localeCompare(routineLabel(b))
 }
 
 export function needsAttention(routine: Routine) {
@@ -80,10 +80,10 @@ function reminderTime(routine: Routine) {
   return at ? Date.parse(at) : 0
 }
 
-function routineGroups(listed: Routine[]) {
+function routineGroups(listed: Routine[], rank: (routine: Routine) => number) {
   let reminders = listed.filter(isReminder)
   let recurring = listed.filter((routine) => !isReminder(routine))
-  let upcoming = reminders.filter((routine) => !isFinished(routine)).sort((a, b) => statusRank(a) - statusRank(b) || reminderTime(a) - reminderTime(b))
+  let upcoming = reminders.filter((routine) => !isFinished(routine)).sort((a, b) => rank(a) - rank(b) || reminderTime(a) - reminderTime(b))
   let finished = reminders.filter(isFinished).sort((a, b) => reminderTime(b) - reminderTime(a))
   let titled = upcoming.length > 0 && recurring.length > 0
   return [
@@ -123,6 +123,12 @@ function RoutineGroup(handle: Handle<{ label: string; titled: boolean; folded: b
 export const RoutinesView = clientEntry(
   import.meta.url,
   function RoutinesView(handle: Handle<{ routines: Routine[]; health: RoutinesHealth | null; zone: string; currentUser: string; now: number }>) {
+    let settledRanks = new Map<string, number>()
+    let rankOf = (routine: Routine) => {
+      if (!settledRanks.has(routine.id)) settledRanks.set(routine.id, statusRank(routine))
+      return settledRanks.get(routine.id)!
+    }
+    let byLabel = sortedBy(rankOf)
     let routines = [...handle.props.routines].sort(byLabel)
     let health = handle.props.health
     let now = handle.props.now
@@ -130,10 +136,13 @@ export const RoutinesView = clientEntry(
     let confirmStop = false
     let automationBusy = false
     let busy = new Set<string>()
+    let toggling = new Set<string>()
 
     async function reload() {
       try {
-        routines = ((await api<Routine[]>('/api/v1/routines')) ?? []).sort(byLabel)
+        let loaded = (await api<Routine[]>('/api/v1/routines')) ?? []
+        settledRanks.clear()
+        routines = loaded.sort(byLabel)
         handle.update()
       } catch {}
     }
@@ -185,11 +194,21 @@ export const RoutinesView = clientEntry(
       handle.update()
     }
 
-    function toggle(routine: Routine, enabled: boolean) {
-      return withBusy(routine, `Could not ${enabled ? 'resume' : 'pause'} ${routineLabel(routine)}`, async () => {
+    async function toggle(routine: Routine, enabled: boolean) {
+      if (toggling.has(routine.id)) return
+      let status: Routine['status'] = enabled ? 'active' : 'paused'
+      toggling.add(routine.id)
+      routines = routines.map((candidate) => (candidate.id === routine.id ? { ...candidate, status } : candidate))
+      handle.update()
+      try {
         let updated = await setRoutineStatus(routine, enabled ? 'active' : 'paused')
         routines = upsert(routines, { ...routine, ...updated }, byLabel)
-      })
+      } catch (caught) {
+        routines = routines.map((candidate) => (candidate.id === routine.id ? { ...candidate, status: routine.status } : candidate))
+        toast.error(`Could not ${enabled ? 'resume' : 'pause'} ${routineLabel(routine)}`, errorMessage(caught))
+      }
+      toggling.delete(routine.id)
+      handle.update()
     }
 
     function addSuggestion(routine: Routine) {
@@ -278,6 +297,19 @@ export const RoutinesView = clientEntry(
             </div>
           </div>
 
+          <p class="routines-running" aria-live="polite">
+            {running > 0 && (
+              <>
+                <span class="live-dot" />
+                {running === 1 ? '1 routine run in progress' : `${running} routine runs in progress`}
+                <button type="button" class="btn btn-sm btn-ghost" disabled={automationBusy} mix={on('click', askStop)}>
+                  <Icon name="stop" size={12} />
+                  Stop
+                </button>
+              </>
+            )}
+          </p>
+
           {paused && (
             <div class="callout warn routines-paused">
               <Icon name="pause" />
@@ -298,16 +330,6 @@ export const RoutinesView = clientEntry(
             </div>
           )}
 
-          {running > 0 && (
-            <p class="routines-running">
-              <span class="live-dot" />
-              {running === 1 ? '1 routine run in progress' : `${running} routine runs in progress`}
-              <button type="button" class="btn btn-sm btn-ghost" disabled={automationBusy} mix={on('click', askStop)}>
-                <Icon name="stop" size={12} />
-                Stop
-              </button>
-            </p>
-          )}
 
           {suggested.length > 0 && (
             <ul class="card routine-list routines-suggested" aria-label="Suggested by Claude">
@@ -361,7 +383,7 @@ export const RoutinesView = clientEntry(
             </div>
           ) : (
             <>
-              {routineGroups(listed).map((group) => (
+              {routineGroups(listed, rankOf).map((group) => (
                 <RoutineGroup key={group.key} label={group.label} titled={group.titled} folded={group.folded}>
                   <ul class="card routine-list">
                     {group.routines.map((routine) => {
@@ -420,7 +442,6 @@ export const RoutinesView = clientEntry(
                               <Switch
                                 checked={enabled}
                                 label={`${enabled ? 'Pause' : 'Resume'} ${label}`}
-                                disabled={busy.has(routine.id)}
                                 onChange={(enabled) => toggle(routine, enabled)}
                               />
                             )}
@@ -456,7 +477,7 @@ export const RoutinesView = clientEntry(
             }}
             onCreated={(routine) => {
               rememberWebhookUrls(routine)
-              location.replace(routineHref(routine))
+              navigate(routineHref(routine), { history: 'replace' })
             }}
           />
           <ConfirmDialog

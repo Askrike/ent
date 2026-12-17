@@ -379,11 +379,15 @@ export const RoutineView = clientEntry(
     }
 
     async function setStatus(status: 'active' | 'paused') {
+      if (toggling) return
+      let previous = routine.status
       toggling = true
+      if (previous !== 'suggested') routine = { ...routine, status }
       handle.update()
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: { status } }))
       } catch (caught) {
+        routine = { ...routine, status: previous }
         toast.error(`Could not change ${routineLabel(routine)}`, errorMessage(caught))
       }
       toggling = false
@@ -484,7 +488,6 @@ export const RoutineView = clientEntry(
                     <Switch
                       checked={routine.status === 'active'}
                       label={routine.status === 'active' ? `Pause ${label}` : `Resume ${label}`}
-                      disabled={toggling}
                       onChange={(checked) => setStatus(checked ? 'active' : 'paused')}
                     />
                     <span>{routine.status === 'active' ? 'Active' : 'Paused'}</span>
@@ -620,7 +623,7 @@ export const RoutineView = clientEntry(
             }}
             onCreated={(created) => {
               rememberWebhookUrls(created)
-              location.replace(routineHref(created))
+              navigate(routineHref(created), { history: 'replace' })
             }}
           />
           <ConfirmDialog

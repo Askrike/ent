@@ -8039,14 +8039,19 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   flex-shrink: 0;
 }
 
+.routines-header {
+  margin-bottom: 0;
+}
+
 .routines-running {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  margin: 0 0 12px;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
   font-size: 13px;
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 .routines-running .live-dot {

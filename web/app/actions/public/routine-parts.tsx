@@ -1095,6 +1095,7 @@ export function NewRoutineDialog(
   }
 
   async function submit() {
+    if (pending) return
     let problem = draftProblem(draft)
     if (problem) {
       error = problem
@@ -1108,6 +1109,7 @@ export function NewRoutineDialog(
       let created = await api<Routine>('/api/v1/routines', { method: 'POST', body: createInput(draft, handle.props.zone) })
       draft = emptyDraft(Date.now(), handle.props.zone)
       handle.props.onCreated(created)
+      return
     } catch (caught) {
       error = errorMessage(caught)
     }
