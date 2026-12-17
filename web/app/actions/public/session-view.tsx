@@ -1,7 +1,7 @@
 import { clientEntry, navigate, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
 import { appTool, loadAppNames, reloadAppNames } from './app-catalog.ts'
 import { SecretCard } from './secret-card.tsx'
@@ -30,12 +30,13 @@ import {
   toolPhrase,
   withEarlierEvents,
 } from './session-format.ts'
-import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
+import { cancelMessage, changeModel, fetchPrompt, listMessages, markOpened, markRead, newIdempotencyKey, resendMessage, sendMessage, sendWaitingNow } from './session-input.ts'
+import { interruptLabel, interruptible, mergeMessage, sessionPage, textSeen, trayCount, type LocalSend, type TrayItem } from './session-state.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe, watchLiveState } from './live.ts'
-import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
-import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
-import { sessionMoved, slashQuery } from './slash-commands.ts'
+import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, waitingMessages } from './routine-format.ts'
+import { RoutineToolCard, SessionRoutines, UpNext } from './session-mailbox.tsx'
+import { sessionMoved } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
@@ -51,7 +52,7 @@ import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import type { AppsList, ClaudeSession, Message, MessageMode, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
+import type { AppsList, ClaudeSession, Message, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
 import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
@@ -65,12 +66,9 @@ const resolvingMaxMs = 6000
 export const backlogSettleMs = 300
 export const backlogPatienceMs = 2000
 const cardTools = new Set(['login', 'connect', 'secret'])
-const idleDeliveryGraceMs = 1500
-const queuedEchoDelayMs = 500
 const streamDotGraceMs = 1500
 const earlierTail = 2000
 const anchorHoldMs = 3000
-const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
@@ -85,19 +83,20 @@ function recentTranscript(key: string, log = recentTranscripts.get(key) ?? new E
   return log
 }
 
-interface PendingMessage {
-  id: number
-  text: string
-  starting: boolean
-  answering: boolean
-  mode: MessageMode
-  beside: boolean
-  toIdle: boolean
-  sentAt: number
+const dismissedKey = 'ent-dismissed-messages'
+
+function readDismissed() {
+  try {
+    return new Set<string>(JSON.parse(sessionStorage.getItem(dismissedKey) ?? '[]'))
+  } catch {
+    return new Set<string>()
+  }
 }
 
-function echoesInTranscript(message: PendingMessage, now: number) {
-  return message.toIdle || message.starting || message.answering || message.beside || now - message.sentAt >= queuedEchoDelayMs
+function writeDismissed(ids: Set<string>) {
+  try {
+    sessionStorage.setItem(dismissedKey, JSON.stringify([...ids].slice(-200)))
+  } catch {}
 }
 
 export const SessionView = clientEntry(
@@ -110,9 +109,12 @@ export const SessionView = clientEntry(
     let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
     let expanded = new Set<string>()
-    let pending: PendingMessage[] = []
+    let locals: LocalSend[] = []
     let messages: Message[] = []
-    let pendingId = 0
+    let dismissed = new Set<string>()
+    let sendingKeys = new Set<string>()
+    let stoppedAt = 0
+    let editing: { text: string; at: number } | undefined
     let streamState: StreamState = 'connecting'
     let dotConnecting = false
     let browserOffline = false
@@ -143,7 +145,6 @@ export const SessionView = clientEntry(
     let resolvingSince = 0
     let turnSentAt = 0
     let freshFrom = 0
-    let deliveringNow = new Set<string>()
     let lastToggle: Element | null = null
     let restored: { text: string; at: number } | undefined
     let followed = ''
@@ -228,17 +229,6 @@ export const SessionView = clientEntry(
       })
     }
 
-    function settlePending(event: SessionEvent) {
-      if (event.kind === 'tool_result') {
-        pending = pending.filter((message) => !message.answering)
-        return
-      }
-      if ((event.kind !== 'user' && event.kind !== 'queued') || !event.text) return
-      let text = event.text.trim()
-      let index = pending.findIndex((message) => message.text === text)
-      if (index >= 0) pending.splice(index, 1)
-    }
-
     let renamedTo = ''
 
     function currentSandboxName() {
@@ -263,18 +253,90 @@ export const SessionView = clientEntry(
       try {
         let fresh = await listMessages({ sandboxId: handle.props.sandboxId, sessionId: session.id }, signal)
         if (signal.aborted) return
-        messages = fresh.reduce((list, message) => upsertMessage(list, message), [] as Message[])
+        messages = fresh.reduce((list, message) => mergeMessage(list, message), messages)
         scheduleRender()
       } catch {}
     }
 
-    function settleSent(message: Message | undefined, local: PendingMessage) {
-      if (!message) return
-      messages = upsertMessage(messages, message)
-      if (message.status !== 'pending') local.beside = sentBesideTerminal(message)
-      else if (local.toIdle) holdWhileDelivering(message, local)
-      else pending = pending.filter((candidate) => candidate !== local)
+    function forgetLocal(key: string) {
+      locals = locals.filter((local) => local.key !== key)
+    }
+
+    function dismiss(messageId: string | undefined) {
+      if (!messageId) return
+      dismissed.add(messageId)
+      writeDismissed(dismissed)
+    }
+
+    function putBackInComposer(text: string) {
+      editing = { text, at: Date.now() }
+    }
+
+    async function editItem(item: TrayItem) {
+      if (item.failed || !item.messageId) {
+        dismiss(item.messageId)
+        if (item.local) forgetLocal(item.local.key)
+        putBackInComposer(item.text)
+        scheduleRender()
+        return
+      }
+      try {
+        await cancelMessage(target(), item.messageId)
+        if (item.local) forgetLocal(item.local.key)
+        messages = messages.map((message) => (message.id === item.messageId ? { ...message, status: 'cancelled' } : message))
+        putBackInComposer(item.text)
+      } catch (error) {
+        toast.error(tooLate(error) ? 'Claude already has it' : 'Could not edit the message', tooLate(error) ? 'It went to Claude before you pressed Edit.' : errorMessage(error))
+      }
       scheduleRender()
+    }
+
+    async function removeItem(item: TrayItem) {
+      if (item.failed || !item.messageId) {
+        dismiss(item.messageId)
+        if (item.local) forgetLocal(item.local.key)
+        scheduleRender()
+        return
+      }
+      try {
+        await cancelMessage(target(), item.messageId)
+        if (item.local) forgetLocal(item.local.key)
+        messages = messages.map((message) => (message.id === item.messageId ? { ...message, status: 'cancelled' } : message))
+      } catch (error) {
+        toast.error(tooLate(error) ? 'Claude already has it' : 'Could not remove the message', tooLate(error) ? 'It went to Claude before you pressed Remove.' : errorMessage(error))
+      }
+      scheduleRender()
+    }
+
+    async function retryItem(item: { text: string; messageId?: string; local?: LocalSend }) {
+      let key = newIdempotencyKey()
+      dismiss(item.messageId)
+      if (item.local) forgetLocal(item.local.key)
+      locals.push({ key, text: item.text, seenBefore: textSeen(log.state, item.text) })
+      scheduleRender()
+      try {
+        let sent = item.messageId && !item.local ? await resendMessage(target(), item.messageId, key) : await sendMessage(target(), item.text, 'queue', key)
+        if (sent) messages = mergeMessage(messages, sent)
+      } catch (error) {
+        let local = locals.find((candidate) => candidate.key === key)
+        if (local) local.failed = errorMessage(error)
+      }
+      scheduleRender()
+    }
+
+    async function interruptAndSend() {
+      try {
+        let hurried = await sendWaitingNow(target())
+        for (let message of hurried) messages = mergeMessage(messages, message)
+        turnSentAt = Date.now()
+      } catch (error) {
+        toast.error('Could not interrupt Claude', errorMessage(error))
+      }
+      scheduleRender()
+    }
+
+    function target() {
+      return { sandboxId: handle.props.sandboxId, sessionId: session.id }
     }
 
     function showEarlier() {
@@ -376,30 +438,6 @@ export const SessionView = clientEntry(
       scheduleRender()
     }
 
-    function handOverToQueue(message: Message) {
-      if (message.status !== 'pending') return
-      pending = pending.filter((candidate) => candidate.toIdle || candidate.text !== message.text)
-    }
-
-    function holdWhileIdleTakesIt(message: Message) {
-      if (message.status !== 'pending' || !session.running || session.working || session.waiting) return
-      deliveringNow.add(message.id)
-      setTimeout(() => {
-        deliveringNow.delete(message.id)
-        scheduleRender()
-      }, idleDeliveryGraceMs)
-    }
-
-    function holdWhileDelivering(message: Message, local: PendingMessage) {
-      deliveringNow.add(message.id)
-      setTimeout(() => {
-        deliveringNow.delete(message.id)
-        let current = messages.find((candidate) => candidate.id === message.id)
-        if (current && waitingMessages([current]).length > 0) pending = pending.filter((candidate) => candidate !== local)
-        scheduleRender()
-      }, local.starting ? startingDeliveryGraceMs : idleDeliveryGraceMs)
-    }
-
     function connect() {
       connection?.abort()
       connection = new AbortController()
@@ -410,7 +448,9 @@ export const SessionView = clientEntry(
       setImageBase(sandboxId, sessionId)
       log = recentTranscript(connectedTo)
       expanded = new Set()
-      pending = []
+      locals = []
+      sendingKeys = new Set()
+      dismissed = readDismissed()
       unseen = 0
       let entry = historyEntryKey()
       restoringTo = arrivedByTraversal(entry) ? readingPosition(entry) : undefined
@@ -453,7 +493,6 @@ export const SessionView = clientEntry(
             }
             if (!log.add(event)) return
             if (chosenModel && keptModel(event, chosenModel.at)) chosenModel = null
-            settlePending(event)
             if (event.kind === 'tool_use' && appTool(event.tool)) loadAppNames(() => api<AppsList>('/api/v1/apps').then((list) => list.apps)).then(scheduleRender)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
@@ -743,10 +782,7 @@ export const SessionView = clientEntry(
       )
       subscribe((event) => {
         if (event.type === 'message' && ownsMessage(event.message)) {
-          let arriving = !messages.some((message) => message.id === event.message.id)
-          messages = upsertMessage(messages, event.message)
-          handOverToQueue(event.message)
-          if (arriving) holdWhileIdleTakesIt(event.message)
+          messages = mergeMessage(messages, event.message)
           scheduleRender()
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
@@ -812,6 +848,7 @@ export const SessionView = clientEntry(
       let state = sessionState({ ...session, signIn: undefined, secret: undefined })
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
       if (state === 'working' && !session.working && onlyHeldByTerminalDraft(messages)) state = 'ready'
+      if (state === 'ready' && session.running && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving
       let waiting = state === 'waiting' && !resolving
@@ -820,25 +857,11 @@ export const SessionView = clientEntry(
       let target = { sandboxId, sessionId: session.id }
       let question = pendingQuestion(log.events, log.results, working || waiting)
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      let queue = log.visibleQueue()
-      let outgoing = [
-        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false, from: item.from })),
-        ...pending
-          .filter((message) => echoesInTranscript(message, Date.now()))
-          .map((message) => ({
-            key: `p${message.id}`,
-            text: message.text,
-            queued: false,
-            starting: message.starting,
-            answering: message.answering,
-            beside: message.beside,
-            from: undefined,
-          })),
-      ]
-      let sendingToIdle = new Set(pending.filter((message) => message.toIdle).map((message) => message.text.trim()))
-      let mailboxMessages =
-        deliveringNow.size > 0 || sendingToIdle.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id) && !sendingToIdle.has(message.text.trim())) : messages
-      let mailboxWaiting = waitingMessages(mailboxMessages).length
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question }
+      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, now: Date.now() })
+      sendingKeys = outbox.sendingKeys
+      let outgoing = outbox.sending
+      let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
       let answeredByCard = signingIn && activity !== undefined && cardTools.has(toolKind(activity.tool))
@@ -1156,47 +1179,34 @@ export const SessionView = clientEntry(
               })]
             )}
             {outgoing.map((message) => (
-              <div key={message.key} class="msg-user outgoing" data-from={message.from?.kind}>
+              <div key={message.key} class="msg-user outgoing" data-state={message.failed ? 'failed' : 'sending'}>
                 <div class="msg-user-stack">
-                  {message.from && message.from.kind !== 'person' && (
-                    <span class="msg-user-from">
-                      <Icon name="cornerDownLeft" size={11} />
-                      {fromLabel(message.from)}
+                  <UserBubble text={message.text} />
+                  {message.failed ? (
+                    <span class="msg-user-state" data-problem="">
+                      <Icon name="alert" size={11} />
+                      <span title={message.failed}>Not sent</span>
+                      <button type="button" class="msg-user-act" mix={on('click', () => retryItem(message))}>
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        class="msg-user-act"
+                        mix={on('click', () => editItem({ key: message.key, text: message.text, messageId: message.messageId, local: message.local, reason: '', failed: message.failed }))}
+                      >
+                        Edit
+                      </button>
+                    </span>
+                  ) : (
+                    <span class="msg-user-state">
+                      <Spinner size={10} />
+                      Sending…
                     </span>
                   )}
-                  <UserBubble text={message.text} />
-                  <span class="msg-user-state">
-                    {message.beside ? (
-                      <>
-                        <Icon name="check" size={11} />
-                        Sent
-                      </>
-                    ) : message.starting ? (
-                      <>
-                        <Spinner size={10} />
-                        Starting Claude…
-                      </>
-                    ) : message.answering ? (
-                      <>
-                        <Spinner size={10} />
-                        Answering Claude’s question…
-                      </>
-                    ) : message.queued ? (
-                      <>
-                        <Icon name="clock" size={11} />
-                        Queued
-                      </>
-                    ) : (
-                      <>
-                        <Spinner size={10} />
-                        Sending…
-                      </>
-                    )}
-                  </span>
                 </div>
               </div>
             ))}
-            {sandboxRunning && !session.running && !working && !waiting && backlogSettled && pending.length === 0 && endsUnfinished(log.events) && (
+            {sandboxRunning && !session.running && !working && !waiting && backlogSettled && locals.length === 0 && outgoing.length === 0 && outbox.tray.length === 0 && endsUnfinished(log.events) && (
               <div class="transcript-notice">Claude stopped before finishing this turn. Send a message to pick it up again.</div>
             )}
             {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
@@ -1240,14 +1250,19 @@ export const SessionView = clientEntry(
               </button>
             )}
             <PayCards sandboxId={target.sandboxId} sessionId={target.sessionId} />
-            <MessageQueue
-              messages={mailboxMessages}
-              target={target}
-              onChange={(message) => {
-                messages = upsertMessage(messages, message)
-                scheduleRender()
-              }}
-            />
+            {handle.props.access !== 'view' && (
+              <UpNext
+                heading={outbox.heading}
+                items={outbox.tray}
+                canInterrupt={interruptible(outbox, log.state, live)}
+                interruptLabel={interruptLabel(live, outbox)}
+                stale={browserOffline || dotConnecting}
+                onInterrupt={interruptAndSend}
+                onEdit={editItem}
+                onRemove={removeItem}
+                onRetry={retryItem}
+              />
+            )}
             {handle.props.access === 'view' ? (
               <p class="callout session-watch-only" role="note">
                 <Icon name="eye" size={14} />
@@ -1258,35 +1273,35 @@ export const SessionView = clientEntry(
               target={target}
               working={working}
               waiting={waiting}
-              queued={queue.length + pending.filter((message) => !message.toIdle).length + mailboxWaiting}
+              queued={trayCount(outbox)}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
               cwd={session.cwd}
               fill={restored}
-              onStopped={() => refreshSoon(1200)}
-              onSent={(text, sent) => {
-                let local = pending.find((message) => message.text === text)
-                if (local) settleSent(sent, local)
-                if (!slashQuery(text.split(/\s/)[0] ?? '')) return
-                pending = pending.filter((message) => message.text !== text)
+              insert={editing}
+              onStopped={() => {
+                stoppedAt = Date.now()
+                changeLocally({ working: false })
+                scheduleRender()
+                refreshSoon(1200)
+              }}
+              onSent={(key, sent) => {
+                if (sent) messages = mergeMessage(messages, sent)
+                if (!sent) forgetLocal(key)
                 scheduleRender()
               }}
-              onSubmit={(text, mode) => {
+              onFailed={(key, problem) => {
+                let local = locals.find((candidate) => candidate.key === key)
+                if (local) local.failed = problem
+                scheduleRender()
+              }}
+              onSubmit={(text, mode, key) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                let toIdle = !working && !waiting && !question
-                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle, sentAt: Date.now() }
-                if (!echoesInTranscript(message, message.sentAt)) setTimeout(scheduleRender, queuedEchoDelayMs)
-                let before = session
-                if (toIdle || mode === 'interrupt') turnSentAt = Date.now()
-                pending.push(message)
+                if (!log.state.turnOpen || mode === 'interrupt') turnSentAt = Date.now()
+                locals.push({ key, text, interrupt: mode === 'interrupt', seenBefore: textSeen(log.state, text) })
                 changeLocally({ working: true, archived: false })
                 stuck = true
                 scheduleRender()
-                return () => {
-                  pending = pending.filter((candidate) => candidate !== message)
-                  changeLocally({ working: before.working, archived: before.archived })
-                  scheduleRender()
-                }
               }}
             />
             )}
@@ -1422,7 +1437,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
   return () => {
     let { event } = handle.props
     let { text, files } = splitAttachments(event.text ?? '')
-    let long = isLongPrompt(text)
+    let long = isLongPrompt(text) || (event.from?.kind === 'session' && text.length > 160)
     let clamped = long && !showAll
     let label = event.from?.kind === 'person' ? null : fromLabel(event.from)
     return (
@@ -1589,6 +1604,18 @@ function SlackOrigin(origin: Origin) {
       {content}
     </span>
   )
+}
+
+const turnTrustMs = 120_000
+const stopSettleMs = 5000
+
+function recentlyActive(events: SessionEvent[]) {
+  let last = events[events.length - 1]
+  return Boolean(last) && Date.now() - Date.parse(last.time) < turnTrustMs
+}
+
+function tooLate(error: unknown) {
+  return error instanceof ApiError && error.status === 409
 }
 
 function onlyHeldByTerminalDraft(messages: Message[]) {

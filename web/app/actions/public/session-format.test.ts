@@ -201,11 +201,29 @@ describe('message queue', () => {
     assert.equal(log.events.length, 1)
   })
 
-  it('forgets queued prompts when the turn is interrupted', () => {
+  it('keeps queued prompts across an interrupt, as Claude Code does', () => {
     let log = new EventLog()
     log.add(event('q1', 'queued', { text: 'later' }))
     log.add(event('n1', 'notice', { text: 'Interrupted' }))
-    assert.equal(log.visibleQueue().length, 0)
+    assert.deepEqual(
+      log.visibleQueue().map((item) => item.text),
+      ['later'],
+    )
+  })
+
+  it('never shows what another session sent as queued, but keeps its place in line', () => {
+    let log = new EventLog()
+    log.add(event('q1', 'queued', { from: { kind: 'session', sender: 'A1' } }))
+    log.add(event('q2', 'queued', { text: 'mine' }))
+    assert.deepEqual(
+      log.visibleQueue().map((item) => item.text),
+      ['mine'],
+    )
+    log.add(event('d1', 'dequeued'))
+    assert.deepEqual(
+      log.visibleQueue().map((item) => item.text),
+      ['mine'],
+    )
   })
 })
 

@@ -563,10 +563,6 @@ export function waitingMessages(messages: Message[]) {
     .map(({ message }) => message)
 }
 
-export function troubledMessages(messages: Message[]) {
-  return messages.filter((message) => (message.status === 'expired' || message.status === 'failed') && message.kind === 'person')
-}
-
 export function sortMessages(messages: Message[]) {
   return [...messages].sort((a, b) => a.seq - b.seq || Date.parse(a.createdAt) - Date.parse(b.createdAt))
 }
@@ -575,14 +571,6 @@ export function upsertMessage(messages: Message[], message: Message) {
   let index = messages.findIndex((existing) => existing.id === message.id)
   if (index === -1) return sortMessages([...messages, message])
   return sortMessages(messages.map((existing, i) => (i === index ? message : existing)))
-}
-
-export function messageSender(message: Message) {
-  if (message.kind === 'routine' && message.reminder) return 'reminder'
-  if (message.kind === 'routine') return message.routineName ? `routine ${humanName(message.routineName)}` : 'a routine'
-  if (message.kind === 'person') return message.author ? `${message.author}` : 'you'
-  if (message.kind === 'slack') return `Slack · ${message.author}`
-  return message.author || 'API'
 }
 
 export const terminalDraftNote = 'Waits until the text typed in the terminal is sent or cleared'
@@ -599,19 +587,6 @@ export function deliveryProblem(message: Pick<Message, 'status' | 'stateDetail'>
   return /^(could not |there's no room|[^:]* can't start )/i.test(detail) ? upperFirst(detail) : ''
 }
 
-export function messageStateText(message: Message) {
-  if (message.status === 'expired') return 'Expired'
-  if (message.status === 'failed') return message.error ? `Failed: ${message.error}` : 'Failed'
-  if (message.status === 'delivering') return message.stateDetail || 'Sending…'
-  if (heldByTerminalDraft(message)) return terminalDraftNote
-  if (message.mode === 'interrupt') return message.stateDetail || 'Interrupting Claude'
-  return message.stateDetail || 'Waits for the current turn'
-}
-
-export function sentBesideTerminal(message: Pick<Message, 'route' | 'kind'>) {
-  return message.route === 'channel' && message.kind === 'person'
-}
-
 export function fromLabel(from: { kind: string; sender?: string; routine?: string } | undefined) {
   if (!from) return null
   if (from.kind === 'reminder') return 'from reminder'
@@ -620,7 +595,7 @@ export function fromLabel(from: { kind: string; sender?: string; routine?: strin
     return title ? `from routine · ${title}` : 'from a routine'
   }
   if (from.kind === 'slack') return from.sender ? `from Slack · ${from.sender}` : 'from Slack'
-  if (from.kind === 'session') return from.sender ? `from session · ${from.sender}` : 'from another session'
+  if (from.kind === 'session') return from.sender ? `Message from ${from.sender}` : 'Message from another session'
   if (from.sender) return `from ${from.sender}`
   if (from.kind === 'api') return 'from the API'
   return null

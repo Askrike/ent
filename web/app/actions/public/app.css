@@ -5613,6 +5613,21 @@ html[data-terminal-docked] {
   color: var(--text-3);
 }
 
+.msg-user-state[data-problem] {
+  color: var(--danger);
+}
+
+.msg-user-act {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .msg-assistant-wrap {
   position: relative;
 }
@@ -8850,14 +8865,6 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   line-height: 1.45;
 }
 
-.mailbox-note {
-  flex-basis: 100%;
-  padding-left: 21px;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 .mailbox-problem p {
   margin: 0;
 }
@@ -8867,28 +8874,71 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   color: var(--text-3);
 }
 
-.mailbox-label {
-  flex: none;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.mailbox-item[data-status='expired'] > .icon,
-.mailbox-item[data-status='expired'] .mailbox-label {
-  color: var(--warn);
-}
-
-.mailbox-item[data-status='failed'] > .icon,
-.mailbox-item[data-status='failed'] .mailbox-label {
+.mailbox-item[data-status='failed'] .mailbox-problem {
   color: var(--danger);
 }
 
-.mailbox-text {
+.mailbox[data-stale] {
+  opacity: 0.55;
+}
+
+.mailbox-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 4px 4px 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.mailbox-title {
+  flex: none;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.mailbox-when {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mailbox-when p {
+  display: inline;
+  margin: 0;
+}
+
+.mailbox-now {
+  flex: none;
+  color: var(--text-2);
+}
+
+.mailbox-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.mailbox-text[data-open] {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
 }
 
 .mailbox-from {
@@ -8910,12 +8960,6 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 
 .mailbox-actions .btn-ghost {
   color: var(--text-2);
-}
-
-@media (max-width: 520px) {
-  .mailbox-label {
-    display: none;
-  }
 }
 
 .routine-card {

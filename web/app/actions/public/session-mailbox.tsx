@@ -2,14 +2,11 @@ import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
-import { timeAgo, timeUntil } from './format.ts'
+import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import {
   createdDirectly,
-  deliveryProblem,
-  heldByTerminalDraft,
-  terminalDraftNote,
   describeWhen,
   describeWhere,
   formatInstant,
@@ -17,8 +14,6 @@ import {
   humanName,
   isReminder,
   lowerFirst,
-  messageSender,
-  messageStateText,
   parseRoutineId,
   parseToolInput,
   routineHref,
@@ -26,168 +21,110 @@ import {
   routineToolKind,
   suggestionPlace,
   suggestionWhen,
-  troubledMessages,
   userZone,
-  waitingMessages,
   wallTimeInZone,
   zonedWallTimeToISO,
   type ScheduleInput,
   scheduledInstant,
   type SuggestInput,
 } from './routine-format.ts'
-import { cancelMessage, resendMessage, sendMessageNow, type SessionTarget } from './session-input.ts'
+import { editable, type TrayItem } from './session-state.ts'
 import { toast } from './toast.ts'
-import type { Message, Routine, SessionEvent } from './types.ts'
+import type { Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
 import { parseMarkdown } from './markdown.ts'
 import { Markdown } from './session-markdown.tsx'
 import { every } from './poll.ts'
 
-const dismissedKey = 'ent-dismissed-messages'
-
-function readDismissed() {
-  try {
-    return new Set<string>(JSON.parse(sessionStorage.getItem(dismissedKey) ?? '[]'))
-  } catch {
-    return new Set<string>()
-  }
-}
-
-function writeDismissed(ids: Set<string>) {
-  try {
-    sessionStorage.setItem(dismissedKey, JSON.stringify([...ids].slice(-200)))
-  } catch {}
-}
-
-const sourceLabels: Record<string, string> = {
-  dashboard: 'dashboard',
-  api: 'API',
-  cli: 'CLI',
-  slack: 'Slack',
-  routine: 'routine',
-}
-
-function queueLabel(message: Message) {
-  if (message.status === 'delivering') return 'Sending'
-  return message.mode === 'interrupt' ? 'Next' : 'Queued'
-}
-
-function queueDetail(message: Message, now: number) {
-  let source = sourceLabels[message.source] && message.kind === 'person' ? ` · ${sourceLabels[message.source]}` : ''
-  let order = message.mode === 'interrupt' ? 'sent as soon as Claude stops' : 'sent one at a time, after the current turn'
-  return `${messageSender(message)}${source} · ${timeAgo(message.createdAt, now)} · ${messageStateText(message)} · ${order}`
-}
-
-export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; onChange: (message: Message) => void }>) {
+export function UpNext(
+  handle: Handle<{
+    heading: string
+    items: TrayItem[]
+    canInterrupt: boolean
+    interruptLabel: string
+    stale: boolean
+    onInterrupt: () => Promise<void>
+    onEdit: (item: TrayItem) => Promise<void>
+    onRemove: (item: TrayItem) => Promise<void>
+    onRetry: (item: TrayItem) => Promise<void>
+  }>,
+) {
   let busy = new Set<string>()
-  let dismissed = new Set<string>()
-  let now = Date.now()
+  let interrupting = false
+  let open = new Set<string>()
 
-  handle.queueTask(() => {
-    dismissed = readDismissed()
-    every(30_000, handle.signal, () => {
-      now = Date.now()
-      handle.update()
-    })
-    handle.update()
-  })
-
-  async function act(message: Message, work: () => Promise<Message | undefined | void>, failure: string) {
-    busy.add(message.id)
+  async function act(item: TrayItem, work: (item: TrayItem) => Promise<void>) {
+    if (busy.has(item.key)) return
+    busy.add(item.key)
     handle.update()
     try {
-      let changed = await work()
-      if (changed) handle.props.onChange(changed)
-    } catch (caught) {
-      toast.error(failure, errorMessage(caught))
+      await work(item)
+    } finally {
+      busy.delete(item.key)
+      handle.update()
     }
-    busy.delete(message.id)
+  }
+
+  async function interrupt() {
+    if (interrupting) return
+    interrupting = true
     handle.update()
+    try {
+      await handle.props.onInterrupt()
+    } finally {
+      interrupting = false
+      handle.update()
+    }
   }
 
-  function cancel(message: Message) {
-    act(
-      message,
-      async () => {
-        await cancelMessage(handle.props.target, message.id)
-        return { ...message, status: 'cancelled' }
-      },
-      'Could not cancel the message',
-    )
-  }
-
-  function sendNow(message: Message) {
-    act(message, () => sendMessageNow(handle.props.target, message.id), 'Could not send it now')
-  }
-
-  function sendAgain(message: Message) {
-    act(
-      message,
-      async () => {
-        let sent = await resendMessage(handle.props.target, message.id)
-        dismissed.add(message.id)
-        writeDismissed(dismissed)
-        return sent
-      },
-      'Could not send it again',
-    )
-  }
-
-  function dismiss(message: Message) {
-    dismissed.add(message.id)
-    writeDismissed(dismissed)
+  function toggle(key: string) {
+    if (open.has(key)) open.delete(key)
+    else open.add(key)
     handle.update()
   }
 
   return () => {
-    let { messages } = handle.props
-    let waiting = waitingMessages(messages)
-    let troubled = troubledMessages(messages).filter((message) => !dismissed.has(message.id))
-    if (waiting.length === 0 && troubled.length === 0) return null
+    let { items, heading, canInterrupt, interruptLabel, stale, onEdit, onRemove, onRetry } = handle.props
+    if (items.length === 0) return null
     return (
-      <section class="mailbox" aria-label="Queued for this session">
+      <section class="mailbox" aria-label="Up next" data-stale={stale ? '' : undefined} inert={stale}>
+        <header class="mailbox-head">
+          <span class="mailbox-title">Up next</span>
+          <span class="mailbox-when">{stale ? 'Reconnecting…' : heading.includes('://') ? <Markdown blocks={parseMarkdown(heading)} /> : heading}</span>
+          {canInterrupt && (
+            <button type="button" class="btn btn-sm btn-ghost mailbox-now" disabled={interrupting} title="Send everything in Up next to Claude now, as one message" mix={on('click', interrupt)}>
+              {interrupting ? <Spinner size={12} /> : null}
+              {interruptLabel}
+            </button>
+          )}
+        </header>
         <ol class="mailbox-list">
-          {waiting.map((message) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status} data-problem={deliveryProblem(message) || heldByTerminalDraft(message) ? '' : undefined} title={queueDetail(message, now)}>
-              {message.status === 'delivering' || busy.has(message.id) ? <Spinner size={12} /> : <Icon name={message.kind === 'slack' ? 'slack' : 'clock'} size={13} />}
-              <span class="mailbox-label">{queueLabel(message)}</span>
-              <span class="mailbox-text">{message.text}</span>
-              {message.kind !== 'person' && <span class="mailbox-from">{messageSender(message)}</span>}
-              {message.status === 'pending' && !busy.has(message.id) && (
+          {items.map((item) => (
+            <li key={item.key} class="mailbox-item" data-status={item.failed ? 'failed' : 'waiting'} data-problem={item.failed ? '' : undefined}>
+              <button type="button" class="mailbox-text" data-open={open.has(item.key) ? '' : undefined} title={open.has(item.key) ? 'Show less' : 'Show all'} mix={on('click', () => toggle(item.key))}>
+                {item.text}
+              </button>
+              {item.tag && <span class="mailbox-from">{item.tag}</span>}
+              {busy.has(item.key) || item.saving ? (
+                <Spinner size={12} />
+              ) : item.tag === 'terminal' ? null : (
                 <span class="mailbox-actions">
-                  {message.mode !== 'interrupt' && !heldByTerminalDraft(message) && (
-                    <button type="button" class="btn btn-sm btn-ghost" title="Interrupt Claude and send this now" mix={on('click', () => sendNow(message))}>
-                      Send now
+                  {item.failed && (
+                    <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => act(item, onRetry))}>
+                      Retry
                     </button>
                   )}
-                  <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => cancel(message))}>
-                    Cancel
-                  </button>
-                </span>
-              )}
-              {deliveryProblem(message) && (
-                <div class="mailbox-problem">
-                  <Markdown blocks={parseMarkdown(deliveryProblem(message))} />
-                </div>
-              )}
-              {heldByTerminalDraft(message) && <div class="mailbox-note">{terminalDraftNote}</div>}
-            </li>
-          ))}
-          {troubled.map((message) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status} title={message.status === 'expired' ? 'Not delivered within 24 h' : messageStateText(message)}>
-              {busy.has(message.id) ? <Spinner size={12} /> : <Icon name="alert" size={13} />}
-              <span class="mailbox-label">{message.status === 'expired' ? 'Expired' : 'Not sent'}</span>
-              <span class="mailbox-text">{message.text}</span>
-              {!busy.has(message.id) && (
-                <span class="mailbox-actions">
-                  <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => sendAgain(message))}>
-                    Send again
-                  </button>
-                  <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" mix={on('click', () => dismiss(message))}>
+                  {editable(item) && (
+                    <button type="button" class="btn btn-sm btn-ghost" title="Take it out of Up next and back into the message box" mix={on('click', () => act(item, onEdit))}>
+                      Edit
+                    </button>
+                  )}
+                  <button type="button" class="icon-btn" aria-label="Remove" title="Remove" mix={on('click', () => act(item, onRemove))}>
                     <Icon name="x" size={13} />
                   </button>
                 </span>
               )}
+              {item.failed && <div class="mailbox-problem">{`Not sent · ${item.failed}`}</div>}
             </li>
           ))}
         </ol>

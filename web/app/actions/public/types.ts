@@ -739,7 +739,7 @@ export interface SessionFolders {
   folders: string[]
 }
 
-export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice' | 'queued' | 'dequeued' | 'unqueued' | 'rewound'
+export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice' | 'queued' | 'dequeued' | 'unqueued' | 'rewound' | 'turn_end'
 
 export interface SessionImage {
   mediaType: string
@@ -789,6 +789,9 @@ export interface SessionEvent {
   images?: SessionImage[]
   removed?: string[]
   from?: MessageFrom
+  promptId?: string
+  reason?: string
+  command?: boolean
 }
 
 export interface MessageFrom {
@@ -993,6 +996,7 @@ export interface Message {
   error?: string
   reply?: string
   promptId?: string
+  idempotencyKey?: string
   expiresAt?: string
   createdAt: string
   deliveredAt?: string

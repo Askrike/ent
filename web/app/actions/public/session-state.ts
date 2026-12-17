@@ -1,0 +1,302 @@
+import { deliveryProblem, heldByTerminalDraft, terminalDraftNote, upperFirst } from './routine-format.ts'
+import type { Message, MessageFrom, SessionEvent } from './types.ts'
+
+export interface ClaudeQueueItem {
+  id: string
+  text: string
+  from?: MessageFrom
+}
+
+export interface TranscriptState {
+  turnOpen: boolean
+  openedAt: number
+  queue: ClaudeQueueItem[]
+  promptIds: Set<string>
+  messageIds: Set<string>
+  texts: Map<string, number>
+  turns: number
+  absorbed: number
+  removed: number
+  unmatched: number
+}
+
+export function newTranscriptState(): TranscriptState {
+  return { turnOpen: false, openedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
+}
+
+function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
+  return (a?.kind ?? '') === (b?.kind ?? '') && (a?.sender ?? '') === (b?.sender ?? '')
+}
+
+function openTurn(state: TranscriptState, event: SessionEvent) {
+  if (!state.turnOpen) {
+    state.turns++
+    state.openedAt = Date.parse(event.time) || 0
+  }
+  state.turnOpen = true
+}
+
+function endsTheOpenTurn(state: TranscriptState, event: SessionEvent) {
+  let at = Date.parse(event.time)
+  return !Number.isFinite(at) || at >= state.openedAt
+}
+
+export function reduceTranscript(state: TranscriptState, event: SessionEvent) {
+  switch (event.kind) {
+    case 'queued':
+      state.queue.push({ id: event.id, text: event.text ?? '', from: event.from })
+      return state
+    case 'dequeued':
+      if (state.queue.length === 0) state.unmatched++
+      state.queue.shift()
+      openTurn(state, event)
+      return state
+    case 'unqueued': {
+      let index = state.queue.findIndex((item) => item.text === (event.text ?? '') && sameSender(item.from, event.from))
+      if (index < 0) {
+        state.unmatched++
+        return state
+      }
+      state.queue.splice(index, 1)
+      if (event.reason === 'absorbed_mid_turn') state.absorbed++
+      else state.removed++
+      return state
+    }
+    case 'turn_end':
+      if (endsTheOpenTurn(state, event)) state.turnOpen = false
+      return state
+    case 'notice':
+      if (event.text === 'Interrupted') state.turnOpen = false
+      return state
+    case 'assistant':
+    case 'tool_use':
+    case 'tool_result':
+      openTurn(state, event)
+      return state
+    case 'user': {
+      if (event.promptId) state.promptIds.add(event.promptId)
+      if (event.from?.messageId) state.messageIds.add(event.from.messageId)
+      let text = event.text?.trim()
+      if (text) state.texts.set(text, (state.texts.get(text) ?? 0) + 1)
+      if (!event.command) openTurn(state, event)
+      return state
+    }
+  }
+  return state
+}
+
+export function terminalQueue(state: TranscriptState) {
+  return state.queue.filter((item) => item.text.trim() && !item.from)
+}
+
+export function textSeen(state: TranscriptState, text: string) {
+  return state.texts.get(text.trim()) ?? 0
+}
+
+export interface LocalSend {
+  key: string
+  text: string
+  failed?: string
+  interrupt?: boolean
+  seenBefore: number
+}
+
+export interface Live {
+  sandboxRunning: boolean
+  sandboxName: string
+  claudeRunning: boolean
+  question: boolean
+  permission: boolean
+}
+
+export type MessageState =
+  | { kind: 'up_next'; reason: string }
+  | { kind: 'sending'; detail?: string }
+  | { kind: 'sent' }
+  | { kind: 'not_sent'; reason: string }
+
+export const sendsWhenDone = 'Sends when Claude finishes'
+export const pausedDetail = 'paused after you stopped Claude'
+export const pausedReason = 'Paused after you stopped Claude'
+const sentShownForMs = 30_000
+
+function isSlashCommand(text: string) {
+  return /^\/[\w:.-]+(\s|$)/.test(text.trim())
+}
+
+export function reachedTranscript(state: TranscriptState, message: Message, local?: LocalSend) {
+  if (message.promptId && state.promptIds.has(message.promptId)) return true
+  if (state.messageIds.has(message.id)) return true
+  if (local && textSeen(state, local.text) > local.seenBefore) return true
+  return isSlashCommand(message.text) && (message.status === 'delivered' || message.status === 'answered')
+}
+
+export function upNextReason(state: TranscriptState, live: Live, message: Message | undefined, ahead: boolean) {
+  let problem = message ? deliveryProblem(message) : ''
+  if (problem) return problem
+  if (!live.sandboxRunning) return `Starting ${live.sandboxName}`
+  let detail = message?.stateDetail ?? ''
+  if (/^(starting|waiting for) /i.test(detail) && detail !== 'waiting for the terminal draft') return upperFirst(detail)
+  if (!live.claudeRunning) return 'Starting Claude'
+  if (message?.stateDetail === pausedDetail) return pausedReason
+  if (live.question) return "Waiting for your answer to Claude's question"
+  if (live.permission) return 'Claude is waiting for permission'
+  if (message && heldByTerminalDraft(message)) return terminalDraftNote
+  if (state.turnOpen) return message?.mode === 'interrupt' ? 'Interrupting Claude' : sendsWhenDone
+  if (ahead) return 'After the message being sent'
+  return ''
+}
+
+function notSentReason(message: Message) {
+  if (message.status === 'expired') return 'Not delivered within 24 hours'
+  return message.error ? upperFirst(message.error) : 'Could not be delivered'
+}
+
+export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; now: number }): MessageState | null {
+  let { state, live, message, local, ahead, now } = input
+  if (!message) {
+    if (local?.failed) return { kind: 'not_sent', reason: local.failed }
+    let reason = upNextReason(state, live, undefined, ahead)
+    return reason && !local?.interrupt ? { kind: 'up_next', reason } : { kind: 'sending' }
+  }
+  switch (message.status) {
+    case 'pending': {
+      let reason = upNextReason(state, live, message, ahead)
+      return reason ? { kind: 'up_next', reason } : { kind: 'sending' }
+    }
+    case 'delivering':
+      return { kind: 'sending' }
+    case 'delivered':
+    case 'answered': {
+      let at = Date.parse(message.deliveredAt ?? '')
+      if (reachedTranscript(state, message, local) || (Number.isFinite(at) && now - at > sentShownForMs)) return { kind: 'sent' }
+      return { kind: 'sending' }
+    }
+    case 'failed':
+    case 'expired':
+      return { kind: 'not_sent', reason: notSentReason(message) }
+  }
+  return null
+}
+
+export interface TrayItem {
+  key: string
+  text: string
+  reason: string
+  tag?: string
+  messageId?: string
+  saving?: boolean
+  failed?: string
+  local?: LocalSend
+}
+
+export interface SendingItem {
+  key: string
+  text: string
+  failed?: string
+  messageId?: string
+  local?: LocalSend
+}
+
+export interface SessionPage {
+  tray: TrayItem[]
+  sending: SendingItem[]
+  heading: string
+  sendingKeys: Set<string>
+}
+
+const sourceTags: Record<string, string> = { api: 'API', cli: 'CLI' }
+
+export function messageTag(message: Message) {
+  if (message.kind === 'routine') return message.reminder ? 'reminder' : 'routine'
+  if (message.kind === 'slack') return 'Slack'
+  if (message.kind === 'api') return 'API'
+  return sourceTags[message.source]
+}
+
+export function sessionPage(input: {
+  state: TranscriptState
+  live: Live
+  messages: Message[]
+  locals: LocalSend[]
+  dismissed: Set<string>
+  sendingBefore?: Set<string>
+  now: number
+}): SessionPage {
+  let { state, live, messages, locals, dismissed, now } = input
+  let sendingBefore = input.sendingBefore ?? new Set<string>()
+  let sendingKeys = new Set<string>()
+  let tray: TrayItem[] = []
+  let sending: SendingItem[] = []
+  let byKey = new Map<string, Message>()
+  for (let message of messages) if (message.idempotencyKey) byKey.set(message.idempotencyKey, message)
+  let claimed = new Set<string>()
+  let ahead = messages.some((message) => message.status === 'delivering')
+
+  let entries: { message?: Message; local?: LocalSend; key: string; text: string }[] = []
+  for (let local of locals) {
+    let message = byKey.get(local.key)
+    if (message) claimed.add(message.id)
+    entries.push({ message, local, key: local.key, text: local.text })
+  }
+  for (let message of messages) if (!claimed.has(message.id)) entries.push({ message, key: message.id, text: message.text })
+
+  for (let entry of entries) {
+    let { message, local } = entry
+    if (message && dismissed.has(message.id)) continue
+    if (message && !local && (message.status === 'failed' || message.status === 'expired') && message.kind !== 'person') continue
+    let shown: MessageState | null = messageState({ state, live, message, local, ahead: ahead && message?.status !== 'delivering', now })
+    if (!shown || shown.kind === 'sent') continue
+    if (shown.kind === 'up_next' && sendingBefore.has(entry.key)) shown = { kind: 'sending' }
+    if (shown.kind === 'sending') sendingKeys.add(entry.key)
+    let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
+    if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
+    else if (shown.kind === 'sending') sending.push(base)
+    else if (local) sending.push({ ...base, failed: shown.reason })
+    else {
+      tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, failed: shown.reason })
+    }
+  }
+  for (let item of terminalQueue(state)) tray.push({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })
+  let heading = tray.find((item) => !item.failed)?.reason ?? 'Not sent'
+  return { tray, sending, heading, sendingKeys }
+}
+
+const statusRank: Record<Message['status'], number> = {
+  pending: 0,
+  delivering: 0,
+  delivered: 1,
+  answered: 2,
+  cancelled: 3,
+  expired: 3,
+  failed: 3,
+}
+
+export function mergeMessage(messages: Message[], incoming: Message) {
+  let existing = messages.find((message) => message.id === incoming.id)
+  if (existing && statusRank[existing.status] > statusRank[incoming.status]) return messages
+  return [...messages.filter((message) => message.id !== incoming.id), incoming].sort((a, b) => a.seq - b.seq)
+}
+
+export function trayCount(page: SessionPage) {
+  return page.tray.filter((item) => item.tag !== 'terminal' && !item.failed).length
+}
+
+export function interruptLabel(live: Live, page: SessionPage) {
+  if (live.question) return 'Send instead of answering'
+  if (page.tray.some((item) => item.reason === pausedReason)) return 'Send now'
+  return 'Interrupt and send'
+}
+
+export function editable(item: TrayItem) {
+  return item.tag !== 'terminal' && (Boolean(item.failed) || Boolean(item.messageId))
+}
+
+export function interruptible(page: SessionPage, state: TranscriptState, live: Live) {
+  let held = state.turnOpen || live.question || live.permission || page.tray.some((item) => item.reason === pausedReason)
+  return held && page.tray.some((item) => !item.failed && item.messageId && item.tag !== 'terminal')
+}
+
+export function withEditedText(draft: string, text: string) {
+  return draft.trim() ? `${draft.replace(/\s+$/, '')}\n${text}` : text
+}

@@ -1,6 +1,7 @@
 import { appToolLabel, connectInput, isConnectAppTool } from './app-catalog.ts'
 import { entMCPServers, isEntTool, routineToolKind } from './routine-format.ts'
-import type { ClaudeSession, MessageFrom, SecretRequest, SessionEvent, SessionPrompt } from './types.ts'
+import { newTranscriptState, reduceTranscript, terminalQueue, type TranscriptState } from './session-state.ts'
+import type { ClaudeSession, SecretRequest, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
@@ -146,21 +147,17 @@ export function prettyToolInput(input: string | undefined) {
   return JSON.stringify(parsed, null, 2)
 }
 
-export interface QueuedMessage {
-  id: string
-  text: string
-  from?: MessageFrom
-}
-
 export function continuesFrom(log: EventLog, first: SessionEvent) {
   return log.events.length === 0 || log.has(first.id)
 }
+
+const queueKinds = new Set(['queued', 'dequeued', 'unqueued'])
 
 export class EventLog {
   events: SessionEvent[] = []
   results = new Map<string, SessionEvent>()
   toolUseIds = new Set<string>()
-  queue: QueuedMessage[] = []
+  state: TranscriptState = newTranscriptState()
   earlierAvailable = false
   earlierLoaded = false
   olderCut = false
@@ -173,24 +170,12 @@ export class EventLog {
   add(event: SessionEvent) {
     if (this.seen.has(event.id)) return false
     this.seen.add(event.id)
-    if (event.kind === 'queued') {
-      this.queue.push({ id: event.id, text: event.text ?? '', from: event.from })
-      return true
-    }
-    if (event.kind === 'dequeued') {
-      this.queue.shift()
-      return true
-    }
-    if (event.kind === 'unqueued') {
-      let index = this.queue.findIndex((item) => item.text === (event.text ?? ''))
-      this.queue.splice(index >= 0 ? index : 0, 1)
-      return true
-    }
+    reduceTranscript(this.state, event)
+    if (queueKinds.has(event.kind) || event.kind === 'turn_end') return true
     if (event.kind === 'rewound') {
       this.drop(new Set(event.removed ?? []))
       return true
     }
-    if (event.kind === 'notice' && event.text === 'Interrupted') this.queue = []
     if (event.kind === 'tool_result' && event.toolUseId) this.results.set(event.toolUseId, event)
     if (event.kind === 'tool_use' && event.toolUseId) this.toolUseIds.add(event.toolUseId)
     this.events.push(event)
@@ -211,8 +196,12 @@ export class EventLog {
     return event.kind === 'tool_result' && !!event.toolUseId && this.toolUseIds.has(event.toolUseId)
   }
 
+  get queue() {
+    return this.state.queue
+  }
+
   visibleQueue() {
-    return this.queue.filter((item) => item.text.trim())
+    return terminalQueue(this.state)
   }
 
   lastUserText() {
@@ -718,7 +707,6 @@ export function siteName(site: string) {
   return host || site
 }
 
-const queueKinds = new Set(['queued', 'dequeued', 'unqueued'])
 
 export function withEarlierEvents(log: EventLog, backlog: SessionEvent[]) {
   let first = log.events[0]
@@ -727,6 +715,6 @@ export function withEarlierEvents(log: EventLog, backlog: SessionEvent[]) {
   let merged = new EventLog()
   for (let event of backlog.slice(0, cutoff)) if (!queueKinds.has(event.kind)) merged.add(event)
   for (let event of log.events) merged.add(event)
-  merged.queue = log.queue
+  merged.state = { ...log.state, promptIds: merged.state.promptIds, messageIds: merged.state.messageIds, texts: merged.state.texts }
   return merged
 }

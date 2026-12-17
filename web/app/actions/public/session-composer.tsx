@@ -9,6 +9,7 @@ import { trackKeyboardCapture } from './keyboard-capture.ts'
 import { usesTouchKeyboard } from './shortcuts.ts'
 import { interruptSession, newIdempotencyKey, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
+import { withEditedText } from './session-state.ts'
 import { toast } from './toast.ts'
 import type { Message, MessageMode, SlashCommand } from './types.ts'
 import { Spinner } from './ui.tsx'
@@ -56,8 +57,10 @@ export function Composer(
     history: string[]
     cwd?: string
     fill?: { text: string; at: number }
-    onSubmit: (text: string, mode: MessageMode) => () => void
-    onSent?: (text: string, message?: Message) => void
+    insert?: { text: string; at: number }
+    onSubmit: (text: string, mode: MessageMode, key: string) => void
+    onSent?: (key: string, message?: Message) => void
+    onFailed?: (key: string, problem: string) => void
     onStopped: () => void
   }>,
 ) {
@@ -66,7 +69,6 @@ export function Composer(
   let inFlight = 0
   let sendingSlowly = false
   let delivered: Promise<void> = Promise.resolve()
-  let unsent: string[] = []
   let waiting = new Set<{ target: SessionTarget; prompt: string; mode: MessageMode; key: string; dispatched: boolean }>()
   let stopping = false
   let stoppingSlowly = false
@@ -75,6 +77,7 @@ export function Composer(
   let recall = -1
   let draftSession = handle.props.target.sessionId
   let filledAt = handle.props.fill?.at ?? 0
+  let insertedAt = handle.props.insert?.at ?? 0
   let commands: SlashCommand[] | null = null
   let loadingCommands = false
   let menuIndex = 0
@@ -210,7 +213,8 @@ export function Composer(
       return
     }
     let sentAttachments = attachments.items
-    let rollback = handle.props.onSubmit(prompt, mode)
+    let pending = { target: handle.props.target, prompt, mode, key: newIdempotencyKey(), dispatched: false }
+    handle.props.onSubmit(prompt, mode, pending.key)
     let target = handle.props.target
     recall = -1
     setText('')
@@ -222,7 +226,6 @@ export function Composer(
     }, spinnerDelayMs)
     handle.update()
     let previous = delivered
-    let pending = { target, prompt, mode, key: newIdempotencyKey(), dispatched: false }
     waiting.add(pending)
     let delivery = previous.then(async () => {
       waiting.delete(pending)
@@ -231,40 +234,28 @@ export function Composer(
         dispatch(pending)
         return
       }
-      if (unsent.length > 0) {
-        rollback()
-        unsent.push(typed)
-        return
-      }
       try {
         let message = await sendMessage(target, prompt, mode, pending.key)
-        handle.props.onSent?.(prompt, message)
-        for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
+        handle.props.onSent?.(pending.key, message)
       } catch (error) {
         if (leaving()) return
-        rollback()
-        unsent.push(typed)
-        if (attachments.items.length === 0 && target.sessionId === handle.props.target.sessionId) attachments.items = sentAttachments
-        toast.error('Could not send message', errorMessage(error))
+        handle.props.onFailed?.(pending.key, errorMessage(error))
       }
+      for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
     })
     delivered = delivery
     await delivery
     clearTimeout(slowTimer)
     inFlight--
     if (inFlight === 0) sendingSlowly = false
-    if (inFlight === 0 && unsent.length > 0 && !leaving()) restoreUnsent(target.sessionId)
     handle.update()
     focusUnlessCaptured()
   }
 
-  function restoreUnsent(sessionId: string) {
-    let here = sessionId === handle.props.target.sessionId
-    let typedSince = here ? text.trim() : readDraft(sessionId).trim()
-    let restored = [...unsent.filter(Boolean), typedSince].filter(Boolean).join('\n\n')
-    unsent = []
-    if (here) setText(restored)
-    else writeDraft(sessionId, restored)
+  function focusAtEnd() {
+    if (!field) return
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
   }
 
   async function stop() {
@@ -332,7 +323,14 @@ export function Composer(
   })
 
   return () => {
-    let { working, waiting, queued, target, fill } = handle.props
+    let { working, waiting, queued, target, fill, insert } = handle.props
+    if (insert && insert.at !== insertedAt) {
+      insertedAt = insert.at
+      handle.queueTask(() => {
+        setText(withEditedText(text, insert.text))
+        focusAtEnd()
+      })
+    }
     if (fill && fill.at !== filledAt) {
       filledAt = fill.at
       if (!text.trim()) handle.queueTask(() => {
@@ -357,7 +355,7 @@ export function Composer(
     }
     let hasText = text.trim().length > 0 || attachments.items.length > 0
     let busy = working || waiting
-    let placeholder = queued > 0 ? `${queued} queued · add another…` : busy ? 'Queue a message…' : 'Message Claude…'
+    let placeholder = queued > 0 ? 'Add to Up next…' : busy ? 'Queue a message…' : 'Message Claude…'
 
     return (
       <div class="composer-wrap">

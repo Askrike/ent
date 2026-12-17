@@ -17,14 +17,11 @@ import {
   formatWhen,
   fromLabel,
   githubWorkflow,
-  messageSender,
-  messageStateText,
   parseDuration,
   parseRoutineId,
   parseToolInput,
   routineToolKind,
   scheduledInstant,
-  sentBesideTerminal,
   suggestionPlace,
   suggestionWhen,
   upsertMessage,
@@ -248,20 +245,9 @@ describe('mailbox helpers', () => {
     )
   })
 
-  it('explains why a message waits', () => {
-    assert.equal(messageStateText(message({ stateDetail: 'Claude is working' })), 'Claude is working')
-    assert.equal(messageStateText(message({ status: 'pending', stateDetail: 'waiting for the terminal draft' })), 'Waits until the text typed in the terminal is sent or cleared')
+  it('knows a message held by text typed in the terminal', () => {
     assert.equal(heldByTerminalDraft({ status: 'pending', stateDetail: 'waiting for the terminal draft' }), true)
     assert.equal(heldByTerminalDraft({ status: 'pending', stateDetail: 'Claude is working' }), false)
-    assert.equal(messageStateText(message({})), 'Waits for the current turn')
-    assert.equal(messageStateText(message({ status: 'failed', error: 'sandbox is gone' })), 'Failed: sandbox is gone')
-    assert.equal(messageStateText(message({ status: 'expired' })), 'Expired')
-  })
-
-  it('marks a person’s channel message as sent beside the terminal', () => {
-    assert.equal(sentBesideTerminal({ route: 'channel', kind: 'person' }), true)
-    assert.equal(sentBesideTerminal({ route: 'channel', kind: 'routine' }), false)
-    assert.equal(sentBesideTerminal({ route: 'paste', kind: 'person' }), false)
   })
 
   it('labels where a transcript message came from', () => {
@@ -270,8 +256,8 @@ describe('mailbox helpers', () => {
     assert.equal(fromLabel({ kind: 'routine', routine: 'us-routines-manual', sender: 'us-routines-manual' }), 'from routine · Us routines manual')
     assert.equal(fromLabel({ kind: 'routine', routine: 'check-ci', sender: 'Nightly CI check' }), 'from routine · Nightly CI check')
     assert.equal(fromLabel({ kind: 'reminder' }), 'from reminder')
-    assert.equal(fromLabel({ kind: 'session', sender: 'A1 ready' }), 'from session · A1 ready')
-    assert.equal(fromLabel({ kind: 'session' }), 'from another session')
+    assert.equal(fromLabel({ kind: 'session', sender: 'A1 ready' }), 'Message from A1 ready')
+    assert.equal(fromLabel({ kind: 'session' }), 'Message from another session')
     assert.equal(fromLabel({ kind: 'person', sender: 'ana' }), 'from ana')
     assert.equal(fromLabel({ kind: 'slack', sender: 'Ana' }), 'from Slack · Ana')
     assert.equal(fromLabel(undefined), null)
@@ -293,16 +279,6 @@ describe('githubWorkflow', () => {
     assert.match(workflow, /openssl dgst -sha256 -hmac "\$ROUTINE_SECRET"/)
     assert.match(workflow, /-H "X-Hub-Signature-256: sha256=\$signature"/)
     assert.match(workflow, /--data "\$body"/)
-  })
-})
-
-describe('messageSender', () => {
-  it('calls a queued reminder a reminder, as the transcript does once it arrives', () => {
-    assert.equal(messageSender(message({ kind: 'routine', routineName: 'scheduled-reply-with-just-s', reminder: true })), 'reminder')
-  })
-
-  it('names the routine a routine message came from', () => {
-    assert.equal(messageSender(message({ kind: 'routine', routineName: 'nightly-check' })), 'routine Nightly check')
   })
 })
 
