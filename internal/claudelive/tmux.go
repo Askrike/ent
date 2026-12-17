@@ -3,6 +3,8 @@ package claudelive
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -44,7 +46,7 @@ func (t Tmux) Attached(ctx context.Context, session string) (bool, error) {
 }
 
 func (t Tmux) Paste(ctx context.Context, pane, text string) error {
-	buffer := "ent-deliver"
+	buffer := pasteBufferName()
 	if _, err := t.run(ctx, text, "load-buffer", "-b", buffer, "-"); err != nil {
 		return err
 	}
@@ -63,4 +65,10 @@ func (t Tmux) Paste(ctx context.Context, pane, text string) error {
 func (t Tmux) Escape(ctx context.Context, pane string) error {
 	_, err := t.run(ctx, "", "send-keys", "-t", pane, "Escape")
 	return err
+}
+
+func pasteBufferName() string {
+	raw := make([]byte, 8)
+	rand.Read(raw)
+	return "ent-deliver-" + hex.EncodeToString(raw)
 }

@@ -1271,8 +1271,8 @@ tmux send-keys -t '%[1]s' Enter`, pane)
 
 func tmuxInsertScript(pane, text string) string {
 	encoded := base64.StdEncoding.EncodeToString([]byte(text))
-	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b ent-input - &&
-tmux paste-buffer -p -d -b ent-input -t '%[1]s'`, pane, encoded)
+	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b '%[3]s' - &&
+tmux paste-buffer -p -d -b '%[3]s' -t '%[1]s'`, pane, encoded, "ent-input-"+randomID(12))
 }
 
 var imageRefPattern = regexp.MustCompile(`^([0-9a-fA-F-]{8,64}):(\d{1,3})$`)

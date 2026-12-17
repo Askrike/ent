@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -742,5 +743,14 @@ func TestLaunchedSessionKeepsItsLaunchTimeOnceTheTranscriptStarts(t *testing.T) 
 	sessions := parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})
 	if len(sessions) != 1 || !sessions[0].StartedAt.Equal(launched) {
 		t.Fatalf("start time moved from the launch %v once the transcript began: %+v", launched, sessions)
+	}
+}
+
+func TestTypingIntoTwoPanesNeverSharesATmuxBuffer(t *testing.T) {
+	buffer := regexp.MustCompile(`load-buffer -b '([^']+)'`)
+	a := buffer.FindStringSubmatch(tmuxInsertScript("%1", "for session one"))
+	b := buffer.FindStringSubmatch(tmuxInsertScript("%2", "for session two"))
+	if a == nil || b == nil || a[1] == b[1] {
+		t.Fatalf("both pastes used the same tmux buffer: %v %v", a, b)
 	}
 }
