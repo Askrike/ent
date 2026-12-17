@@ -564,6 +564,7 @@ html[data-sidebar-resizing] canvas {
 
 .live-version::before {
   content: '·';
+  content: '·' / '';
   margin-right: 7px;
   color: var(--text-3);
 }
@@ -6490,6 +6491,7 @@ html[data-terminal-docked] {
 
 .login-done-detail::before {
   content: ' · ';
+  content: ' · ' / '';
 }
 
 .login-page {
@@ -11761,6 +11763,7 @@ video.file-media {
 
 .list-row-meta > * + *::before {
   content: '·';
+  content: '·' / '';
   padding: 0 6px;
   color: var(--text-3);
 }
