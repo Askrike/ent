@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Askrike/ent/internal/api"
 )
@@ -16,6 +17,18 @@ var tokenScopesSchema = []string{
 	PRIMARY KEY (token_id, sandbox_id)
 )`,
 	`CREATE INDEX token_sandboxes_sandbox ON token_sandboxes (sandbox_id)`,
+}
+
+var tokenPermissionsSchema = []string{
+	`ALTER TABLE api_tokens ADD COLUMN permissions TEXT NOT NULL DEFAULT ''`,
+	`UPDATE api_tokens SET permissions = 'sandboxes:read,sessions:read,templates:read,routines:read' WHERE read_only = 1`,
+}
+
+func splitPermissions(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	return strings.Split(raw, ",")
 }
 
 func addTokenSandbox(ctx context.Context, db execer, tokenID, sandboxID string, created bool) error {

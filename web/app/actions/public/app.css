@@ -6744,6 +6744,25 @@ html[data-terminal-docked] {
   }
 }
 
+.token-permissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: 8px 16px;
+  width: 100%;
+}
+
+.token-permission {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.token-permission .select {
+  width: 100%;
+}
+
 .token-sandbox-picks {
   display: flex;
   flex-wrap: wrap;

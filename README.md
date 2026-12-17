@@ -474,8 +474,9 @@ Setup and administration:
   login / logout, status, dashboard-link, update
   config       claude · github · git · browser · desktop · sandbox-access
   env          Environment variables for every sandbox
-  tokens       ls · create · revoke · revoke-all: API tokens for scripts and CI, optionally
-               --read-only, limited to named sandboxes (--sandbox) or to the ones they create (--isolated)
+  tokens       ls · create · revoke · revoke-all: API tokens for scripts and CI, optionally with
+               only some permissions (-p sandboxes:exec,sessions:read, or --read-only), limited to
+               named sandboxes (--sandbox) or to the ones they create (--isolated)
   worker       add · ls · drain · resume · group · rm · rebuild-image · join · run · leave
   users        ls · add · quota · rm (admin only)
   mcp          MCP server over stdio (`ent mcp install` registers it with Claude Code)
@@ -601,7 +602,7 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
 - Workers download Cloud Hypervisor, its firmware and the Ubuntu cloud image only after checking them: the first two against SHA-256 sums pinned in ent, the image against Ubuntu's `SHA256SUMS` signed with Ubuntu's cloud image key, which is built into ent. Workers refuse a plain `http://` control plane that is not on the same machine unless joined with `--insecure-http`, and refuse sandboxes asking for more vCPUs, memory or disk than the server has. Release builds of ent carry a release public key and only install updates whose signature matches it (see [Self-hosting](docs/self-hosting.md#signed-releases)).
 - Credentials in the database (the GitHub App key, users' Claude and GitHub tokens, saved logins, environment variables) are encrypted with AES-256-GCM. API, session and worker tokens are stored only as hashes. See [Secrets at rest](docs/self-hosting.md#secrets-at-rest) for where the key lives.
-- Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox. API tokens can be narrowed when they are made: a read-only token reaches only a fixed list of read routes, and a limited token reaches only the sandboxes it was given and the ones it creates, never account settings, tokens, routines or admin sandboxes. Neither kind carries admin rights. Keep in mind that a token that can run commands in a sandbox can read what that sandbox holds, including its owner's environment variables, Claude login and GitHub access.
+- Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox. API tokens can be narrowed when they are made: a token with permissions (such as `sandboxes:exec` or `sessions:read`) reaches only the routes those permissions cover, and a limited token reaches only the sandboxes it was given and the ones it creates, never account settings, tokens, routines or admin sandboxes. Neither kind carries admin rights. Keep in mind that a token that can run commands in a sandbox can read what that sandbox holds, including its owner's environment variables, Claude login and GitHub access.
 - The dashboard refuses to be framed by other pages. Previews on a separate domain (`--preview-domain`) keep sandbox apps off the dashboard's site entirely, which is what an internet-facing server should use.
 - Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie for that one host; unsharing a port revokes its links and closes open connections. Your dashboard session never reaches sandbox apps.
 

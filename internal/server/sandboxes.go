@@ -533,8 +533,8 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Admin != nil && *req.Admin != rec.Admin {
-		if principalFrom(r.Context()).scoped() {
-			writeError(w, http.StatusForbidden, "sandbox tokens cannot change admin access")
+		if principalFrom(r.Context()).restricted() {
+			writeError(w, http.StatusForbidden, "only a token with full access can change admin access")
 			return
 		}
 		if err := s.setSandboxAdmin(r.Context(), rec, *req.Admin); err != nil {

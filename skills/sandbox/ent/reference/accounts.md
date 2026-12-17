@@ -70,11 +70,16 @@ A sandbox created clean (`ent new <name> --clean`, `clean: true` in `POST /api/v
 
 Settings → API tokens creates tokens for the `ent` CLI and scripts (`ent tokens create <name>` from a terminal). A token can be narrowed when it is made, and the limits hold for the REST API, the CLI and the remote MCP server alike:
 
-- Access: Full access (everything the user can do) or Read-only (`--read-only`): it can list and read sandboxes, sessions and their messages, templates and routines, and change nothing. It cannot read environment variables, saved logins, tokens or settings, open terminals or desktops, or run commands.
-- Sandboxes: All sandboxes, Only sandboxes it creates (`--isolated`: it starts with none, like a sandbox's own token), or Chosen sandboxes (`--sandbox web --sandbox api`: those and the ones it creates). A limited token never reaches account settings, environment variables, tokens, routines, shared sandboxes or admin sandboxes. A read-only token must name its sandboxes if it is limited, since it cannot create any.
-- Limited and read-only tokens never carry admin rights, even when an admin makes them. Each token's limits show under its name in Settings → API tokens and in `ent tokens ls`.
+- Access: Full access (everything the user can do), Read-only (`--read-only`: list and read sandboxes, sessions and their messages, templates and routines, and change nothing), or Custom permissions (`-p` / `--permission`, repeatable or comma-separated):
+  - `sandboxes:read` list sandboxes and see their state; `sandboxes:write` create, start, stop, rename, fork, move and delete them; `sandboxes:exec` run commands, terminals, SSH, the desktop and file copies
+  - `sessions:read` read Claude sessions; `sessions:write` start, message, interrupt, stop, archive and share them
+  - `ports:write` share and unshare ports
+  - `templates:read` / `templates:write`, `routines:read` / `routines:write`
+  A write permission includes its read, and every sandbox, session and port permission includes `sandboxes:read`. Settings, environment variables, saved logins, apps, Slack, sharing and tokens stay with full-access tokens, and a refused call names the permission it needed.
+- Sandboxes: All sandboxes, Only sandboxes it creates (`--isolated`: it starts with none, like a sandbox's own token), or Chosen sandboxes (`--sandbox web --sandbox api`: those and the ones it creates). A limited token never reaches account settings, environment variables, tokens, routines, shared sandboxes or admin sandboxes. A limited token without `sandboxes:write` must name its sandboxes, since it cannot create any.
+- Tokens with limited permissions or sandboxes never carry admin rights, even when an admin makes them, never reach admin sandboxes, and cannot touch routines that run in a sandbox they can't reach. Each token's limits show under its name in Settings → API tokens and in `ent tokens ls`.
 
-A token that can run commands in a sandbox can read what the sandbox holds, including the owner's environment variables, Claude login and GitHub access, so for CI prefer an isolated token with an expiry (`ent tokens create ci --isolated --expires 90d`).
+A token that can run commands in a sandbox can read what the sandbox holds, including the owner's environment variables, Claude login and GitHub access, so for CI prefer an isolated token with only the permissions it needs and an expiry (`ent tokens create ci --isolated -p sandboxes:write,sandboxes:exec --expires 90d`).
 
 ## Cost
 

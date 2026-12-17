@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,27 +52,19 @@ func tokensCmd() *cobra.Command {
 	}
 	var expiresIn string
 	var readOnly, isolated bool
-	var sandboxes []string
+	var sandboxes, permissions []string
 	createCmd := &cobra.Command{
-		Use:   "create <name>",
-		Short: "Make an API token for a script or CI; it is printed only once",
-		Long: `Make an API token for a script or CI; it is printed only once.
-
-By default a token can do everything you can. Narrow it down:
-
-  --read-only    it can list and read sandboxes, sessions, templates and routines, and change nothing
-  --sandbox      it reaches only the sandboxes you name (repeat the flag), the sandboxes it creates itself and the ones they create; never your settings, tokens, routines or other sandboxes
-  --isolated     like --sandbox, but it starts with no sandboxes at all and only sees the ones it creates
-
-Limited and read-only tokens never carry admin rights, and admin sandboxes are out of their reach.`,
-		Example: "  ent tokens create ci --expires 90d --isolated\n  ent tokens create deploy --sandbox web --sandbox api\n  ent tokens create dashboard --read-only",
+		Use:     "create <name>",
+		Short:   "Make an API token for a script or CI; it is printed only once",
+		Long:    tokenCreateHelp(),
+		Example: "  ent tokens create ci --isolated --permission sandboxes:write,sandboxes:exec --expires 90d\n  ent tokens create deploy --sandbox web --permission sandboxes:exec\n  ent tokens create watcher --permission sessions:read\n  ent tokens create dashboard --read-only",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			t, err := c.CreateAPIToken(cmd.Context(), api.CreateAPITokenRequest{Name: args[0], ExpiresIn: expiresIn, ReadOnly: readOnly, Limited: isolated, Sandboxes: sandboxes})
+			t, err := c.CreateAPIToken(cmd.Context(), api.CreateAPITokenRequest{Name: args[0], ExpiresIn: expiresIn, ReadOnly: readOnly, Permissions: splitList(strings.Join(permissions, ",")), Limited: isolated, Sandboxes: sandboxes})
 			if err != nil {
 				return err
 			}
@@ -86,7 +79,8 @@ Limited and read-only tokens never carry admin rights, and admin sandboxes are o
 		},
 	}
 	createCmd.Flags().StringVar(&expiresIn, "expires", "", "stop working after this long, such as 12h, 30d or 365d (default never)")
-	createCmd.Flags().BoolVar(&readOnly, "read-only", false, "only list and read; change nothing")
+	createCmd.Flags().StringArrayVarP(&permissions, "permission", "p", nil, "grant only this permission (repeatable or comma-separated); without any the token has full access")
+	createCmd.Flags().BoolVar(&readOnly, "read-only", false, "grant every read permission: "+strings.Join(api.ReadPermissions(), ", "))
 	createCmd.Flags().StringArrayVar(&sandboxes, "sandbox", nil, "reach only this sandbox and the ones the token creates (repeatable)")
 	createCmd.Flags().BoolVar(&isolated, "isolated", false, "reach only the sandboxes the token creates itself")
 	revokeCmd := &cobra.Command{
@@ -138,14 +132,30 @@ Limited and read-only tokens never carry admin rights, and admin sandboxes are o
 	return cmd
 }
 
+func tokenCreateHelp() string {
+	var b strings.Builder
+	b.WriteString("Make an API token for a script or CI; it is printed only once.\n\nWithout --permission a token can do everything you can. Grant only what it needs:\n\n")
+	for _, p := range api.TokenPermissions {
+		fmt.Fprintf(&b, "  %-17s %s\n", p.Name, p.Description)
+	}
+	b.WriteString("\nA write permission includes its read, and every sandbox and session permission includes sandboxes:read. Account settings, environment variables, saved logins, apps and tokens stay with full-access tokens.\n\nLimit where it reaches with --sandbox (only the sandboxes you name, plus the ones it creates) or --isolated (only the ones it creates).\n\nTokens with limited permissions or sandboxes never carry admin rights, and admin sandboxes are out of their reach.")
+	return b.String()
+}
+
 func tokenAccess(t api.APIToken) string {
 	switch {
 	case t.Connector:
 		return "connected app"
-	case t.ReadOnly:
+	case len(t.Permissions) == 0:
+		return "full"
+	case slices.Equal(t.Permissions, api.ReadPermissions()):
 		return "read-only"
 	}
-	return "full"
+	return strings.Join(t.Permissions, " ")
+}
+
+func canCreateSandboxes(t api.APIToken) bool {
+	return len(t.Permissions) == 0 || slices.Contains(t.Permissions, api.PermSandboxesWrite)
 }
 
 func tokenReach(t api.APIToken) string {
@@ -161,7 +171,7 @@ func tokenReach(t api.APIToken) string {
 			granted = append(granted, sb.Name)
 		}
 	}
-	if t.ReadOnly {
+	if !canCreateSandboxes(t) {
 		return strings.Join(granted, ", ")
 	}
 	reach := "its own"

@@ -13,7 +13,7 @@ import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import { tokenAccessLabel, tokenReachHint, type TokenReach } from './token-scope.ts'
+import { permissionRows, permissionsFor, tokenAccessHint, tokenAccessLabel, tokenReachHint, tokenScopeBlocked, type TokenAccess, type TokenReach } from './token-scope.ts'
 import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
@@ -84,7 +84,8 @@ export const SettingsView = clientEntry(
     let claudeAccountsError: string | null = null
     let claudeRenaming: string | null = null
     let newToken: ApiToken | null = null
-    let tokenReadOnly = false
+    let tokenAccess: TokenAccess = 'full'
+    let tokenChoices: Record<string, string> = {}
     let tokenReach: TokenReach = 'all'
     let tokenSandboxes: Sandbox[] | null = null
     let tokenSandboxesError: string | null = null
@@ -1578,13 +1579,14 @@ export const SettingsView = clientEntry(
                       handle.update()
                       return
                     }
-                    let body = { name, expiresIn, readOnly: tokenReadOnly, limited: tokenReach !== 'all', sandboxes }
+                    let body = { name, expiresIn, permissions: permissionsFor(tokenAccess, tokenChoices), limited: tokenReach !== 'all', sandboxes }
                     task('tokens', async () => {
                       let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body })
                       newToken = created
                       tokens = [{ ...created, token: undefined }, ...tokens]
                       form.reset()
-                      tokenReadOnly = false
+                      tokenAccess = 'full'
+                      tokenChoices = {}
                       tokenReach = 'all'
                     })
                   })}
@@ -1603,12 +1605,14 @@ export const SettingsView = clientEntry(
                     aria-label="Access"
                     style={{ width: 'auto', flex: 'none' }}
                     mix={on('change', (event) => {
-                      tokenReadOnly = event.currentTarget.value === 'read'
+                      tokenAccess = event.currentTarget.value as TokenAccess
+                      errors.tokens = null
                       handle.update()
                     })}
                   >
                     <option value="full">Full access</option>
                     <option value="read">Read-only</option>
+                    <option value="custom">Custom permissions…</option>
                   </select>
                   <select
                     class="select"
@@ -1626,6 +1630,31 @@ export const SettingsView = clientEntry(
                     <option value="own">Only sandboxes it creates</option>
                     <option value="chosen">Chosen sandboxes…</option>
                   </select>
+                  {tokenAccess === 'custom' && (
+                    <div class="token-permissions" role="group" aria-label="Permissions">
+                      {permissionRows.map((row) => (
+                        <label key={row.id} class="token-permission">
+                          <span>{row.label}</span>
+                          <select
+                            class="select"
+                            aria-label={row.label}
+                            mix={on('change', (event) => {
+                              tokenChoices = { ...tokenChoices, [row.id]: event.currentTarget.value }
+                              errors.tokens = null
+                              handle.update()
+                            })}
+                          >
+                            <option value="">{row.choices.length > 1 ? 'No access' : 'Not allowed'}</option>
+                            {row.choices.map((choice) => (
+                              <option key={choice.value} value={choice.value} selected={tokenChoices[row.id] === choice.value}>
+                                {choice.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   {tokenReach === 'chosen' && (
                     <div class="token-sandbox-picks" role="group" aria-label="Sandboxes the token reaches">
                       {tokenSandboxesError ? (
@@ -1645,10 +1674,10 @@ export const SettingsView = clientEntry(
                     </div>
                   )}
                   <p class="hint" style={{ width: '100%', margin: 0 }}>
-                    {tokenReachHint(tokenReach, tokenReadOnly)}
-                    {(tokenReadOnly || tokenReach !== 'all') && !(tokenReadOnly && tokenReach === 'own') && ' Admin sandboxes and admin rights stay out of its reach.'}
+                    {[tokenAccessHint(tokenAccess, permissionsFor(tokenAccess, tokenChoices)), tokenReachHint(tokenReach, permissionsFor(tokenAccess, tokenChoices))].filter(Boolean).join(' ')}
+                    {(tokenAccess !== 'full' || tokenReach !== 'all') && !tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices)) && ' Admin sandboxes and admin rights stay out of its reach.'}
                   </p>
-                  <button type="submit" class="btn btn-primary" disabled={slow.has('tokens') || (tokenReadOnly && tokenReach === 'own')}>
+                  <button type="submit" class="btn btn-primary" disabled={slow.has('tokens') || tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices))}>
                     {slow.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token
                   </button>

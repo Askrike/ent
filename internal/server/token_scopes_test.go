@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,31 +11,120 @@ import (
 	"github.com/Askrike/ent/internal/store"
 )
 
-func TestReadOnlyRoutesAreRegisteredReads(t *testing.T) {
-	registered := map[string]bool{}
+var fullAccessRoutes = []string{
+	"DELETE /api/v1/apps/{app}/connection",
+	"DELETE /api/v1/env/{key}",
+	"DELETE /api/v1/integrations/claude",
+	"DELETE /api/v1/integrations/claude/accounts/{id}",
+	"DELETE /api/v1/integrations/github/token",
+	"DELETE /api/v1/logins/{lid}",
+	"DELETE /api/v1/logins/{lid}/sandboxes/{sid}",
+	"DELETE /api/v1/push/subscriptions",
+	"DELETE /api/v1/sandboxes/{id}/members/{user}",
+	"DELETE /api/v1/sandboxes/{id}/membership",
+	"DELETE /api/v1/slack/links/{team}/{user}",
+	"DELETE /api/v1/tokens/{id}",
+	"GET /api/v1/apps",
+	"GET /api/v1/apps/requests",
+	"GET /api/v1/auth/device/info",
+	"GET /api/v1/env",
+	"GET /api/v1/events",
+	"GET /api/v1/github/repos",
+	"GET /api/v1/integrations",
+	"GET /api/v1/integrations/claude/accounts",
+	"GET /api/v1/login-requests/{rid}",
+	"GET /api/v1/logins",
+	"GET /api/v1/pages/{ext}/{page}",
+	"GET /api/v1/push/key",
+	"GET /api/v1/sandboxes/{id}/login-requests",
+	"GET /api/v1/sandboxes/{id}/login-requests/{rid}",
+	"GET /api/v1/sandboxes/{id}/members",
+	"GET /api/v1/secret-requests",
+	"GET /api/v1/slack",
+	"GET /api/v1/tokens",
+	"PATCH /api/v1/integrations/claude/accounts/{id}",
+	"PATCH /api/v1/logins/{lid}",
+	"POST /api/v1/apps/requests/{rid}/decline",
+	"POST /api/v1/apps/requests/{rid}/paid",
+	"POST /api/v1/apps/{app}/key",
+	"POST /api/v1/auth/device/approve",
+	"POST /api/v1/auth/login-link",
+	"POST /api/v1/auth/sign-out-everywhere",
+	"POST /api/v1/automation/pause",
+	"POST /api/v1/automation/resume",
+	"POST /api/v1/automation/stop",
+	"POST /api/v1/integrations/claude/accounts/{id}/activate",
+	"POST /api/v1/integrations/claude/login",
+	"POST /api/v1/integrations/claude/login/complete",
+	"POST /api/v1/integrations/github/sync",
+	"POST /api/v1/logins",
+	"POST /api/v1/logins/{lid}/reveal",
+	"POST /api/v1/pages/{ext}/{page}/actions/{action}",
+	"POST /api/v1/push/subscriptions",
+	"POST /api/v1/push/test",
+	"POST /api/v1/sandboxes/{id}/login-requests/{rid}/answer",
+	"POST /api/v1/sandboxes/{id}/login-requests/{rid}/cookies",
+	"POST /api/v1/secret-requests/{rid}",
+	"POST /api/v1/secret-requests/{rid}/decline",
+	"POST /api/v1/tokens",
+	"PUT /api/v1/env",
+	"PUT /api/v1/integrations/ai-search",
+	"PUT /api/v1/integrations/auto-stop",
+	"PUT /api/v1/integrations/claude",
+	"PUT /api/v1/integrations/claude/auto-switch",
+	"PUT /api/v1/integrations/git",
+	"PUT /api/v1/integrations/github/token",
+	"PUT /api/v1/integrations/sandbox-access",
+	"PUT /api/v1/integrations/session-model",
+	"PUT /api/v1/logins/{lid}/sandboxes/{sid}",
+	"PUT /api/v1/me/timezone",
+	"PUT /api/v1/sandboxes/{id}/members",
+	"PUT /api/v1/slack/links/{team}/{user}",
+}
+
+func TestEveryTokenRouteNeedsAPermissionOrFullAccess(t *testing.T) {
+	registered := map[string]registeredRoute{}
 	for _, r := range registeredRoutes(t) {
-		registered[r.pattern] = true
+		registered[r.pattern] = r
 	}
-	for pattern := range readOnlyRoutes {
-		if !strings.HasPrefix(pattern, "GET ") && pattern != "/mcp" {
-			t.Errorf("%s: read-only tokens only reach GET routes", pattern)
+	fullOnly := map[string]bool{}
+	for _, pattern := range fullAccessRoutes {
+		fullOnly[pattern] = true
+		if _, ok := routePermissions[pattern]; ok {
+			t.Errorf("%s needs a permission and is also listed as full access only", pattern)
 		}
-		if !registered[pattern] {
-			t.Errorf("%s: not a registered route", pattern)
+		if _, ok := registered[pattern]; !ok {
+			t.Errorf("%s is listed as full access only but not registered", pattern)
 		}
 	}
-	for _, unsafe := range []string{
-		"GET /api/v1/env",
-		"GET /api/v1/logins",
-		"GET /api/v1/tokens",
-		"GET /api/v1/integrations",
-		"GET /api/v1/sandboxes/{id}/terminal",
-		"GET /api/v1/sandboxes/{id}/vnc",
-		"GET /api/v1/sandboxes/{id}/connect",
-		"GET /api/v1/sandboxes/{id}/backup",
-	} {
-		if readOnlyRoutes[unsafe] {
-			t.Errorf("%s reads secrets or takes input, so read-only tokens must not reach it", unsafe)
+	readPosts := map[string]bool{"POST /api/v1/sessions/search": true}
+	for pattern, need := range routePermissions {
+		r, ok := registered[pattern]
+		if !ok {
+			t.Errorf("%s needs %s but is not a registered route", pattern, need)
+			continue
+		}
+		if r.guard == "adminAuth" || r.guard == "meta" {
+			t.Errorf("%s is guarded by s.%s, which tokens with permissions must never reach", pattern, r.guard)
+		}
+		if !api.KnownTokenPermission(need) {
+			t.Errorf("%s needs unknown permission %s", pattern, need)
+		}
+		if strings.HasSuffix(need, ":read") && !strings.HasPrefix(pattern, "GET ") && !readPosts[pattern] {
+			t.Errorf("%s changes something, so a read permission must not reach it", pattern)
+		}
+	}
+	for pattern, r := range registered {
+		if r.guard != "auth" && r.guard != "sandboxAuth" || pattern == "/mcp" {
+			continue
+		}
+		if _, ok := routePermissions[pattern]; !ok && !fullOnly[pattern] {
+			t.Errorf("%s: decide which token permission reaches it (routePermissions in token_scopes.go) or list it in fullAccessRoutes", pattern)
+		}
+	}
+	for _, secret := range []string{"GET /api/v1/env", "GET /api/v1/logins", "GET /api/v1/tokens", "GET /api/v1/integrations", "PUT /api/v1/env", "POST /api/v1/tokens", "POST /api/v1/auth/login-link", "POST /api/v1/auth/device/approve"} {
+		if _, ok := routePermissions[secret]; ok {
+			t.Errorf("%s must stay with full-access tokens", secret)
 		}
 	}
 }
@@ -54,7 +144,7 @@ func TestReadOnlyTokensReadButChangeNothing(t *testing.T) {
 	full := userToken(t, s, admin)
 	addSandbox(t, s, admin.ID, "sbmine", "")
 	ro := createToken(t, s, full, `{"name":"dash","readOnly":true}`)
-	if !ro.ReadOnly || ro.Limited {
+	if !slices.Equal(ro.Permissions, api.ReadPermissions()) || ro.Limited {
 		t.Fatalf("scope: %+v", ro)
 	}
 	for _, path := range []string{"/api/v1/me", "/api/v1/sandboxes", "/api/v1/sandboxes/sbmine", "/api/v1/routines"} {
@@ -92,7 +182,7 @@ func TestReadOnlyTokensReadButChangeNothing(t *testing.T) {
 	if got := mcpCall(s, ro.Token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sandboxes","arguments":{}}}`); !strings.Contains(got.Body.String(), "nsbmine") {
 		t.Errorf("a read-only token can't list sandboxes over MCP: %s", got.Body)
 	}
-	if got := mcpCall(s, ro.Token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_sandbox","arguments":{"name":"x"}}}`); !strings.Contains(got.Body.String(), "read-only") {
+	if got := mcpCall(s, ro.Token, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_sandbox","arguments":{"name":"x"}}}`); !strings.Contains(got.Body.String(), "sandboxes:write permission") {
 		t.Errorf("a read-only token created a sandbox over MCP: %s", got.Body)
 	}
 	if p, ok := s.tokenPrincipal(t.Context(), ro.Token); !ok || p.admin() {
@@ -206,7 +296,7 @@ func TestIsolatedTokensStartWithNoSandboxes(t *testing.T) {
 	full := userToken(t, s, alice)
 	addSandbox(t, s, alice.ID, "sbmine", "")
 	iso := createToken(t, s, full, `{"name":"ci","limited":true}`)
-	if !iso.Limited || iso.ReadOnly || len(iso.Sandboxes) != 0 {
+	if !iso.Limited || iso.Permissions != nil || len(iso.Sandboxes) != 0 {
 		t.Fatalf("scope %+v", iso)
 	}
 	listed := decode[[]api.Sandbox](t, callBody(s, "GET", "/api/v1/sandboxes", iso.Token, ""))
@@ -233,4 +323,85 @@ func mcpCall(s *Server, token, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	return rec
+}
+
+func TestTokenPermissionsGrantOnlyTheirRoutes(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	admin := addUser(t, s, "root", true)
+	full := userToken(t, s, admin)
+	addSandbox(t, s, admin.ID, "sbwork", "")
+	adminBox := addSandbox(t, s, admin.ID, "sbhome", "")
+	if err := s.store.SetSandboxAdmin(ctx, adminBox.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"name":"x","permissions":["sandboxes:root"]}`, `{"name":"x","permissions":["env:write"]}`, `{"name":"x","limited":true,"permissions":["sessions:write"]}`} {
+		if got := callBody(s, "POST", "/api/v1/tokens", full, body); got.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", body, got.Code, got.Body)
+		}
+	}
+	tok := createToken(t, s, full, `{"name":"bot","permissions":["sessions:write","routines:write","sessions:write"]}`)
+	if !slices.Equal(tok.Permissions, []string{api.PermSessionsWrite, api.PermRoutinesWrite}) {
+		t.Fatalf("permissions %v", tok.Permissions)
+	}
+	p, ok := s.tokenPrincipal(ctx, tok.Token)
+	if !ok || p.admin() || !p.restricted() || p.scoped() {
+		t.Fatalf("principal %+v", p)
+	}
+	for _, path := range []string{"/api/v1/sandboxes", "/api/v1/sandboxes/sbwork", "/api/v1/sessions", "/api/v1/routines"} {
+		if got := callBody(s, "GET", path, tok.Token, ""); got.Code != http.StatusOK {
+			t.Errorf("GET %s: %d %s", path, got.Code, got.Body)
+		}
+	}
+	listed := decode[[]api.Sandbox](t, callBody(s, "GET", "/api/v1/sandboxes", tok.Token, ""))
+	if len(listed) != 1 || listed[0].ID != "sbwork" {
+		t.Fatalf("a token with permissions lists %+v; admin sandboxes must stay hidden", listed)
+	}
+	if got := callBody(s, "GET", "/api/v1/sandboxes/sbhome", tok.Token, ""); got.Code != http.StatusNotFound {
+		t.Errorf("a token with permissions reached an admin sandbox: %d", got.Code)
+	}
+	for _, c := range []struct{ method, path, body, want string }{
+		{"POST", "/api/v1/sandboxes/sbwork/exec", `{"command":"id"}`, "sandboxes:exec"},
+		{"POST", "/api/v1/sandboxes", `{"name":"x"}`, "sandboxes:write"},
+		{"DELETE", "/api/v1/sandboxes/sbwork", "", "sandboxes:write"},
+		{"POST", "/api/v1/sandboxes/sbwork/ports", `{"port":3000}`, "ports:write"},
+		{"POST", "/api/v1/templates", `{}`, "templates:write"},
+		{"GET", "/api/v1/env", "", "full access"},
+		{"GET", "/api/v1/tokens", "", "full access"},
+		{"POST", "/api/v1/tokens", `{"name":"escalate"}`, "full access"},
+		{"GET", "/api/v1/admin/users", "", ""},
+		{"POST", "/api/v1/auth/login-link", "", "full access"},
+	} {
+		got := callBody(s, c.method, c.path, tok.Token, c.body)
+		if got.Code != http.StatusForbidden || !strings.Contains(got.Body.String(), c.want) {
+			t.Errorf("%s %s: %d %s, want 403 naming %q", c.method, c.path, got.Code, got.Body, c.want)
+		}
+	}
+	routine := store.RoutineRecord{ID: "rthome", UserID: admin.ID, Name: "home", Prompt: "x", Status: api.RoutineActive, Action: api.ActionStart, Place: api.Place{Kind: "sandbox", Sandbox: "sbhome"}, Policy: defaultPolicy(api.ActionStart, nil), Timezone: "UTC", CreatedBy: "user"}
+	if err := s.store.CreateRoutine(ctx, routine, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ method, path, body string }{{"GET", "/api/v1/routines/rthome", ""}, {"PATCH", "/api/v1/routines/rthome", `{"prompt":"escalate"}`}, {"POST", "/api/v1/routines/rthome/run", `{}`}} {
+		if got := callBody(s, c.method, c.path, tok.Token, c.body); got.Code != http.StatusNotFound {
+			t.Errorf("%s %s on a routine in an admin sandbox: %d %s", c.method, c.path, got.Code, got.Body)
+		}
+	}
+	if routines := decode[[]api.Routine](t, callBody(s, "GET", "/api/v1/routines", tok.Token, "")); len(routines) != 0 {
+		t.Errorf("a token with permissions lists a routine in an admin sandbox: %+v", routines)
+	}
+	if got := callBody(s, "POST", "/api/v1/routines", tok.Token, `{"name":"sneak","prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbhome"},"triggers":[{"kind":"manual"}]}`); got.Code != http.StatusBadRequest {
+		t.Errorf("a token with permissions pointed a routine at an admin sandbox: %d %s", got.Code, got.Body)
+	}
+	if got := callBody(s, "PATCH", "/api/v1/sandboxes/sbwork", createToken(t, s, full, `{"name":"w","permissions":["sandboxes:write"]}`).Token, `{"admin":true}`); got.Code != http.StatusForbidden {
+		t.Errorf("a token with permissions made a sandbox an admin sandbox: %d %s", got.Code, got.Body)
+	}
+	if got := mcpCall(s, tok.Token, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_sandbox","arguments":{"name":"x"}}}`); !strings.Contains(got.Body.String(), "sandboxes:write") {
+		t.Errorf("MCP ignored the token's permissions: %s", got.Body)
+	}
+	listedTokens := decode[[]api.APIToken](t, callBody(s, "GET", "/api/v1/tokens", full, ""))
+	for _, lt := range listedTokens {
+		if lt.ID == tok.ID && !slices.Equal(lt.Permissions, tok.Permissions) {
+			t.Errorf("listed permissions %v, want %v", lt.Permissions, tok.Permissions)
+		}
+	}
 }

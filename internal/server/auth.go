@@ -56,7 +56,7 @@ type principal struct {
 	grantID     string
 	sessionHash string
 	limited     bool
-	readOnly    bool
+	permissions map[string]bool
 }
 
 func (p principal) scoped() bool {
@@ -64,7 +64,7 @@ func (p principal) scoped() bool {
 }
 
 func (p principal) admin() bool {
-	return p.user.Admin && !p.scoped() && !p.readOnly
+	return p.user.Admin && !p.restricted()
 }
 
 type principalKey struct{}
@@ -136,7 +136,7 @@ func (s *Server) cookieSession(r *http.Request) (string, string, bool) {
 
 func (s *Server) requestTokenPrincipal(r *http.Request, token string) (principal, bool) {
 	p, ok := s.tokenPrincipal(r.Context(), token)
-	if !ok || p.readOnly && !readOnlyRoutes[r.Pattern] {
+	if !ok || !p.reaches(r.Pattern) {
 		return principal{}, false
 	}
 	return p, true
@@ -155,7 +155,7 @@ func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, b
 	if owner.GrantID != "" {
 		user.Admin = false
 	}
-	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID, grantID: owner.GrantID, limited: owner.Limited, readOnly: owner.ReadOnly}, true
+	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID, grantID: owner.GrantID, limited: owner.Limited, permissions: grantedPermissions(owner.Permissions)}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {
@@ -188,8 +188,8 @@ func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(r)
 		if !ok {
-			if s.readOnlyTokenRefused(r) {
-				writeError(w, http.StatusForbidden, "this API token is read-only: it can list and read sandboxes, sessions, templates and routines, and change nothing")
+			if s.granularTokenRefused(r) {
+				writeError(w, http.StatusForbidden, tokenPermissionRefusal(r.Pattern))
 				return
 			}
 			s.challengeMCPClient(w, r)
@@ -239,6 +239,9 @@ func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxReco
 		return true
 	}
 	if rec.UserID != p.user.ID {
+		return false
+	}
+	if p.restricted() && rec.Admin {
 		return false
 	}
 	if !p.scoped() {
@@ -337,15 +340,15 @@ func (s *Server) newAPIToken(ctx context.Context, userID, name string, expiresAt
 func (s *Server) newScopedAPIToken(ctx context.Context, userID, name string, expiresAt *time.Time, scope api.APIToken) (api.APIToken, error) {
 	raw := "ent_" + randomHex(24)
 	t := api.APIToken{
-		ID:        randomID(10),
-		Name:      name,
-		Prefix:    raw[:10],
-		Token:     raw,
-		CreatedAt: time.Now().UTC(),
-		ExpiresAt: expiresAt,
-		ReadOnly:  scope.ReadOnly,
-		Limited:   scope.Limited,
-		Sandboxes: scope.Sandboxes,
+		ID:          randomID(10),
+		Name:        name,
+		Prefix:      raw[:10],
+		Token:       raw,
+		CreatedAt:   time.Now().UTC(),
+		ExpiresAt:   expiresAt,
+		Permissions: scope.Permissions,
+		Limited:     scope.Limited,
+		Sandboxes:   scope.Sandboxes,
 	}
 	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw), userID); err != nil {
 		return t, err
@@ -420,13 +423,20 @@ func scopedRefusal(p principal) string {
 	return "sandbox tokens can only manage the sandboxes they created"
 }
 
-func (s *Server) readOnlyTokenRefused(r *http.Request) bool {
+func grantedPermissions(names []string) map[string]bool {
+	if len(names) == 0 {
+		return nil
+	}
+	return api.ImpliedPermissions(names)
+}
+
+func (s *Server) granularTokenRefused(r *http.Request) bool {
 	h := r.Header.Get("Authorization")
 	if !strings.HasPrefix(h, "Bearer ") {
 		return false
 	}
 	owner, err := s.store.APITokenByHash(r.Context(), hashToken(strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))))
-	return err == nil && owner.ReadOnly
+	return err == nil && len(owner.Permissions) > 0
 }
 
 func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {

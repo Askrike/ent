@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -311,7 +312,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash, userID
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at, read_only, limited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires, flag(t.ReadOnly), flag(t.Limited)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at, permissions, limited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires, strings.Join(t.Permissions, ","), flag(t.Limited)); err != nil {
 		return err
 	}
 	for _, sb := range t.Sandboxes {
@@ -365,14 +366,15 @@ type TokenOwner struct {
 	SandboxID    string
 	SandboxAdmin bool
 	GrantID      string
-	ReadOnly     bool
+	Permissions  []string
 	Limited      bool
 }
 
 func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
 	var o TokenOwner
-	var adminFlag, readOnly, limited int
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0), t.grant_id, t.read_only, t.limited FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag, &o.GrantID, &readOnly, &limited)
+	var adminFlag, limited int
+	var permissions string
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0), t.grant_id, t.permissions, t.limited FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag, &o.GrantID, &permissions, &limited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -383,7 +385,7 @@ func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, er
 		return o, ErrNotFound
 	}
 	o.SandboxAdmin = adminFlag == 1
-	o.ReadOnly = readOnly == 1
+	o.Permissions = splitPermissions(permissions)
 	o.Limited = limited == 1
 	s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), o.TokenID)
 	return o, nil
@@ -441,7 +443,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '', t.read_only, t.limited FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '', t.permissions, t.limited FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -451,11 +453,12 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 		var t api.APIToken
 		var created int64
 		var last, expires sql.NullInt64
-		var readOnly, limited int
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires, &t.Connector, &readOnly, &limited); err != nil {
+		var limited int
+		var permissions string
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires, &t.Connector, &permissions, &limited); err != nil {
 			return nil, err
 		}
-		t.ReadOnly, t.Limited = readOnly == 1, limited == 1
+		t.Permissions, t.Limited = splitPermissions(permissions), limited == 1
 		t.CreatedAt = time.Unix(created, 0).UTC()
 		t.LastUsedAt = fromUnix(last)
 		if !t.Connector {

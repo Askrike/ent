@@ -213,7 +213,7 @@ export interface ApiToken {
   lastUsedAt?: string
   expiresAt?: string
   connector?: boolean
-  readOnly?: boolean
+  permissions?: string[]
   limited?: boolean
   sandboxes?: TokenSandbox[]
 }

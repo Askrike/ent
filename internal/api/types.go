@@ -512,17 +512,17 @@ type JoinToken struct {
 }
 
 type APIToken struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	Prefix     string         `json:"prefix"`
-	Token      string         `json:"token,omitempty"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	LastUsedAt *time.Time     `json:"lastUsedAt,omitempty"`
-	ExpiresAt  *time.Time     `json:"expiresAt,omitempty"`
-	Connector  bool           `json:"connector,omitempty"`
-	ReadOnly   bool           `json:"readOnly,omitempty"`
-	Limited    bool           `json:"limited,omitempty"`
-	Sandboxes  []TokenSandbox `json:"sandboxes,omitempty"`
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Prefix      string         `json:"prefix"`
+	Token       string         `json:"token,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	LastUsedAt  *time.Time     `json:"lastUsedAt,omitempty"`
+	ExpiresAt   *time.Time     `json:"expiresAt,omitempty"`
+	Connector   bool           `json:"connector,omitempty"`
+	Permissions []string       `json:"permissions,omitempty"`
+	Limited     bool           `json:"limited,omitempty"`
+	Sandboxes   []TokenSandbox `json:"sandboxes,omitempty"`
 }
 
 type TokenSandbox struct {
@@ -532,11 +532,12 @@ type TokenSandbox struct {
 }
 
 type CreateAPITokenRequest struct {
-	Name      string   `json:"name"`
-	ExpiresIn string   `json:"expiresIn,omitempty"`
-	ReadOnly  bool     `json:"readOnly,omitempty"`
-	Limited   bool     `json:"limited,omitempty"`
-	Sandboxes []string `json:"sandboxes,omitempty"`
+	Name        string   `json:"name"`
+	ExpiresIn   string   `json:"expiresIn,omitempty"`
+	ReadOnly    bool     `json:"readOnly,omitempty"`
+	Permissions []string `json:"permissions,omitempty"`
+	Limited     bool     `json:"limited,omitempty"`
+	Sandboxes   []string `json:"sandboxes,omitempty"`
 }
 
 type SignOutEverywhereRequest struct {

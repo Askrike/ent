@@ -744,7 +744,7 @@ func (s *Server) publishRun(ctx context.Context, id string) {
 }
 
 func (s *Server) visibleRoutine(ctx context.Context, p principal, r store.RoutineRecord) bool {
-	return p.admin() || r.UserID == p.user.ID
+	return p.admin() || r.UserID == p.user.ID && s.routineInReach(ctx, p, r)
 }
 
 func (s *Server) lookupRoutine(w http.ResponseWriter, r *http.Request) (store.RoutineRecord, bool) {
@@ -826,7 +826,9 @@ func (s *Server) handleListRoutines(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]api.Routine, 0, len(recs))
 	for _, rec := range recs {
-		out = append(out, s.routineView(ctx, rec, nil))
+		if s.routineInReach(ctx, p, rec) {
+			out = append(out, s.routineView(ctx, rec, nil))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -1052,8 +1054,12 @@ func (s *Server) runForCaller(w http.ResponseWriter, r *http.Request) (store.Run
 }
 
 func (s *Server) runInReach(ctx context.Context, p principal, run store.RunRecord) bool {
-	if !p.scoped() {
+	if !p.restricted() {
 		return true
+	}
+	if !p.scoped() {
+		rec, err := s.store.Routine(ctx, run.RoutineID)
+		return err == nil && s.routineInReach(ctx, p, rec)
 	}
 	if s.inLineage(ctx, p, run.SandboxID) {
 		return true
