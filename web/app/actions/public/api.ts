@@ -25,7 +25,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export async function api<T = unknown>(
   path: string,
-  options: { method?: Method; body?: unknown; signal?: AbortSignal; keepalive?: boolean } = {},
+  options: { method?: Method; body?: unknown; signal?: AbortSignal; keepalive?: boolean; refusalShownInline?: boolean } = {},
 ): Promise<T> {
   let response: Response
   try {
@@ -66,7 +66,7 @@ export async function api<T = unknown>(
     let fits = data && typeof data === 'object' && 'fits' in data && data.fits && typeof data.fits === 'object' ? (data.fits as SizeThatFits) : undefined
     let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     let link = data && typeof data === 'object' && 'link' in data && isServerLink(data.link) ? data.link : undefined
-    if (code === startRefusedCode) {
+    if (code === startRefusedCode && !options.refusalShownInline) {
       showToast('error', "This sandbox can't start", message, link && { href: link.href, label: link.label, document: true }, 15000)
     }
     throw new ApiError(response.status, message, fits, code, link)

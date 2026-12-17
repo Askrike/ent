@@ -505,12 +505,12 @@ export function NewSessionComposer(
 
   async function requestFirstSandbox() {
     try {
-      return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { size: firstSandboxSize } })
+      return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { size: firstSandboxSize }, refusalShownInline: true })
     } catch (caught) {
       let fits = caught instanceof ApiError ? caught.fits : undefined
       if (!fits || fits.memoryMB < desktopMemoryMB) throw caught
       try {
-        return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { cpus: fits.cpus, memoryMB: fits.memoryMB, diskGB: fits.diskGB } })
+        return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { cpus: fits.cpus, memoryMB: fits.memoryMB, diskGB: fits.diskGB }, refusalShownInline: true })
       } catch (retry) {
         throw retry instanceof ApiError && retry.status === 400 ? caught : retry
       }
@@ -531,7 +531,7 @@ export function NewSessionComposer(
   async function startStoppedSandbox(target: string) {
     let name = stopped.find((sandbox) => sandbox.id === target)?.name ?? 'the sandbox'
     showProgress(`Starting ${name}…`)
-    await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(target)}/start`, { method: 'POST' })
+    await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(target)}/start`, { method: 'POST', refusalShownInline: true })
     stopped = stopped.filter((sandbox) => sandbox.id !== target)
     stoppedCache = stopped
     running = [...(running ?? []), { id: target, name }]

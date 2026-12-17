@@ -271,6 +271,7 @@ export function NewSandboxDialog(
               env: Object.keys(envVars).length ? envVars : undefined,
               clean: clean || undefined,
             },
+        refusalShownInline: true,
       })
       toast.success(`Creating ${created.name}`, `Scheduled on ${created.nodeName || 'a worker'}. It boots in a few seconds.`)
       handle.props.onCreated(created)
