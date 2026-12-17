@@ -285,8 +285,8 @@ export function SessionList(
 
 const sandboxSessionsShown = 8
 
-export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number; readOnly?: boolean }>) {
-  let sessions: ClaudeSession[] | null = null
+export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number; readOnly?: boolean; initial?: ClaudeSession[] | null }>) {
+  let sessions: ClaudeSession[] | null = handle.props.running && handle.props.initial ? [...handle.props.initial].sort(byUpdated) : null
   let error: string | null = null
   let polling: AbortController | null = null
   let wasRunning = false

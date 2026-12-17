@@ -234,6 +234,13 @@ async function quickClaudeAccounts(api: ServerApi, userId: string | undefined) {
   return Promise.race([listed, new Promise<ClaudeAccount[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
 }
 
+async function quickSandboxSessions(api: ServerApi, sandboxId: string) {
+  let listed = api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`)
+    .then((sessions) => sessions ?? [])
+    .catch(() => null)
+  return Promise.race([listed, new Promise<null>((resolve) => setTimeout(() => resolve(null), reposWaitMs))])
+}
+
 async function softFail<T, F>(request: Promise<T>, fallback: (error: ServerApiError) => F): Promise<T | F> {
   try {
     return await request
@@ -448,6 +455,7 @@ export default createController(routes, {
     sandbox(context) {
       return withSession(context, async ({ api, status }) => {
         let sandbox: Sandbox
+        let sessions = quickSandboxSessions(api, context.params.sandboxId)
         try {
           sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}?followRename=1`)
         } catch (error) {
@@ -468,6 +476,7 @@ export default createController(routes, {
             admin={isAdmin(status)}
             now={Date.now()}
             zone={userZone(status)}
+            sessions={await sessions}
           />,
         )
       })

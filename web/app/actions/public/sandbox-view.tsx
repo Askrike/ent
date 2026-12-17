@@ -16,7 +16,7 @@ import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { replaceInTitle } from './page-title.ts'
 import { toast } from './toast.ts'
 import { ShareDialog } from './share-dialog.tsx'
-import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
+import type { ClaudeSession, Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
 import { every } from './poll.ts'
@@ -54,7 +54,7 @@ function offlineHost(sandbox: Sandbox, admin: boolean) {
   return admin && sandbox.nodeName ? sandbox.nodeName : 'The machine this sandbox runs on'
 }
 
-export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean }>) {
+export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean; sessions?: ClaudeSession[] | null }>) {
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
   let visited = new Set<Tab>([tab])
@@ -398,6 +398,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               admin={handle.props.admin ?? true}
               now={now}
               zone={handle.props.zone}
+              sessions={handle.props.sessions}
               onSandbox={(next) => {
                 sandbox = next
                 handle.update()
@@ -713,7 +714,7 @@ function readUsageRange(): UsageRangeKey {
   return usageRanges[0].key
 }
 
-function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; now: number; zone: string; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
+function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; now: number; zone: string; admin: boolean; sessions?: ClaudeSession[] | null; onSandbox: (sandbox: Sandbox) => void }>) {
   let moveOpen = false
   let adminBusy = false
   let adminError: string | null = null
@@ -1055,7 +1056,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
         </section>
 
         <div class="overview-sessions">
-          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} readOnly={handle.props.access === 'view'} />
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} readOnly={handle.props.access === 'view'} initial={handle.props.sessions} />
         </div>
 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
