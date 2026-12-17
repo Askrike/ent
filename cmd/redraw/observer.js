@@ -200,7 +200,7 @@
   };
   const probeList = () => (Array.isArray(window.__redrawProbes) ? window.__redrawProbes : []);
   const computeState = () => {
-    const sig = { url: [{ path: location.pathname }] };
+    const sig = { url: [{ tag: "location", path: location.pathname }] };
     for (const probe of probeList()) {
       let found;
       try {
@@ -230,15 +230,17 @@
     push({ k: "state", sig });
   };
   const scheduleState = () => {
-    if (statePending) return;
+    if (statePending || window.top !== window) return;
     statePending = true;
     if (document.visibilityState === "visible") requestAnimationFrame(recordState);
     else setTimeout(recordState, 0);
   };
   window.__redrawScheduleState = scheduleState;
-  new MutationObserver(scheduleState).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  for (const type of ["input", "focusin", "focusout", "scroll", "resize", "transitionend", "animationend"]) window.addEventListener(type, scheduleState, true);
-  setInterval(scheduleState, 500);
+  if (window.top === window) new MutationObserver(scheduleState).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  if (window.top === window) {
+    for (const type of ["input", "focusin", "focusout", "scroll", "resize", "transitionend", "animationend"]) window.addEventListener(type, scheduleState, true);
+    setInterval(scheduleState, 500);
+  }
   let last = 0;
   const tick = (ts) => {
     if (last && document.visibilityState === "visible" && ts - last > 50) push({ t: origin + ts, k: "frame-gap", dur: Math.round(ts - last) });
