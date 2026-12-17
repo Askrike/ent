@@ -561,7 +561,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
               saveQuota(event.currentTarget)
             })}
           >
-            <QuotaFields quota={u.quota} />
+            <QuotaFields quota={u.quota} autofocus={prefersAutofocus()} />
             <ErrorText message={error} />
           </form>
         </Dialog>
@@ -586,6 +586,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
               <button
                 type="button"
                 class="btn btn-ghost"
+                autofocus={prefersAutofocus()}
                 mix={on('click', () => {
                   changingRole = false
                   handle.update()

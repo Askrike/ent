@@ -39,15 +39,15 @@ export function quotaSummary(quota: Quota) {
   return parts.filter(Boolean).join(' · ')
 }
 
-export function QuotaFields(handle: Handle<{ quota: Quota }>) {
+export function QuotaFields(handle: Handle<{ quota: Quota; autofocus?: boolean }>) {
   return () => {
-    let { quota } = handle.props
+    let { quota, autofocus } = handle.props
     return (
       <>
         <div class="quota-fields">
           <label class="field">
             <span class="label">vCPU</span>
-            <input class="input" name="cpus" type="number" min="0" step="1" defaultValue={limitValue(quota.cpus)} placeholder="No limit" />
+            <input class="input" name="cpus" type="number" min="0" step="1" autofocus={autofocus} defaultValue={limitValue(quota.cpus)} placeholder="No limit" />
           </label>
           <label class="field">
             <span class="label">Memory (GB)</span>
