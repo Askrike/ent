@@ -22,6 +22,12 @@ function familyOf(model: string) {
   return modelFamilies.find((option) => new RegExp(`(^|[^a-z])${option.family}([^a-z]|$)`, 'i').test(model))
 }
 
+export function modelAliasValue(model: string | undefined) {
+  if (!model) return ''
+  let family = modelFamilies.find((option) => option.family === model.toLowerCase())
+  return family ? family.value : model
+}
+
 export function modelChoice(model: string | undefined) {
   if (!model) return ''
   return familyOf(model)?.value ?? model

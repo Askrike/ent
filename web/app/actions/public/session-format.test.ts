@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { modelChoice, modelVersion, subagentLabel } from './session-models.ts'
+import { modelAliasValue, modelChoice, modelVersion, subagentLabel } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   persistedOutput,
@@ -482,6 +482,13 @@ describe('model choices', () => {
     assert.equal(modelChoice('claude-fable-5-2'), 'claude-fable-5-2')
     assert.equal(modelChoice('custom-model'), 'custom-model')
     assert.equal(modelChoice(''), '')
+  })
+
+  it('maps only bare aliases onto a routine model option, keeping pinned versions', () => {
+    assert.equal(modelAliasValue('haiku'), 'claude-haiku-5-5')
+    assert.equal(modelAliasValue('Sonnet'), 'claude-sonnet-5-5')
+    assert.equal(modelAliasValue('claude-haiku-4-5'), 'claude-haiku-4-5')
+    assert.equal(modelAliasValue(undefined), '')
   })
 
   it('names subagent models', () => {

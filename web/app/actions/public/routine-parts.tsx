@@ -50,7 +50,7 @@ import {
   zonedWallTimeToISO,
 } from './routine-format.ts'
 import { sessionTitle } from './session-format.ts'
-import { modelLabel, modelOptions } from './session-models.ts'
+import { modelAliasValue, modelLabel, modelOptions } from './session-models.ts'
 
 const settingsChoice = 'As in Settings → Session model'
 import { usableTemplates, versionLabel } from './templates.ts'
@@ -773,7 +773,8 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
     let choice = eachRun(draft)
     let retry = retryKey(draft, customRetry)
     let timeoutKnown = timeoutChoices.some((value) => sameDuration(value, policy.timeout || '60m'))
-    let modelKnown = !draft.model || modelOptions.some((option) => option.value === draft.model)
+    let shownModel = modelAliasValue(draft.model)
+    let modelKnown = !shownModel || modelOptions.some((option) => option.value === shownModel)
     let cap = capMatters(policy, draftTriggers(draft, zone))
     return (
       <details
@@ -811,7 +812,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
               <span class="label">Model</span>
               <select
                 class="select"
-                value={draft.model}
+                value={shownModel}
                 mix={on('change', (event) => {
                   draft.model = event.currentTarget.value
                   onChange()
@@ -826,7 +827,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
                   </option>
                 )}
                 {modelOptions.map((option) => (
-                  <option key={option.value} value={option.value} selected={option.value === draft.model}>
+                  <option key={option.value} value={option.value} selected={option.value === shownModel}>
                     {option.label}
                   </option>
                 ))}
