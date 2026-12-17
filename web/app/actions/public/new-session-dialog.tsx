@@ -631,7 +631,7 @@ export function NewSessionComposer(
             placeholder="What should Claude do?"
             aria-label="Prompt for a new session"
             autofocus={!inline && prefersAutofocus()}
-            disabled={slow}
+            readOnly={slow}
             mix={[
               ref((node) => {
                 field = node
