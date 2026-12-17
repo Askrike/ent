@@ -155,7 +155,7 @@ struct PageSectionView: View {
                     PageTableRows(table: table)
                 }
                 ForEach(Array(section.choices.enumerated()), id: \.offset) { _, choice in
-                    PageChoiceRow(choice: choice, running: model.running, busy: model.running != nil) { action in
+                    PageChoiceRow(choice: choice, isRunning: { model.isRunning($0, section: index) }, busy: model.running != nil) { action in
                         tap(action, index)
                     }
                 }
@@ -166,7 +166,7 @@ struct PageSectionView: View {
                     ))
                 }
                 ForEach(section.actions) { action in
-                    PageActionButton(action: action, running: model.running == action.id, busy: model.running != nil, wide: true) {
+                    PageActionButton(action: action, running: model.isRunning(action, section: index), busy: model.running != nil, wide: true) {
                         tap(action, index)
                     }
                 }
@@ -341,7 +341,7 @@ struct PageTableRowView: View {
 
 struct PageChoiceRow: View {
     let choice: PageChoice
-    let running: String?
+    let isRunning: (PageAction) -> Bool
     let busy: Bool
     let tap: (PageAction) -> Void
 
@@ -378,9 +378,10 @@ struct PageChoiceRow: View {
                 }
             }
             if let action = choice.action {
-                PageActionButton(action: action, running: running == action.id, busy: busy, wide: false) {
+                PageActionButton(action: action, running: isRunning(action), busy: busy, wide: false) {
                     tap(action)
                 }
+                .accessibilityLabel("\(action.title): \(choice.title)")
             }
         }
         .padding(.vertical, 4)

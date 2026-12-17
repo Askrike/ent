@@ -551,6 +551,15 @@ public final class PageModel {
         return nil
     }
 
+    public static func runningKey(_ action: PageAction, section: Int) -> String {
+        let values = action.values.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
+        return "\(section):\(action.id):\(values)"
+    }
+
+    public func isRunning(_ action: PageAction, section: Int) -> Bool {
+        running == PageModel.runningKey(action, section: section)
+    }
+
     @discardableResult
     public func run(_ action: PageAction, section: Int) async -> URL? {
         guard running == nil, !action.disabled else { return nil }
@@ -558,7 +567,7 @@ public final class PageModel {
             notice = PageNotice(message: problem, tone: .error)
             return nil
         }
-        running = action.id
+        running = PageModel.runningKey(action, section: section)
         defer { running = nil }
         notice = nil
         do {

@@ -193,6 +193,14 @@ import FoundationNetworking
         #expect(try message(#"{"id":"x","seq":1,"status":"delivering","stateDetail":"could not start web: x"}"#).deliveryProblem == nil)
     }
 
+    @Test func tellsApartChoicesThatShareAnActionId() {
+        let twenty = PageModel.runningKey(PageAction(id: "plan", label: "Choose", values: ["plan": "20"]), section: 1)
+        let hundred = PageModel.runningKey(PageAction(id: "plan", label: "Choose", values: ["plan": "100"]), section: 1)
+        #expect(twenty != hundred)
+        #expect(twenty == PageModel.runningKey(PageAction(id: "plan", label: "Choose", values: ["plan": "20"]), section: 1))
+        #expect(PageModel.runningKey(PageAction(id: "save", label: "Save"), section: 0) != PageModel.runningKey(PageAction(id: "save", label: "Save"), section: 1))
+    }
+
     @Test func loadsRoutinesTemplatesAndSizesWithTheLists() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")
