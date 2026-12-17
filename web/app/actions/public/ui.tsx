@@ -682,6 +682,22 @@ export interface MenuItem {
   onSelect?: () => void
 }
 
+const dismissTapWindowMs = 600
+
+function swallowNextClick() {
+  let timer = setTimeout(stopSwallowing, dismissTapWindowMs)
+  function swallow(event: MouseEvent) {
+    event.preventDefault()
+    event.stopPropagation()
+    stopSwallowing()
+  }
+  function stopSwallowing() {
+    clearTimeout(timer)
+    window.removeEventListener('click', swallow, true)
+  }
+  window.addEventListener('click', swallow, true)
+}
+
 export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, current: () => HTMLDetailsElement | null) {
   function close() {
     let details = current()
@@ -693,7 +709,9 @@ export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, c
       'pointerdown',
       (event) => {
         let details = current()
-        if (details?.open && !details.contains(event.target as Node)) close()
+        if (!details?.open || details.contains(event.target as Node)) return
+        close()
+        if (event.pointerType === 'touch') swallowNextClick()
       },
       { signal: handle.signal },
     )
