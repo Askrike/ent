@@ -62,6 +62,8 @@ export function Composer(
     onSent?: (key: string, message?: Message) => void
     onFailed?: (key: string, problem: string) => void
     onStopped: () => void
+    onStopping?: () => void
+    onStopFailed?: () => void
   }>,
 ) {
   let text = readDraft(handle.props.target.sessionId)
@@ -265,11 +267,13 @@ export function Composer(
       stoppingSlowly = true
       handle.update()
     }, spinnerDelayMs)
+    handle.props.onStopping?.()
     handle.update()
     try {
       await interruptSession(handle.props.target)
       handle.props.onStopped()
     } catch (error) {
+      handle.props.onStopFailed?.()
       toast.error('Could not interrupt Claude', errorMessage(error))
     }
     clearTimeout(slowTimer)
@@ -517,6 +521,7 @@ export function Composer(
               aria-label={busy ? 'Queue message' : 'Send message'}
               title={busy ? 'Queue message (Enter)' : 'Send (Enter)'}
               disabled={uploading || !hasText}
+              mix={on('pointerdown', (event) => event.preventDefault())}
             >
               {uploading || (sendingSlowly && inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
             </button>

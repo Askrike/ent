@@ -723,6 +723,7 @@ export interface ClaudeSession {
   key?: string
   origin?: Origin
   pending?: number
+  paused?: boolean
   channel?: boolean
 }
 

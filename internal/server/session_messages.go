@@ -324,6 +324,7 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 			sessions[i].Origin = &api.Origin{Kind: rec.Origin, ID: rec.OriginID, Name: rec.OriginName}
 		}
 		sessions[i].Pending, _ = s.store.OpenMessageCount(ctx, rec.ID)
+		sessions[i].Paused = rec.Paused && sessions[i].Pending > 0
 	}
 }
 

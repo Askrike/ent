@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { interruptLabel, interruptible, mergeMessage, messageState, pausedDetail, trayCount, newTranscriptState, reduceTranscript, sessionPage, terminalQueue, textSeen, withEditedText, type Live, type LocalSend } from './session-state.ts'
+import { interrupting, sendingNow, interruptLabel, interruptible, mergeMessage, messageState, pausedDetail, trayCount, newTranscriptState, reduceTranscript, sessionPage, terminalQueue, textSeen, withEditedText, type Live, type LocalSend } from './session-state.ts'
 import type { Message, SessionEvent } from './types.ts'
 
 let counter = 0
@@ -301,5 +301,107 @@ describe('a page opened while Claude works', () => {
       page.tray.map((item) => [item.text, item.reason]),
       [['two', 'After the message being sent']],
     )
+  })
+})
+
+describe('frame by frame', () => {
+  type Frame = { state: ReturnType<typeof replay>; live?: Live; messages: Message[]; locals?: LocalSend[]; pressed?: Map<string, string> }
+
+  function play(frames: Frame[]) {
+    let before = new Set<string>()
+    return frames.map((frame) => {
+      let page = sessionPage({ state: frame.state, live: frame.live ?? live, messages: frame.messages, locals: frame.locals ?? [], dismissed: new Set(), sendingBefore: before, pressed: frame.pressed, now: 0 })
+      before = page.sendingKeys
+      return page
+    })
+  }
+
+  function where(page: ReturnType<typeof sessionPage>, text: string) {
+    if (page.tray.some((item) => item.text.includes(text))) return 'tray'
+    if (page.sending.some((item) => item.text.includes(text))) return 'sending'
+    return 'gone'
+  }
+
+  it('Enter while busy puts the text in Up next in the same frame, with no spinner', () => {
+    let busy = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }))
+    let local: LocalSend = { key: 'k', text: 'next', seenBefore: 0 }
+    let pages = play([
+      { state: busy, messages: [], locals: [local] },
+      { state: busy, messages: [message({ idempotencyKey: 'k', text: 'next', stateDetail: 'Claude is working' })], locals: [local] },
+    ])
+    assert.deepEqual(
+      pages.map((page) => [where(page, 'next'), page.tray[0]?.reason]),
+      [
+        ['tray', 'Sends when Claude finishes'],
+        ['tray', 'Sends when Claude finishes'],
+      ],
+    )
+  })
+
+  it('Interrupt and send says Interrupting from the click until the server delivers, never back to Sends when Claude finishes', () => {
+    let busy = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }))
+    let queued = [message({ id: 'a', text: 'one', stateDetail: 'Claude is working' }), message({ id: 'b', seq: 2, text: 'two', stateDetail: 'Claude is working' })]
+    let pressed = new Map([
+      ['a', interrupting],
+      ['b', interrupting],
+    ])
+    let stopped = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }), event('notice', { text: 'Interrupted' }))
+    let pages = play([
+      { state: busy, messages: queued, pressed },
+      { state: busy, messages: queued.map((m) => ({ ...m, mode: 'interrupt' as const })), pressed },
+      { state: stopped, messages: queued, pressed },
+      { state: stopped, messages: queued.map((m) => ({ ...m, status: 'delivering' as const })), pressed },
+      { state: stopped, messages: queued, pressed },
+    ])
+    assert.deepEqual(
+      pages.map((page) => page.tray.map((item) => item.reason).join('|') || `sending:${page.sending.length}`),
+      ['Interrupting Claude|Interrupting Claude', 'Interrupting Claude|Interrupting Claude', 'Interrupting Claude|Interrupting Claude', 'sending:1', 'sending:1'],
+    )
+  })
+
+  it('a delivering batch is one Sending bubble joined like the transcript, and it leaves in the frame the prompt arrives', () => {
+    let idle = replay(event('user', { text: 'go' }), event('turn_end'))
+    let batch = ['one', 'two', 'three'].map((text, i) => message({ id: `m${i}`, seq: i + 1, text, status: 'delivering' }))
+    let delivered = batch.map((m) => ({ ...m, status: 'delivered' as const, promptId: 'p9', deliveredAt: '2026-12-17T01:00:00Z' }))
+    let arrived = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'one\n\ntwo\n\nthree', promptId: 'p9' }))
+    let pages = play([
+      { state: idle, messages: batch },
+      { state: idle, messages: delivered },
+      { state: arrived, messages: delivered },
+    ])
+    assert.deepEqual(
+      pages.map((page) => page.sending.map((item) => item.text)),
+      [['one\n\ntwo\n\nthree'], ['one\n\ntwo\n\nthree'], []],
+    )
+  })
+
+  it('a new message while paused joins the tray last and the whole tray turns Sending together', () => {
+    let idle = replay(event('user', { text: 'go' }), event('notice', { text: 'Interrupted' }))
+    let paused = { ...live, paused: true }
+    let held = [message({ id: 'a', text: 'K1', stateDetail: pausedDetail }), message({ id: 'b', seq: 2, text: 'K2', stateDetail: pausedDetail })]
+    let local: LocalSend = { key: 'k3', text: 'K3', seenBefore: 0 }
+    let pressed = new Map([
+      ['a', sendingNow],
+      ['b', sendingNow],
+      ['k3', sendingNow],
+    ])
+    let pages = play([
+      { state: idle, live: paused, messages: held },
+      { state: idle, messages: held, locals: [local], pressed },
+      { state: idle, messages: [...held.map((m) => ({ ...m, status: 'delivering' as const })), message({ id: 'c', seq: 3, text: 'K3', idempotencyKey: 'k3', status: 'delivering' })], locals: [local], pressed },
+    ])
+    assert.deepEqual(
+      pages.map((page) => [page.tray.map((item) => item.text), page.sending.map((item) => item.text)]),
+      [
+        [['K1', 'K2'], []],
+        [[], ['K1\n\nK2\n\nK3']],
+        [[], ['K1\n\nK2\n\nK3']],
+      ],
+    )
+  })
+
+  it('a reload with a paused tray shows it paused from the first frame', () => {
+    let page = sessionPage({ state: newTranscriptState(), live: { ...live, transcriptLoaded: false, paused: true }, messages: [message({ text: 'K1' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(page.tray[0].reason, 'Paused after you stopped Claude')
   })
 })

@@ -31,7 +31,7 @@ import {
   withEarlierEvents,
 } from './session-format.ts'
 import { cancelMessage, changeModel, fetchPrompt, listMessages, markOpened, markRead, newIdempotencyKey, resendMessage, sendMessage, sendWaitingNow } from './session-input.ts'
-import { interruptLabel, interruptible, mergeMessage, sessionPage, textSeen, trayCount, type LocalSend, type TrayItem } from './session-state.ts'
+import { interrupting, interruptLabel, interruptible, mergeMessage, sendingNow, sessionPage, textSeen, trayCount, type LocalSend, type TrayItem } from './session-state.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe, watchLiveState } from './live.ts'
 import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, waitingMessages } from './routine-format.ts'
@@ -101,7 +101,7 @@ function writeDismissed(ids: Set<string>) {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState; access?: 'view' | 'use'; owner?: string }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState; access?: 'view' | 'use'; owner?: string; messages?: Message[] }>) {
     let session = handle.props.session
     let sandboxState: SandboxState = handle.props.sandboxState ?? 'running'
     let sandboxRunning = sandboxState === 'running'
@@ -113,6 +113,8 @@ export const SessionView = clientEntry(
     let messages: Message[] = []
     let dismissed = new Set<string>()
     let sendingKeys = new Set<string>()
+    let pressed = new Map<string, string>()
+    let pausedLocally = false
     let stoppedAt = 0
     let editing: { text: string; at: number } | undefined
     let streamState: StreamState = 'connecting'
@@ -324,15 +326,30 @@ export const SessionView = clientEntry(
       scheduleRender()
     }
 
+    function pressAll(reason: string) {
+      for (let message of messages) if (message.status === 'pending' && message.kind === 'person') pressed.set(message.id, reason)
+      for (let local of locals) pressed.set(local.key, reason)
+    }
+
     async function interruptAndSend() {
+      let reason = log.state.turnOpen && !pausedNow() ? interrupting : sendingNow
+      let before = new Map(pressed)
+      pressAll(reason)
+      pausedLocally = false
+      handle.update()
       try {
         let hurried = await sendWaitingNow(target())
         for (let message of hurried) messages = mergeMessage(messages, message)
         turnSentAt = Date.now()
       } catch (error) {
+        pressed = before
         toast.error('Could not interrupt Claude', errorMessage(error))
       }
       scheduleRender()
+    }
+
+    function pausedNow() {
+      return Boolean(session.paused) || pausedLocally
     }
 
     function target() {
@@ -448,6 +465,8 @@ export const SessionView = clientEntry(
       expanded = new Set()
       locals = []
       sendingKeys = new Set()
+      pressed = new Map()
+      pausedLocally = false
       dismissed = readDismissed()
       unseen = 0
       let entry = historyEntryKey()
@@ -462,7 +481,7 @@ export const SessionView = clientEntry(
       backlogOverdue = false
       clearTimeout(settleTimer)
       settleTimer = undefined
-      messages = []
+      messages = handle.props.messages && handle.props.session.id === sessionId ? handle.props.messages : []
       loadMessages(signal)
       listener = null
       if (sandboxRunning) listen(signal, sandboxId, sessionId)
@@ -598,6 +617,7 @@ export const SessionView = clientEntry(
       followMovedSession(fresh, sessions ?? [])
       freshFrom = startedAt
       session = fresh
+      if (pausedLocally && stoppedAt && startedAt > stoppedAt + 2000 && !fresh.paused) pausedLocally = false
       reportSessionChange(fresh)
       if (resolvingSince && startedAt >= resolvingSince && !fresh.waiting) resolvingSince = 0
       if (settling()) refreshSoon(1000)
@@ -855,8 +875,8 @@ export const SessionView = clientEntry(
       let target = { sandboxId, sessionId: session.id }
       let question = pendingQuestion(log.events, log.results, working || waiting)
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded }
-      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, now: Date.now() })
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow() }
+      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
       let mailboxWaiting = waitingMessages(messages).length
@@ -1269,19 +1289,14 @@ export const SessionView = clientEntry(
             ) : (
               <Composer
               target={target}
-              working={working}
+              working={working && !live.paused && backlogLoaded && log.state.turnOpen}
               waiting={waiting}
               queued={trayCount(outbox)}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
               cwd={session.cwd}
               fill={restored}
               insert={editing}
-              onStopped={() => {
-                stoppedAt = Date.now()
-                changeLocally({ working: false })
-                scheduleRender()
-                refreshSoon(1200)
-              }}
+              onStopped={() => refreshSoon(1200)}
               onSent={(key, sent) => {
                 if (sent) messages = mergeMessage(messages, sent)
                 if (!sent) forgetLocal(key)
@@ -1295,11 +1310,29 @@ export const SessionView = clientEntry(
               onSubmit={(text, mode, key) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                if (!log.state.turnOpen || mode === 'interrupt') turnSentAt = Date.now()
+                let resuming = pausedNow()
+                if (!log.state.turnOpen || mode === 'interrupt' || resuming) turnSentAt = Date.now()
                 locals.push({ key, text, interrupt: mode === 'interrupt', seenBefore: textSeen(log.state, text) })
-                changeLocally({ working: true, archived: false })
+                if (resuming) {
+                  pressAll(sendingNow)
+                  pausedLocally = false
+                  changeLocally({ paused: false })
+                }
+                if (!log.state.turnOpen || resuming || mode === 'interrupt') changeLocally({ working: true, archived: false })
+                else changeLocally({ archived: false })
                 stuck = true
-                scheduleRender()
+                handle.update()
+              }}
+              onStopping={() => {
+                stoppedAt = Date.now()
+                pausedLocally = messages.some((message) => message.status === 'pending' && message.kind === 'person')
+                changeLocally({ working: false })
+                handle.update()
+              }}
+              onStopFailed={() => {
+                stoppedAt = 0
+                pausedLocally = false
+                refreshSoon(0)
               }}
             />
             )}

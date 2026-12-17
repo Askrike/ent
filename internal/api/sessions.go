@@ -34,6 +34,7 @@ type ClaudeSession struct {
 	Key             string    `json:"key,omitempty"`
 	Origin          *Origin   `json:"origin,omitempty"`
 	Pending         int       `json:"pending,omitempty"`
+	Paused          bool      `json:"paused,omitempty"`
 	Channel         bool      `json:"channel,omitempty"`
 }
 

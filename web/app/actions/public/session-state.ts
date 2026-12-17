@@ -108,6 +108,7 @@ export interface Live {
   question: boolean
   permission: boolean
   transcriptLoaded: boolean
+  paused?: boolean
 }
 
 export type MessageState =
@@ -139,7 +140,7 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
   let detail = message?.stateDetail ?? ''
   if (/^(starting|waiting for) /i.test(detail) && detail !== 'waiting for the terminal draft') return upperFirst(detail)
   if (!live.claudeRunning) return 'Starting Claude'
-  if (message?.stateDetail === pausedDetail) return pausedReason
+  if (message?.stateDetail === pausedDetail || (live.paused && message?.kind === 'person')) return pausedReason
   if (live.question) return "Waiting for your answer to Claude's question"
   if (live.permission) return 'Claude is waiting for permission'
   if (message && heldByTerminalDraft(message)) return terminalDraftNote
@@ -149,6 +150,8 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
 }
 
 export const waitingToSend = 'Waiting to send'
+export const sendingNow = 'Sending'
+export const interrupting = 'Interrupting Claude'
 
 export function serverWaitingReason(message: Message) {
   let detail = message.stateDetail?.trim() ?? ''
@@ -167,8 +170,9 @@ function notSentReason(message: Message) {
   return message.error ? upperFirst(message.error) : 'Could not be delivered'
 }
 
-export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; now: number }): MessageState | null {
-  let { state, live, message, local, ahead, now } = input
+export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; pressed?: string; now: number }): MessageState | null {
+  let { state, live, message, local, ahead, pressed, now } = input
+  if (pressed && (!message || message.status === 'pending')) return pressed === sendingNow ? { kind: 'sending' } : { kind: 'up_next', reason: pressed }
   if (!message) {
     if (local?.failed) return { kind: 'not_sent', reason: local.failed }
     if (local?.interrupt) return { kind: 'sending' }
@@ -217,6 +221,8 @@ export interface SendingItem {
   failed?: string
   messageId?: string
   local?: LocalSend
+  batch?: string
+  members: number
 }
 
 export interface SessionPage {
@@ -242,9 +248,11 @@ export function sessionPage(input: {
   locals: LocalSend[]
   dismissed: Set<string>
   sendingBefore?: Set<string>
+  pressed?: Map<string, string>
   now: number
 }): SessionPage {
   let { state, live, messages, locals, dismissed, now } = input
+  let pressed = input.pressed ?? new Map<string, string>()
   let sendingBefore = input.sendingBefore ?? new Set<string>()
   let sendingKeys = new Set<string>()
   let tray: TrayItem[] = []
@@ -262,20 +270,24 @@ export function sessionPage(input: {
     entries.push({ message, local, key: local.key, text: local.text })
   }
   for (let message of messages) if (!claimed.has(message.id)) entries.push({ message, key: message.id, text: message.text })
+  entries = entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => (a.entry.message?.seq ?? Infinity) - (b.entry.message?.seq ?? Infinity) || a.index - b.index)
+    .map(({ entry }) => entry)
 
   for (let entry of entries) {
     let { message, local } = entry
     if (message && dismissed.has(message.id)) continue
     if (message && !local && (message.status === 'failed' || message.status === 'expired') && message.kind !== 'person') continue
-    let shown: MessageState | null = messageState({ state, live, message, local, ahead: ahead && message?.status !== 'delivering', now })
+    let shown: MessageState | null = messageState({ state, live, message, local, ahead: ahead && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), now })
     if (!shown || shown.kind === 'sent') continue
     if (shown.kind === 'up_next' && sendingBefore.has(entry.key)) shown = { kind: 'sending' }
     if (message && confirmed.has(message.status)) sendingKeys.add(entry.key)
     if (shown.kind === 'sending' && !(message && confirmed.has(message.status))) ahead = true
     let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
     if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
-    else if (shown.kind === 'sending') sending.push(base)
-    else if (local) sending.push({ ...base, failed: shown.reason })
+    else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: batchOf(message) })
+    else if (local) sending.push({ ...base, failed: shown.reason, members: 1 })
     else {
       tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, failed: shown.reason })
     }
@@ -283,6 +295,23 @@ export function sessionPage(input: {
   for (let item of terminalQueue(state)) tray.push({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })
   let heading = tray.find((item) => !item.failed)?.reason ?? 'Not sent'
   return { tray, sending, heading, sendingKeys }
+}
+
+function batchOf(message: Message | undefined) {
+  if (message && isSlashCommand(message.text)) return undefined
+  if (message?.promptId) return `prompt:${message.promptId}`
+  if (message?.status === 'delivering') return 'delivering'
+  if (message && message.status !== 'pending') return undefined
+  return 'outgoing'
+}
+
+function addSending(sending: SendingItem[], item: SendingItem) {
+  let last = sending[sending.length - 1]
+  if (last && !last.failed && item.batch && last.batch === item.batch) {
+    sending[sending.length - 1] = { ...last, text: `${last.text}\n\n${item.text}`, members: last.members + 1 }
+    return
+  }
+  sending.push(item)
 }
 
 const statusRank: Record<Message['status'], number> = {

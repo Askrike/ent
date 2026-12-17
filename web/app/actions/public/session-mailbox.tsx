@@ -105,9 +105,9 @@ export function UpNext(
                 {item.text}
               </button>
               {item.tag && <span class="mailbox-from">{item.tag}</span>}
-              {busy.has(item.key) || item.saving ? (
+              {busy.has(item.key) ? (
                 <Spinner size={12} />
-              ) : item.tag === 'terminal' ? null : (
+              ) : item.tag === 'terminal' || item.saving ? null : (
                 <span class="mailbox-actions">
                   {item.failed && (
                     <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => act(item, onRetry))}>

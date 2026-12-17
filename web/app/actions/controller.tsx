@@ -39,7 +39,7 @@ import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, AppRequest, AppsList, ClaudeAccount, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage, ExtensionPage } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeAccount, ClaudeSession, EnvVar, FileLink, Integrations, Message, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage, ExtensionPage } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { UserView } from './public/user-view.tsx'
 import { AdminOverviewView } from './public/admin-overview-view.tsx'
@@ -554,6 +554,10 @@ export default createController(routes, {
         let renamed = renamedSandboxUrl(context.url, context.params.sandboxId, sandbox)
         if (renamed) return redirect(renamed, 302)
         let sessionsPath = `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`
+        let messages = api<Message[]>(`${sessionsPath}/${encodeURIComponent(context.params.sessionId)}/messages`).then(
+          (list) => (list ?? []).filter((message) => message.status === 'pending' || message.status === 'delivering'),
+          () => undefined,
+        )
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
         let listing = await sessionsOrError(api, sandbox.state === 'running' ? sessionsPath : `${sessionsPath}?known=1`)
         let session = Array.isArray(listing) ? findSession(listing) : undefined
@@ -573,7 +577,7 @@ export default createController(routes, {
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxState={sandbox.state} access={sandbox.access} owner={sandbox.owner} />,
+          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxState={sandbox.state} access={sandbox.access} owner={sandbox.owner} messages={await messages} />,
         )
       })
     },
