@@ -72,11 +72,15 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
 
   async function load(more: boolean) {
     let ticket = ++requested
+    let firstNew = more ? entries.length : -1
     loading = true
     handle.update()
     try {
       let page = await api<AuditPage>(`/api/v1/admin/audit?${auditQuery(filters, more ? next : undefined)}`)
       if (ticket !== requested) return
+      if (more && !page.next && document.activeElement?.closest('.pager')) {
+        handle.queueTask(() => document.querySelectorAll<HTMLElement>('.audit-list > li')[firstNew]?.focus())
+      }
       entries = more ? [...entries, ...page.entries] : page.entries
       next = page.next
       actions = page.actions
@@ -157,7 +161,7 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
             let href = targetHref(entry)
             let details = auditDetails(entry.details)
             return (
-              <li key={entry.id}>
+              <li key={entry.id} tabIndex={-1}>
                 <span class="audit-when nowrap muted small" title={formatDate(entry.at, handle.props.zone)}>
                   {timeAgo(entry.at, now)}
                 </span>
@@ -185,7 +189,14 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
       {next && (
         <div class="pager">
           <span class="spacer" />
-          <button type="button" class="btn btn-sm" disabled={loading} mix={on('click', () => load(true))}>
+          <button
+            type="button"
+            class="btn btn-sm"
+            aria-busy={loading ? 'true' : undefined}
+            mix={on('click', () => {
+              if (!loading) load(true)
+            })}
+          >
             Older entries
             <Icon name="chevronDown" size={13} />
           </button>
