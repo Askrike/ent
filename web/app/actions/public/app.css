@@ -1749,6 +1749,24 @@ a.tab {
   text-decoration: none;
 }
 
+.tabs[data-pending] .tab[aria-current='page']:not([data-pending]),
+.tabs[data-pending] .tab[aria-current='page']:not([data-pending]) .icon {
+  color: var(--text-2);
+}
+
+.tabs[data-pending] .tab[aria-current='page']:not([data-pending])::after {
+  background: transparent;
+}
+
+.tab[data-pending],
+.tab[data-pending] .icon {
+  color: var(--text);
+}
+
+.tab[data-pending]::after {
+  background: var(--text);
+}
+
 .tab .badge {
   height: 18px;
   padding: 0 5px;
