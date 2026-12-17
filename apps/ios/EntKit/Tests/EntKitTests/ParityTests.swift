@@ -159,6 +159,40 @@ import FoundationNetworking
         #expect(transport.requests("DELETE", "/api/v1/sandboxes/sb2/membership").count == 1)
     }
 
+    @Test func listsUpNextInDeliveryOrderWithTagsAndProblems() throws {
+        let account = account(MockTransport())
+        func message(_ json: String) throws -> Message {
+            try JSON.decoder().decode(Message.self, from: Data(json.utf8))
+        }
+        let routine = try message(#"{"id":"r","sandboxId":"sb1","claudeId":"s1","seq":1,"kind":"routine","text":"routine","status":"pending"}"#)
+        let cli = try message(#"{"id":"a","sandboxId":"sb1","claudeId":"s1","seq":3,"kind":"person","source":"cli","text":"one","status":"pending"}"#)
+        let mine = try message(#"{"id":"c","sandboxId":"sb1","claudeId":"s1","seq":5,"kind":"person","text":"two","status":"pending"}"#)
+        let urgent = try message(#"{"id":"u","sandboxId":"sb1","claudeId":"s1","seq":9,"kind":"routine","reminder":true,"priority":1,"text":"urgent","status":"pending","stateDetail":"could not start web: Your plan has ended. Open billing: https://ent.example.com/settings/billing"}"#)
+        for item in [routine, cli, mine, urgent] { account.record(item) }
+        let model = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        model.messagesDidChange()
+        let texts = model.upNext.map { item -> String in
+            if case .remote(let message) = item { return message.text }
+            return ""
+        }
+        #expect(texts == ["urgent", "one", "two", "routine"])
+        #expect(cli.tag == "CLI")
+        #expect(mine.tag == nil)
+        #expect(routine.tag == "routine")
+        #expect(urgent.tag == "reminder")
+        let problem = try #require(urgent.deliveryProblem)
+        #expect(problem.text == "Could not start web: Your plan has ended.")
+        #expect(problem.linkLabel == "Open billing")
+        #expect(problem.url?.absoluteString == "https://ent.example.com/settings/billing")
+        let room = try message(#"{"id":"x","seq":1,"status":"pending","stateDetail":"There's no room to start web right now. Stop a sandbox you aren't using, or try again in a few minutes."}"#)
+        #expect(room.deliveryProblem?.text == "There's no room to start web right now. Stop a sandbox you aren't using, or try again in a few minutes.")
+        #expect(room.deliveryProblem?.url == nil)
+        let offline = try message(#"{"id":"x","seq":1,"status":"pending","stateDetail":"web can't start right now because the machine it runs on is offline. Try again in a few minutes."}"#)
+        #expect(offline.deliveryProblem?.text == "Web can't start right now because the machine it runs on is offline. Try again in a few minutes.")
+        #expect(try message(#"{"id":"x","seq":1,"status":"pending","stateDetail":"starting web"}"#).deliveryProblem == nil)
+        #expect(try message(#"{"id":"x","seq":1,"status":"delivering","stateDetail":"could not start web: x"}"#).deliveryProblem == nil)
+    }
+
     @Test func loadsRoutinesTemplatesAndSizesWithTheLists() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")

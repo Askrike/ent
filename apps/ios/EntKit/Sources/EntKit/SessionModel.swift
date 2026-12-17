@@ -8,6 +8,18 @@ public enum FeedState: Equatable, Sendable {
     case unavailable(String)
 }
 
+public enum QueueItem: Identifiable, Equatable, Sendable {
+    case remote(Message)
+    case own(OutgoingMessage)
+
+    public var id: String {
+        switch self {
+        case .remote(let message): "remote:" + message.id
+        case .own(let message): "own:" + message.id
+        }
+    }
+}
+
 public struct OutgoingMessage: Identifiable, Equatable, Sendable {
     public enum State: Equatable, Sendable {
         case sending
@@ -189,6 +201,25 @@ public final class SessionModel {
     public var workingSince: Date? {
         guard working else { return nil }
         return log.events.last(where: { $0.kind == .user })?.time
+    }
+
+    public var upNext: [QueueItem] {
+        let waiting = outgoing.filter { if case .failed = $0.state { return false } else { return true } }
+        let remote = serverQueue.filter { message in !outgoing.contains { $0.messageId == message.id } }
+        let items = remote.map(QueueItem.remote) + waiting.map(QueueItem.own)
+        let messages = Dictionary(serverQueue.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func message(_ item: QueueItem) -> Message? {
+            switch item {
+            case .remote(let message): message
+            case .own(let own): own.messageId.flatMap { messages[$0] ?? account.messages[$0] }
+            }
+        }
+        return items.enumerated().sorted { lhs, rhs in
+            let (left, right) = (message(lhs.element), message(rhs.element))
+            if Message.deliveredBefore(left, right) { return true }
+            if Message.deliveredBefore(right, left) { return false }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
     public var queuedTexts: [String] {

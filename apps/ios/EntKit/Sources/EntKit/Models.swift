@@ -567,11 +567,15 @@ public struct Message: Codable, Sendable, Equatable, Identifiable {
     public var mode: MessageMode
     public var status: MessageStatus
     public var error: String
+    public var source: String
+    public var reminder: Bool
+    public var stateDetail: String
+    public var priority: Int
     public var createdAt: Date?
     public var deliveredAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, sandboxId, claudeId, seq, kind, author, text, mode, status, error, createdAt, deliveredAt
+        case id, sandboxId, claudeId, seq, kind, author, text, mode, status, error, source, reminder, stateDetail, priority, createdAt, deliveredAt
     }
 
     public init(id: String, sandboxId: String, claudeId: String, text: String, status: MessageStatus, mode: MessageMode = .queue, createdAt: Date? = nil) {
@@ -585,6 +589,10 @@ public struct Message: Codable, Sendable, Equatable, Identifiable {
         self.mode = mode
         self.status = status
         error = ""
+        source = ""
+        reminder = false
+        stateDetail = ""
+        priority = 0
         self.createdAt = createdAt
     }
 
@@ -600,8 +608,62 @@ public struct Message: Codable, Sendable, Equatable, Identifiable {
         mode = c.value(.mode, or: .queue)
         status = c.value(.status, or: .unknown)
         error = c.value(.error, or: "")
+        source = c.value(.source, or: "")
+        reminder = c.value(.reminder, or: false)
+        stateDetail = c.value(.stateDetail, or: "")
+        priority = c.value(.priority, or: 0)
         createdAt = c.date(.createdAt)
         deliveredAt = c.date(.deliveredAt)
+    }
+
+    public var tag: String? {
+        switch kind {
+        case "routine": return reminder ? "reminder" : "routine"
+        case "slack": return "Slack"
+        case "api": return "API"
+        default:
+            switch source {
+            case "api": return "API"
+            case "cli": return "CLI"
+            default: return nil
+            }
+        }
+    }
+
+    public var deliveryProblem: DeliveryProblem? {
+        let detail = stateDetail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard status == .pending, !detail.isEmpty else { return nil }
+        let lower = detail.lowercased()
+        let cantStart = lower.range(of: " can't start ").map { !lower[..<$0.lowerBound].contains(":") } ?? false
+        guard lower.hasPrefix("could not ") || lower.hasPrefix("there's no room") || cantStart else { return nil }
+        return DeliveryProblem(detail.prefix(1).uppercased() + detail.dropFirst())
+    }
+
+    static func deliveryRank(_ message: Message?) -> (Int, Int, Int) {
+        guard let message else { return (0, 0, Int.max) }
+        return (-message.priority, message.kind != "person" ? 1 : 0, message.seq)
+    }
+
+    public static func deliveredBefore(_ lhs: Message?, _ rhs: Message?) -> Bool {
+        deliveryRank(lhs) < deliveryRank(rhs)
+    }
+}
+
+public struct DeliveryProblem: Sendable, Equatable {
+    public var text: String
+    public var linkLabel: String?
+    public var url: URL?
+
+    public init(_ detail: String) {
+        text = detail
+        guard let range = detail.range(of: #"([A-Z][A-Za-z ]*): (https?://\S+)\s*$"#, options: .regularExpression) else { return }
+        let tail = detail[range]
+        guard let separator = tail.range(of: ": ") else { return }
+        let address = tail[separator.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard let parsed = URL(string: address) else { return }
+        linkLabel = String(tail[..<separator.lowerBound])
+        url = parsed
+        text = detail[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
     }
 }
 

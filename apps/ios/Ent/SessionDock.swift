@@ -718,28 +718,31 @@ struct QueueStrip: View {
 
     var body: some View {
         let failed = model.outgoing.filter { if case .failed = $0.state { return true } else { return false } }
-        let waiting = model.outgoing.filter { if case .failed = $0.state { return false } else { return true } }
-        let remote = model.serverQueue.filter { message in !model.outgoing.contains { $0.messageId == message.id } }
-        if !failed.isEmpty || !waiting.isEmpty || !remote.isEmpty {
+        let upNext = model.upNext
+        if !failed.isEmpty || !upNext.isEmpty {
             VStack(spacing: 6) {
-                ForEach(remote) { message in
-                    QueueRow(
-                        text: message.text,
-                        label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
-                        systemImage: "clock",
-                        onSendNow: remoteSendNow(message)
-                    ) {
-                        Task { await model.cancelQueued(message) }
-                    }
-                }
-                ForEach(waiting) { message in
-                    QueueRow(
-                        text: message.text,
-                        label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
-                        systemImage: "clock",
-                        onSendNow: ownSendNow(message)
-                    ) {
-                        model.discard(message.id)
+                ForEach(upNext) { item in
+                    switch item {
+                    case .remote(let message):
+                        QueueRow(
+                            text: message.text,
+                            label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                            systemImage: "clock",
+                            tag: message.tag,
+                            problem: message.deliveryProblem,
+                            onSendNow: remoteSendNow(message)
+                        ) {
+                            Task { await model.cancelQueued(message) }
+                        }
+                    case .own(let message):
+                        QueueRow(
+                            text: message.text,
+                            label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                            systemImage: "clock",
+                            onSendNow: ownSendNow(message)
+                        ) {
+                            model.discard(message.id)
+                        }
                     }
                 }
                 ForEach(failed) { message in
@@ -779,7 +782,9 @@ struct QueueRow: View {
     let label: String
     let systemImage: String
     var tint: Color = .secondary
+    var tag: String?
     var note: String?
+    var problem: DeliveryProblem?
     var onSendNow: (() -> Void)?
     var retry: (() -> Void)?
     let onCancel: () -> Void
@@ -799,6 +804,16 @@ struct QueueRow: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if let tag {
+                        Text(tag)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
                 if let note {
                     Text(note)
@@ -806,8 +821,19 @@ struct QueueRow: View {
                         .foregroundStyle(tint)
                         .lineLimit(1)
                 }
+                if let problem {
+                    Text(problem.text)
+                        .font(.caption2)
+                        .foregroundStyle(Color.entWarning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
+            if let problem, let url = problem.url, let label = problem.linkLabel {
+                Link(label, destination: url)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
             Spacer(minLength: 4)
             if let onSendNow {
                 Button("Send Now", action: onSendNow)
