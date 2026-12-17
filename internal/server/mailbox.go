@@ -18,19 +18,20 @@ import (
 )
 
 const (
-	jobDeliver            = "message.deliver"
-	messageOpenLimit      = 50
-	messageTextLimit      = 100 << 10
-	personMessageTTL      = 24 * time.Hour
-	messageRecentLimit    = 30
-	deliverExecTimeout    = 40 * time.Second
-	deliverWaitBusy       = 20 * time.Second
-	deliverAfterInterrupt = 2 * time.Second
-	deliverWaitStarting   = 4 * time.Second
-	deliverWaitSandbox    = 5 * time.Second
-	deliverWaitAgent      = 30 * time.Second
-	deliverReadyTimeout   = 4 * time.Minute
-	messageWaitLimit      = 30 * time.Minute
+	jobDeliver          = "message.deliver"
+	messageOpenLimit    = 50
+	messageTextLimit    = 100 << 10
+	personMessageTTL    = 24 * time.Hour
+	messageRecentLimit  = 30
+	deliverExecTimeout  = 40 * time.Second
+	deliverWaitBusy     = 20 * time.Second
+	deliverAfterTurnEnd = 500 * time.Millisecond
+	turnEndWindow       = 10 * time.Second
+	deliverWaitStarting = 4 * time.Second
+	deliverWaitSandbox  = 5 * time.Second
+	deliverWaitAgent    = 30 * time.Second
+	deliverReadyTimeout = 4 * time.Minute
+	messageWaitLimit    = 30 * time.Minute
 )
 
 func newSessionKey() string { return "ses" + randomID(10) }
@@ -109,6 +110,9 @@ func (s *Server) enqueueMessage(ctx context.Context, sess store.SessionRecord, o
 	id, created, err := s.store.InsertMessage(ctx, m)
 	if err != nil {
 		return store.MessageRecord{}, err
+	}
+	if created && o.kind == api.KindPerson && sess.Paused {
+		s.store.SetSessionPaused(ctx, sess.ID, false)
 	}
 	if created && o.mode == api.DeliverInterrupt && o.kind == api.KindPerson {
 		s.store.HurryPersonMessages(ctx, sess.ID, m.InterruptTurn)
@@ -302,6 +306,9 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	if len(batch) == 0 {
 		return jobDone(), false, nil
 	}
+	if sess.Paused && heldByStop(batch) {
+		return s.holdPaused(ctx, batch)
+	}
 	rec, err := s.store.Sandbox(ctx, sess.SandboxID)
 	if errors.Is(err, store.ErrNotFound) {
 		s.failBatch(ctx, batch, "the sandbox was deleted", false)
@@ -351,6 +358,9 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	}
 	switch res.Result {
 	case api.DeliverDelivered:
+		if interruptsTurn(sess, batch) {
+			s.closeInterruptedTurn(ctx, sess)
+		}
 		s.onDelivered(ctx, sess, batch, res.Route, res.PromptID)
 		return jobWait(time.Now().Add(deliverWaitBusy), "Claude is working"), false, nil
 	case api.DeliverAbsorbed:
@@ -380,6 +390,9 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		d := deliverWaitBusy
 		if strings.Contains(reason, "confirmed") {
 			d = 2 * time.Second
+		}
+		if sess.Idle && time.Since(sess.UpdatedAt) < turnEndWindow {
+			d = deliverAfterTurnEnd
 		}
 		if res.Route != "" {
 			return s.holdDelivery(ctx, batch, reason, d)
@@ -495,7 +508,68 @@ func (s *Server) onDelivered(ctx context.Context, sess store.SessionRecord, batc
 	s.sessionsChanged(sess.SandboxID)
 }
 
+const (
+	pausedDetail     = "paused after you stopped Claude"
+	interruptedReply = "Interrupted before Claude finished answering"
+)
+
+func heldByStop(batch []store.MessageRecord) bool {
+	for _, m := range batch {
+		if m.Kind != api.KindPerson || m.Status == api.MessageDelivering || m.Mode == api.DeliverInterrupt {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) holdPaused(ctx context.Context, batch []store.MessageRecord) (jobOutcome, bool, error) {
+	for _, m := range batch {
+		s.store.NoteMessageDetail(ctx, m.ID, pausedDetail)
+		s.noteDetail(ctx, m, pausedDetail, false)
+	}
+	return jobDone(), false, nil
+}
+
+func (s *Server) pauseAfterStop(ctx context.Context, sess store.SessionRecord) {
+	s.closeInterruptedTurn(ctx, sess)
+	s.store.SetSessionIdle(ctx, sess.ID, true)
+	s.store.SetSessionPaused(ctx, sess.ID, true)
+	open, _ := s.store.OpenMessages(ctx, sess.ID)
+	if waiting := waitingPeople(open); len(waiting) > 0 {
+		s.holdPaused(ctx, waiting)
+	}
+	s.sessionsChanged(sess.SandboxID)
+}
+
+func waitingPeople(open []store.MessageRecord) []store.MessageRecord {
+	var waiting []store.MessageRecord
+	for _, m := range open {
+		if m.Status == api.MessagePending && m.Kind == api.KindPerson {
+			waiting = append(waiting, m)
+		}
+	}
+	return waiting
+}
+
+func (s *Server) closeInterruptedTurn(ctx context.Context, sess store.SessionRecord) {
+	if sess.TurnPromptID == "" {
+		return
+	}
+	members, _ := s.store.MessagesByPrompt(ctx, sess.ID, sess.TurnPromptID)
+	for _, m := range members {
+		if m.Status != api.MessageDelivered || m.Kind != api.KindPerson {
+			continue
+		}
+		if ok, _ := s.store.MarkMessageAnswered(ctx, m.ID, interruptedReply, time.Now()); ok {
+			s.publishMessage(ctx, m.ID)
+		}
+	}
+}
+
 func (s *Server) sendWaitingNow(ctx context.Context, sess store.SessionRecord) ([]store.MessageRecord, error) {
+	if sess.Paused {
+		s.store.SetSessionPaused(ctx, sess.ID, false)
+	}
 	n, err := s.store.HurryPersonMessages(ctx, sess.ID, turnToInterrupt(sess, time.Now()))
 	if err != nil || n == 0 {
 		return nil, err
@@ -615,6 +689,9 @@ func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord
 		}
 	} else {
 		batch = s.batchByText(ctx, sess.ID, strings.TrimSpace(unwrapPastedContent(ev.Prompt)))
+	}
+	if sess.Paused {
+		s.store.SetSessionPaused(ctx, sess.ID, false)
 	}
 	if len(batch) == 0 {
 		s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, "terminal", "", ev.Prompt)

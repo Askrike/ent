@@ -26,23 +26,25 @@ type SessionRecord struct {
 	TurnMessageID string
 	TurnText      string
 	Idle          bool
+	Paused        bool
 	LastTurnAt    *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
 
-const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, subagent_model, pid, turn_prompt_id, turn_kind, turn_message_id, turn_text, idle, last_turn_at, created_at, updated_at`
+const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, subagent_model, pid, turn_prompt_id, turn_kind, turn_message_id, turn_text, idle, paused, last_turn_at, created_at, updated_at`
 
 func scanSession(row interface{ Scan(...any) error }) (SessionRecord, error) {
 	var r SessionRecord
-	var idle int
+	var idle, paused int
 	var last sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.SubagentModel, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &r.TurnText, &idle, &last, &created, &updated)
+	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.SubagentModel, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &r.TurnText, &idle, &paused, &last, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
 	r.Idle = idle == 1
+	r.Paused = paused == 1
 	r.LastTurnAt = fromUnix(last)
 	r.CreatedAt = time.Unix(created, 0).UTC()
 	r.UpdatedAt = time.Unix(updated, 0).UTC()
@@ -159,6 +161,11 @@ func (s *Store) SetSessionTurn(ctx context.Context, id, promptID, kind, messageI
 
 func (s *Store) SetSessionIdle(ctx context.Context, id string, idle bool) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET idle = ?, updated_at = ? WHERE id = ?`, flag(idle), time.Now().Unix(), id)
+	return err
+}
+
+func (s *Store) SetSessionPaused(ctx context.Context, id string, paused bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET paused = ? WHERE id = ?`, flag(paused), id)
 	return err
 }
 

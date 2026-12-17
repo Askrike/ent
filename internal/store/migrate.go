@@ -88,7 +88,10 @@ var migrations = []migration{
 	execAll(tokenScopesSchema...),
 	execAll(`ALTER TABLE sandboxes ADD COLUMN clean INTEGER NOT NULL DEFAULT 0`),
 	execAll(tokenPermissionsSchema...),
-	execAll(`ALTER TABLE messages ADD COLUMN interrupt_turn TEXT NOT NULL DEFAULT ''`),
+	execAll(
+		`ALTER TABLE messages ADD COLUMN interrupt_turn TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE claude_sessions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *DB) (int, error) {

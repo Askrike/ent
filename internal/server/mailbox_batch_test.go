@@ -1,6 +1,8 @@
 package server
 
 import (
+	"time"
+
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
@@ -280,5 +282,79 @@ func TestExpiredMessagesAreLeftOutOfTheBatch(t *testing.T) {
 	deliverOnce(t, s, sess)
 	if req := agent.last(t); req.Text != "fresh" {
 		t.Fatalf("delivered %q", req.Text)
+	}
+}
+
+func TestStoppingClaudePausesTheQueueUntilYouSendAgain(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	running := queueMessage(t, s, sess, "long job", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	waiting := queueMessage(t, s, sess, "after that", api.KindPerson, "dashboard")
+	s.pauseAfterStop(t.Context(), reload(t, s, sess))
+	if m := statusOf(t, s, running.ID); m.Status != api.MessageAnswered || m.Reply != interruptedReply {
+		t.Fatalf("interrupted message is %s (%q)", m.Status, m.Reply)
+	}
+	before := len(agent.requests)
+	deliverOnce(t, s, sess)
+	if len(agent.requests) != before {
+		t.Fatal("the queue started by itself after Stop")
+	}
+	if m := statusOf(t, s, waiting.ID); m.Status != api.MessagePending || m.StateDetail != pausedDetail {
+		t.Fatalf("waiting message is %s (%q)", m.Status, m.StateDetail)
+	}
+	if _, err := s.sendWaitingNow(t.Context(), reload(t, s, sess)); err != nil {
+		t.Fatal(err)
+	}
+	agent.answer.PromptID = "p-next"
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "after that" || req.Interrupt {
+		t.Fatalf("after Send now delivered %+v", req)
+	}
+}
+
+func TestANewMessageAfterStopSendsTheWholeTray(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	queueMessage(t, s, sess, "held", api.KindPerson, "dashboard")
+	s.pauseAfterStop(t.Context(), reload(t, s, sess))
+	queueMessage(t, s, reload(t, s, sess), "new one", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "held\n\nnew one" {
+		t.Fatalf("delivered %q", req.Text)
+	}
+}
+
+func TestInterruptAndSendClosesTheInterruptedTurn(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	sess = reload(t, s, sess)
+	s.store.SetSessionTurn(t.Context(), sess.ID, "p-batch", "person", first.ID, "first")
+	queueMessage(t, s, sess, "change of plan", api.KindPerson, "dashboard")
+	fresh := reload(t, s, sess)
+	fresh.LastTurnAt = nil
+	if _, err := s.sendWaitingNow(t.Context(), fresh); err != nil {
+		t.Fatal(err)
+	}
+	agent.answer.PromptID = "p-new"
+	deliverOnce(t, s, sess)
+	if !agent.last(t).Interrupt {
+		t.Fatal("did not interrupt")
+	}
+	if m := statusOf(t, s, first.ID); m.Status != api.MessageAnswered || m.Reply != interruptedReply {
+		t.Fatalf("interrupted message is %s", m.Status)
+	}
+}
+
+func TestTheNextBatchIsRetriedFastRightAfterATurnEnds(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	queueMessage(t, s, sess, "next", api.KindPerson, "dashboard")
+	s.store.SetSessionIdle(t.Context(), sess.ID, true)
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	out, _, err := s.deliverNext(t.Context(), sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wait := time.Until(out.waitUntil); wait > time.Second {
+		t.Fatalf("retried in %v", wait)
 	}
 }
