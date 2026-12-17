@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { actionValues, isNotice, pageActionPath, pageApiPath, pageHref, pagesAt, sameOriginPath, sectionFieldValues, fieldKey, toastTone, toneClass, withQuery } from './page-format.ts'
+import { actionValues, isNotice, pendingActionKey, pageActionPath, pageApiPath, pageHref, pagesAt, sameOriginPath, sectionFieldValues, fieldKey, toastTone, toneClass, withQuery } from './page-format.ts'
 import type { PageRef } from './types.ts'
 
 const refs: PageRef[] = [
@@ -69,5 +69,18 @@ describe('extension pages', () => {
     assert.equal(toastTone(undefined), 'success')
     assert.equal(toastTone('error'), 'error')
     assert.equal(toastTone('warning'), 'info')
+  })
+})
+
+describe('pendingActionKey', () => {
+  it('tells apart choices that share an action id but carry different values', () => {
+    let twenty = pendingActionKey(1, { id: 'plan', label: 'Choose', values: { plan: '20' } })
+    let hundred = pendingActionKey(1, { id: 'plan', label: 'Choose', values: { plan: '100' } })
+    assert.notEqual(twenty, hundred)
+    assert.equal(twenty, pendingActionKey(1, { id: 'plan', label: 'Choose', values: { plan: '20' } }))
+  })
+
+  it('tells apart the same action in two sections', () => {
+    assert.notEqual(pendingActionKey(0, { id: 'save', label: 'Save' }), pendingActionKey(1, { id: 'save', label: 'Save' }))
   })
 })

@@ -41,6 +41,10 @@ export function actionValues(action: PageAction, fields: Record<string, string>)
   return { ...(action.values ?? {}), ...fields }
 }
 
+export function pendingActionKey(section: number, action: PageAction) {
+  return `${section}:${action.id}:${JSON.stringify(action.values ?? {})}`
+}
+
 export function sameOriginPath(href: string, origin: string) {
   try {
     let url = new URL(href, origin)

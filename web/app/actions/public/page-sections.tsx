@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorLink, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown } from './markdown.ts'
-import { actionValues, fieldKey, isNotice, pageActionPath, pageApiPath, sameOriginPath, sectionFieldValues, toastTone, toneClass, toneIcon, withQuery, type PageTarget } from './page-format.ts'
+import { actionValues, fieldKey, pendingActionKey, isNotice, pageActionPath, pageApiPath, sameOriginPath, sectionFieldValues, toastTone, toneClass, toneIcon, withQuery, type PageTarget } from './page-format.ts'
 import { Markdown } from './session-markdown.tsx'
 import { showToast } from './toast.ts'
 import type { ExtensionPage, PageAction, PageActionResult, PageChoice, PageField, PageSection, PageStat, PageTable } from './types.ts'
@@ -97,8 +97,16 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
   let pending: string | null = null
   let confirming: Pressed | null = null
 
-  function pendingKey(section: number, action: PageAction) {
-    return `${section}:${action.id}`
+  if (typeof window !== 'undefined') {
+    window.addEventListener(
+      'pageshow',
+      (event) => {
+        if (!event.persisted || pending === null) return
+        pending = null
+        handle.update()
+      },
+      { signal: handle.signal },
+    )
   }
 
   async function reload() {
@@ -112,7 +120,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
   }
 
   async function perform(pressed: Pressed) {
-    let key = pendingKey(pressed.section, pressed.action)
+    let key = pendingActionKey(pressed.section, pressed.action)
     pending = key
     handle.update()
     let leaving = false
@@ -150,7 +158,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
   }
 
   function ActionButton(section: number, action: PageAction, extra?: string) {
-    let busy = pending === pendingKey(section, action)
+    let busy = pending === pendingActionKey(section, action)
     return (
       <button
         key={action.id}
