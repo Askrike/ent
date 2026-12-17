@@ -34,7 +34,7 @@ import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { toast } from './toast.ts'
 import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret, PageRef } from './types.ts'
-import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
+import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, prefersAutofocus } from './ui.tsx'
 
 type Pending = { kind: 'delete'; login: SavedLogin } | { kind: 'revoke'; login: SavedLogin; sandboxId: string }
 
@@ -408,7 +408,12 @@ export const LoginsView = clientEntry(
         <>
           <div class="field">
             <span class="label">Signs in with</span>
-            <div class="login-via-picks" role="radiogroup" aria-label="Signs in with">
+            <div
+              class="login-via-picks"
+              role="radiogroup"
+              aria-label="Signs in with"
+              mix={on('keydown', (event) => moveRovingFocus(event, '[role="radio"]')?.click())}
+            >
               {[{ host: '', name: 'Password', logo: '' }, ...signInProviders].map((provider) => (
                 <button
                   key={provider.host || 'password'}
@@ -416,6 +421,7 @@ export const LoginsView = clientEntry(
                   role="radio"
                   class="login-via-pick"
                   aria-checked={via === provider.host ? 'true' : 'false'}
+                  tabIndex={via === provider.host ? 0 : -1}
                   mix={on('click', () => {
                     via = provider.host
                     error = null

@@ -789,13 +789,19 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
               </span>
             )}
             {showUsageCharts && (
-              <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
+              <div
+                class="usage-ranges"
+                role="radiogroup"
+                aria-label="Usage history range"
+                mix={on('keydown', (event) => moveRovingFocus(event, '[role="radio"]')?.click())}
+              >
                 {usageRanges.map((range) => (
                   <button
                     type="button"
                     role="radio"
                     class="usage-range"
                     aria-checked={range.key === usageRange ? 'true' : 'false'}
+                    tabIndex={range.key === usageRange ? 0 : -1}
                     mix={on('click', () => chooseUsageRange(range.key))}
                   >
                     {range.label}
