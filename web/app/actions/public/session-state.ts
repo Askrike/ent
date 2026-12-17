@@ -292,7 +292,7 @@ export function sessionPage(input: {
     let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
     if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
     else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: batchOf(message), since: message ? Date.parse(message.createdAt) : undefined, typed: Boolean(message && message.status !== 'pending') })
-    else if (local) sending.push({ ...base, failed: shown.reason, members: 1 })
+    else if (local && !(state.turnOpen && !local.interrupt)) sending.push({ ...base, failed: shown.reason, members: 1 })
     else {
       tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, failed: shown.reason })
     }

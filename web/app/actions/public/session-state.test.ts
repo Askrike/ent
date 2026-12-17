@@ -459,3 +459,16 @@ describe('a slow server', () => {
     assert.equal(sessionPage({ state: old, live, messages: batch, locals: [], dismissed: new Set(), now: 0 }).sending.length, 1)
   })
 })
+
+describe('an offline send', () => {
+  it('stays where it was put, as Not sent, with its text', () => {
+    let busy = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }))
+    let local: LocalSend = { key: 'k', text: 'offline words', seenBefore: 0 }
+    let before = sessionPage({ state: busy, live, messages: [], locals: [local], dismissed: new Set(), now: 0 })
+    let after = sessionPage({ state: busy, live, messages: [], locals: [{ ...local, failed: 'Could not reach the ent server' }], dismissed: new Set(), now: 0 })
+    assert.equal(before.tray[0].text, 'offline words')
+    assert.deepEqual([after.tray[0].text, after.tray[0].failed], ['offline words', 'Could not reach the ent server'])
+    let idle = replay(event('user', { text: 'go' }), event('turn_end'))
+    assert.equal(sessionPage({ state: idle, live, messages: [], locals: [{ ...local, failed: 'x' }], dismissed: new Set(), now: 0 }).sending[0].failed, 'x')
+  })
+})
