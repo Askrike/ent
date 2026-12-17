@@ -807,6 +807,32 @@ export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, c
   return close
 }
 
+function menuItems(details: HTMLDetailsElement) {
+  return Array.from(details.querySelectorAll<HTMLElement>('[role="menuitem"]')).filter((item) => !item.matches(':disabled'))
+}
+
+function moveInMenu(event: KeyboardEvent, details: HTMLDetailsElement) {
+  let items = menuItems(details)
+  if (items.length === 0) return
+  if (event.target instanceof HTMLElement && event.target.matches('summary')) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    details.open = true
+    items[event.key === 'ArrowDown' ? 0 : items.length - 1].focus()
+    return
+  }
+  let next = rovingIndex(event.key, Math.max(items.indexOf(document.activeElement as HTMLElement), 0), items.length)
+  if (next === null) return
+  event.preventDefault()
+  items[next].focus()
+}
+
+function focusFirstItemWhenOpenedByKeyboard(details: HTMLDetailsElement) {
+  let summary = details.querySelector('summary')
+  if (!details.open || !summary || document.activeElement !== summary || !summary.matches(':focus-visible')) return
+  menuItems(details)[0]?.focus()
+}
+
 export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
   let details: HTMLDetailsElement | null = null
   let close = dismissOnOutside(handle, () => details)
@@ -814,7 +840,18 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
   return () => {
     let { label, items, children } = handle.props
     return (
-      <details class="more-menu" mix={ref((node) => (details = node as HTMLDetailsElement))}>
+      <details
+        class="more-menu"
+        mix={[
+          ref((node) => (details = node as HTMLDetailsElement)),
+          on('keydown', (event) => {
+            if (details) moveInMenu(event, details)
+          }),
+          on('toggle', () => {
+            if (details) focusFirstItemWhenOpenedByKeyboard(details)
+          }),
+        ]}
+      >
         <summary class="icon-btn" aria-label={label} title={label}>
           <Icon name="more" size={16} />
         </summary>
