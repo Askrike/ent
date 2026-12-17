@@ -169,6 +169,10 @@ export const SessionView = clientEntry(
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
     }
 
+    function typingInComposer() {
+      return document.activeElement instanceof HTMLTextAreaElement && document.activeElement.closest('.transcript-dock') !== null
+    }
+
     function scrollToBottom(behavior: ScrollBehavior = 'auto') {
       window.scrollTo({ top: Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior })
     }
@@ -696,7 +700,7 @@ export const SessionView = clientEntry(
       window.addEventListener(
         'resize',
         () => {
-          if (stuck) scrollToBottom()
+          if (stuck && typingInComposer()) scrollToBottom()
           keepToastsAboveDock()
         },
         { signal: handle.signal },
