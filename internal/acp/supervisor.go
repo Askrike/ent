@@ -71,6 +71,13 @@ func (s *Supervisor) Run(req StartRequest, announce func(string)) error {
 	if s.Confirm == 0 {
 		s.Confirm = 4 * time.Second
 	}
+	if req.Resume != "" {
+		lock, ok := s.Paths.runLock(req.Resume)
+		if !ok {
+			return ErrRunning
+		}
+		defer lock.Close()
+	}
 	now := time.Now().UTC()
 	s.state = State{SessionID: req.Resume, PID: os.Getpid(), Cwd: req.Cwd, Status: StatusStarting, StartedAt: now, UpdatedAt: now, AdapterVersion: AdapterVersion}
 	if req.Resume != "" {
@@ -126,6 +133,14 @@ func (s *Supervisor) Run(req StartRequest, announce func(string)) error {
 		return err
 	}
 	tell(sid)
+	if req.Resume == "" {
+		lock, ok := s.Paths.runLock(sid)
+		if !ok {
+			s.kill(exited)
+			return ErrRunning
+		}
+		defer lock.Close()
+	}
 	ln, err := s.listen(sid)
 	if err != nil {
 		s.fail(sid, err)

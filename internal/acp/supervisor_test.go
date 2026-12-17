@@ -293,3 +293,22 @@ func TestOverlayLeavesTerminalSessionsAlone(t *testing.T) {
 		t.Fatal("deliver should leave terminal sessions to claudelive")
 	}
 }
+
+func TestASecondSupervisorForTheSameSessionRefusesToRun(t *testing.T) {
+	_, paths, _ := startFake(t, StartRequest{Resume: fakeSessionID})
+	exe, _ := os.Executable()
+	second := &Supervisor{Paths: paths, Command: []string{exe}, Env: append(os.Environ(), "ENT_ACP_FAKE_AGENT=1")}
+	done := make(chan error, 1)
+	go func() { done <- second.Run(StartRequest{Cwd: paths.Home, Resume: fakeSessionID}, nil) }()
+	select {
+	case err := <-done:
+		if err != ErrRunning {
+			t.Fatalf("second supervisor = %v, want ErrRunning", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("second supervisor kept running")
+	}
+	if st, live := paths.Live(fakeSessionID); !live || st.Status != StatusIdle {
+		t.Fatalf("first supervisor's state was disturbed: %+v live=%v", st, live)
+	}
+}

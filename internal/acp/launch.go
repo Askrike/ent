@@ -106,6 +106,11 @@ func (p Paths) Start(req StartRequest, wait time.Duration) (string, error) {
 		if !ValidSessionID(req.Resume) {
 			return "", errors.New("invalid session id")
 		}
+		lock, ok := p.startLock(req.Resume)
+		if !ok {
+			return "", errors.New("could not lock the session")
+		}
+		defer lock.Close()
 		if _, live := p.Live(req.Resume); live {
 			return "", ErrRunning
 		}
@@ -139,6 +144,10 @@ func (p Paths) Start(req StartRequest, wait time.Duration) (string, error) {
 	}
 	if err := cmd.Start(); err != nil {
 		return "", err
+	}
+	if req.Resume != "" {
+		now := time.Now().UTC()
+		p.writeState(State{SessionID: req.Resume, PID: cmd.Process.Pid, Cwd: req.Cwd, Status: StatusStarting, StartedAt: now, UpdatedAt: now, AdapterVersion: AdapterVersion})
 	}
 	lines := make(chan string, 1)
 	go func() {

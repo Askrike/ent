@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -147,3 +148,26 @@ func (p Paths) Live(sid string) (State, bool) {
 	}
 	return st, true
 }
+
+func (p Paths) lock(name string, wait bool) (*os.File, bool) {
+	if err := os.MkdirAll(p.Dir(), 0o700); err != nil {
+		return nil, false
+	}
+	f, err := os.OpenFile(filepath.Join(p.Dir(), name+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false
+	}
+	how := syscall.LOCK_EX
+	if !wait {
+		how |= syscall.LOCK_NB
+	}
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+		f.Close()
+		return nil, false
+	}
+	return f, true
+}
+
+func (p Paths) runLock(sid string) (*os.File, bool) { return p.lock(sid+".run", false) }
+
+func (p Paths) startLock(sid string) (*os.File, bool) { return p.lock(sid+".start", true) }
