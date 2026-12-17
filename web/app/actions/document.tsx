@@ -218,7 +218,7 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode; pages?: PageRef
         Skip to content
       </a>
       <header class="auth-top">
-        <a href="/sessions" aria-label="ent home">
+        <a class="auth-brand" href="/sessions" aria-label="ent home">
           <Wordmark size={17} />
         </a>
         <span class="auth-top-actions">

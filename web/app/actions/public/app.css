@@ -13194,6 +13194,18 @@ video.file-media {
   }
 }
 
+.auth-brand {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .auth-brand::before {
+    content: '';
+    position: absolute;
+    inset: -11px -8px;
+  }
+}
+
 .auth-top-actions {
   display: flex;
   align-items: center;
