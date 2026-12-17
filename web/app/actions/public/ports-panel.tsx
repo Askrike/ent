@@ -7,7 +7,7 @@ import { Icon } from './icons.tsx'
 import { snippetPort, suggestedPort } from './ports.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
-import { CodeBlock, ErrorText, Spinner, Switch, writeClipboard } from './ui.tsx'
+import { CodeBlock, ErrorText, prefersAutofocus, Spinner, Switch, writeClipboard } from './ui.tsx'
 
 const detectInterval = 5_000
 const slowAfterMs = 300
@@ -46,6 +46,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   let typedPort: string | null = null
   let working = new Set<number>()
   let slowShares = new Set<number>()
+  let wantedPublic = new Map<number, boolean>()
   let panel: HTMLElement | null = null
   let listening: ListeningPort[] | null = null
   let detectUnavailable: string | null = null
@@ -229,11 +230,12 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                       <td>
                         <div class="row">
                           <Switch
-                            checked={port.public}
+                            checked={wantedPublic.get(port.port) ?? port.public}
                             label={`Make port ${port.port} public`}
-                            disabled={working.has(port.port)}
                             onChange={async (checked) => {
+                              if (working.has(port.port)) return
                               working.add(port.port)
+                              wantedPublic.set(port.port, checked)
                               handle.update()
                               try {
                                 await host(port.port, checked)
@@ -242,6 +244,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                                 toast.error('Could not change access', errorMessage(caught))
                               }
                               working.delete(port.port)
+                              wantedPublic.delete(port.port)
                               handle.update()
                             }}
                           />
@@ -294,8 +297,9 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                             class="icon-btn danger"
                             aria-label={`Stop hosting port ${port.port}`}
                             title={port.public ? 'Stop hosting' : 'Stop hosting and revoke its links'}
-                            disabled={working.has(port.port)}
-                            mix={on('click', async () => {
+                            mix={on('click', async (event) => {
+                              if (working.has(port.port)) return
+                              let button = event.currentTarget
                               working.add(port.port)
                               handle.update()
                               try {
@@ -308,6 +312,11 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                               }
                               working.delete(port.port)
                               handle.update()
+                              handle.queueTask(() => {
+                                if (button.isConnected || (document.activeElement !== document.body && document.activeElement !== null)) return
+                                let next = panel?.querySelector<HTMLElement>(`[data-share-port="${port.port}"]`) ?? (prefersAutofocus() ? panel?.querySelector<HTMLElement>('input[name=port]') : null)
+                                next?.focus({ preventScroll: true })
+                              })
                             })}
                           >
                             <Icon name="trash" size={14} />
@@ -333,7 +342,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                     <span class="mono">{candidate.port}</span>
                     {candidate.process && <span class="muted small">{candidate.process}</span>}
                     {candidate.servesHome && <HomeWarning />}
-                    <button type="button" class="btn btn-sm" disabled={slowShares.has(candidate.port)} mix={on('click', (event) => share(candidate.port, event.currentTarget))}>
+                    <button type="button" class="btn btn-sm" data-share-port={candidate.port} disabled={slowShares.has(candidate.port)} mix={on('click', (event) => share(candidate.port, event.currentTarget))}>
                       {slowShares.has(candidate.port) ? <Spinner /> : <Icon name="lock" size={12} />}
                       Share
                     </button>
