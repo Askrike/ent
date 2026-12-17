@@ -5,7 +5,7 @@ import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
-import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
+import { altLabel, commandModifierLabel, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
 const numberedRows = 9
@@ -317,7 +317,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           }
           return
         }
-        if (insideKeyboardCapture(event.target)) return
+        if (insideKeyboardCapture(event.target) || optionTypesCharacter(event)) return
         if (matchesCommandShortcut(event, sessionSwitcherShortcut)) {
           if (!paletteOpen && otherDialogOpen(dialog)) return
           event.preventDefault()

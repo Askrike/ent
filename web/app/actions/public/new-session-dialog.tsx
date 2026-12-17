@@ -7,7 +7,7 @@ import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachme
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { arrivedByHistory } from './reading-position.ts'
-import { altShortcutLabel, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
+import { altShortcutLabel, optionTypesCharacter, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
@@ -185,7 +185,7 @@ const shortcuts = {
 } satisfies Record<string, Shortcut>
 
 function onlyAlt(event: KeyboardEvent) {
-  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !optionTypesCharacter(event)
 }
 
 function openPicker(select: HTMLSelectElement) {

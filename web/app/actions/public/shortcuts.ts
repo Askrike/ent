@@ -12,8 +12,19 @@ export function altShortcutLabel(shortcut: Shortcut) {
   return applePlatform() ? `⌥${shortcut.key}` : `Alt+${shortcut.key}`
 }
 
+function editsText(target: EventTarget | null) {
+  if (target instanceof HTMLTextAreaElement) return true
+  if (target instanceof HTMLInputElement) return ['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(target.type)
+  return target instanceof HTMLElement && target.isContentEditable
+}
+
+export function optionTypesCharacter(event: KeyboardEvent) {
+  if (!event.altKey || !applePlatform() || !editsText(event.target)) return false
+  return /^[\x21-\x7e]$/.test(event.key) && !/^[a-z0-9]$/i.test(event.key)
+}
+
 export function matchesAltShortcut(event: KeyboardEvent, shortcut: Shortcut) {
-  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === shortcut.code
+  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === shortcut.code && !optionTypesCharacter(event)
 }
 
 export function commandModifierLabel() {
