@@ -69,8 +69,8 @@ func sessionSendCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "send <session-id> <message>",
 		Short: "Send a message to a session, now or later",
-		Long: "The message is delivered when Claude is idle, as its own turn, starting the sandbox and resuming the session if needed.\n" +
-			"--interrupt stops the current turn first. --at sends it later instead (16:00, tomorrow 9:00, in 2h or ISO 8601) as a one-shot routine.",
+		Long: "The message is delivered when Claude finishes its turn, together with everything else people queued for the session, as one turn, starting the sandbox and resuming the session if needed.\n" +
+			"--interrupt stops the current turn and sends everything queued at once. --at sends it later instead (16:00, tomorrow 9:00, in 2h or ISO 8601) as a one-shot routine.",
 		Example: "  ent sessions send 3f9a 'also update the changelog'\n  ent sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'\n  ent sessions send 3f9a --wait 'what is left to do?'",
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -111,7 +111,7 @@ func sessionSendCmd() *cobra.Command {
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
 	f.StringVar(&at, "at", "", "send later: 16:00, tomorrow 9:00, in 2h or ISO 8601")
 	f.BoolVarP(&wait, "wait", "w", false, "wait for Claude's reply and print it")
-	f.BoolVar(&interrupt, "interrupt", false, "stop the current turn first")
+	f.BoolVar(&interrupt, "interrupt", false, "stop the current turn and send everything queued now")
 	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	return cmd
@@ -758,7 +758,7 @@ func routineRemoveCmd() *cobra.Command {
 func sentMessageStatus(status api.MessageStatus) string {
 	switch status {
 	case api.MessagePending:
-		return "queued: Claude gets it as its own turn when it is idle"
+		return "queued: Claude gets it, with anything else queued, when its turn ends"
 	case api.MessageDelivering, api.MessageDelivered:
 		return "sent to Claude"
 	case api.MessageAnswered:

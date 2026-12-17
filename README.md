@@ -70,7 +70,7 @@ Type a task into the dashboard, `ent claude` in your terminal, or the phone app.
 
 ### Watch it work, and step in
 
-Sessions stream live with every tool call. Type into a running session from the browser or your phone; messages you send while Claude works queue up and arrive as their own turns. `ent claude -c` picks the same session up in your terminal.
+Sessions stream live with every tool call. Type into a running session from the browser or your phone; messages you send while Claude works wait in an Up next tray and arrive together when its turn ends. `ent claude -c` picks the same session up in your terminal.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/session-dark.png">
@@ -139,7 +139,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, on ever
 - **Routines.** Run Claude on a cron schedule, every few hours, once at a set time, on every push, pull request or tag in a GitHub repository, or on a webhook. Each run starts a new live session (in a sandbox, a fresh fork or a fresh sandbox from a template) or messages one that already exists. Ask Claude in a session to do something "at 4pm" and it schedules it itself. See [Routines](#routines).
 
 **Keeping an eye on it**
-- **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works queue and arrive as their own turns.
+- **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works wait in an Up next tray and arrive together when its turn ends.
 - **On your desktop.** A native app with live transcripts, keyboard shortcuts and auto-updates. See [Desktop app](#desktop-app).
 - **On your phone.** The dashboard installs as a web app, and notifications tell you when a session needs you or finishes.
 

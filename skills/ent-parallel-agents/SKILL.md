@@ -29,7 +29,7 @@ Each sandbox runs its own Claude Code. It is signed in with the user's subscript
    Each one is a live Claude session the user can watch and join from the dashboard. With `--wait`, `ent sessions start` returns when Claude finishes its first turn, or after 30 minutes at most. Redirected to a file, it writes the session as JSON: `id` is the session id, `lastMessage` is Claude's answer (`jq -r .lastMessage auth.json`), and `working` is true if Claude was still busy when the wait ended; then check on it later with `ent sessions -s <sandbox> --list`. Without `--wait` it returns at once.
 
 4. Check results with `jq -r .lastMessage` on the files, `gh pr list` locally, or `ent exec <sandbox> --cwd app -- git log --oneline -5`.
-5. Follow up in the same session with `ent sessions send -s <sandbox> <id> --wait "..."`; the message is delivered when Claude is idle and prints its reply. `--at 16:00` sends it later instead.
+5. Follow up in the same session with `ent sessions send -s <sandbox> <id> --wait "..."`; the message is delivered when Claude finishes its turn and prints its reply. `--at 16:00` sends it later instead.
 6. Stop the sandboxes when you are done (`ent stop task-auth task-docs`). Delete them only when the user agrees.
 
 ## Tips

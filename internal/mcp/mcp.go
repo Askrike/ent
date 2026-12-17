@@ -108,7 +108,7 @@ type sendMessageInput struct {
 	Sandbox   string `json:"sandbox" jsonschema:"sandbox name or id"`
 	Session   string `json:"session" jsonschema:"Claude session id"`
 	Text      string `json:"text" jsonschema:"the message"`
-	Interrupt bool   `json:"interrupt,omitempty" jsonschema:"stop the current turn first instead of waiting for it to end"`
+	Interrupt bool   `json:"interrupt,omitempty" jsonschema:"stop the current turn and send everything queued now instead of waiting for the turn to end"`
 	At        string `json:"at,omitempty" jsonschema:"send it later instead: 16:00, tomorrow 9:00, in 2h or ISO 8601 (creates a one-shot routine)"`
 	Wait      bool   `json:"wait,omitempty" jsonschema:"wait for Claude's answer"`
 	Timeout   int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default and max 1800)"`
@@ -535,7 +535,7 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 			return withSessionLink(text(sess), c, sess.SandboxID, sess.ID), nil, nil
 		})
 
-	addTool(s, &sdk.Tool{Name: "send_message", Description: "Send a message to a Claude session. It is delivered when Claude is idle (as its own turn, never mixed into one in progress), starting the sandbox and resuming the session if needed. With at, it is sent later as a one-shot routine. With wait, returns Claude's reply."},
+	addTool(s, &sdk.Tool{Name: "send_message", Description: "Send a message to a Claude session. It is delivered when Claude finishes its turn (never mixed into one in progress), together with everything else people queued as one turn, starting the sandbox and resuming the session if needed. With at, it is sent later as a one-shot routine. With wait, returns Claude's reply."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sendMessageInput) (*sdk.CallToolResult, any, error) {
 			req := api.SendMessage{Text: in.Text, At: in.At, Wait: in.Wait, TimeoutSeconds: opts.wait(in.Timeout, 1800, 1800)}
 			if in.Interrupt {
