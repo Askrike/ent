@@ -16,6 +16,14 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
 
     public var kind: ToolKind { ToolKind(tool: tool) }
 
+    public var declined: Bool {
+        result.map(TranscriptLog.declinedByUser) ?? false
+    }
+
+    public var persisted: PersistedOutput? {
+        status == .error ? nil : result.flatMap(PersistedOutput.init)
+    }
+
     public var phrase: String {
         ToolLabel.phrase(tool: tool, input: input, running: status == .running)
     }
@@ -25,6 +33,29 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         case .bash: ToolInput.string(input, "command")
         default: ToolInput.summary(input)
         }
+    }
+}
+
+public struct PersistedOutput: Sendable, Hashable {
+    public var size: String
+    public var path: String
+    public var previewSize: String
+    public var preview: String
+
+    nonisolated(unsafe) private static let pattern = /^\s*<persisted-output>\s*Output too large \(([^)]+)\)\. Full output saved to: (\S+)\s+Preview \(first ([^)]+)\):\n([\s\S]*?)\n?<\/persisted-output>\s*$/
+
+    public init?(_ text: String) {
+        guard text.contains("<persisted-output>"), let match = try? PersistedOutput.pattern.wholeMatch(in: text) else { return nil }
+        size = String(match.output.1)
+        path = String(match.output.2)
+        previewSize = String(match.output.3)
+        var body = String(match.output.4)
+        if body.hasSuffix("\n...") { body.removeLast(4) }
+        preview = body
+    }
+
+    public var note: String {
+        "The output was \(size), so Claude Code saved it to \(path) and showed the first \(previewSize)."
     }
 }
 
@@ -210,7 +241,9 @@ public struct TranscriptLog: Sendable {
             case .toolUse:
                 let result = event.toolUseId.isEmpty ? nil : results[event.toolUseId]
                 let status: ToolStatus
-                if let result {
+                if let result, TranscriptLog.declinedByUser(result.text) {
+                    status = .idle
+                } else if let result {
                     status = result.isError || TranscriptLog.reportsFailure(result.text) ? .error : .done
                 } else {
                     status = working ? .running : .idle
@@ -246,6 +279,12 @@ public struct TranscriptLog: Sendable {
         guard let first = text.first, let last = text.last else { return text }
         if first.isWhitespace || last.isWhitespace { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         return text
+    }
+
+    static let declinedToolText = "The user doesn't want to proceed with this tool use."
+
+    static func declinedByUser(_ text: String) -> Bool {
+        text.drop(while: { $0.isWhitespace }).hasPrefix(declinedToolText)
     }
 
     static func reportsFailure(_ text: String) -> Bool {

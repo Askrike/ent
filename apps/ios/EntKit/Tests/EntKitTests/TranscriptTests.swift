@@ -34,6 +34,30 @@ import Testing
         #expect(tools[1].phrase == "Ran ent exec")
     }
 
+    @Test func showsADeclinedStepAsNotRun() {
+        var log = TranscriptLog()
+        log.add(event("t:0", .toolUse, tool: "Bash", toolUseId: "a"))
+        log.add(event("r:0", .toolResult, text: "The user doesn't want to proceed with this tool use. The tool use was rejected.", toolUseId: "a", isError: true))
+        let tool = log.items(working: true)[0].tools[0]
+        #expect(tool.status == .idle)
+        #expect(tool.declined)
+    }
+
+    @Test func readsSavedLargeOutputAsAPreview() {
+        let text = "<persisted-output>\nOutput too large (340.7KB). Full output saved to: /home/user/.claude/projects/x/tool-results/b.txt\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>"
+        let saved = PersistedOutput(text)
+        #expect(saved?.size == "340.7KB")
+        #expect(saved?.path == "/home/user/.claude/projects/x/tool-results/b.txt")
+        #expect(saved?.previewSize == "2KB")
+        #expect(saved?.preview == "1\n2")
+        #expect(saved?.note == "The output was 340.7KB, so Claude Code saved it to /home/user/.claude/projects/x/tool-results/b.txt and showed the first 2KB.")
+        #expect(PersistedOutput("1\n2\n3") == nil)
+        var log = TranscriptLog()
+        log.add(event("t:0", .toolUse, tool: "Bash", toolUseId: "a"))
+        log.add(event("r:0", .toolResult, text: text, toolUseId: "a"))
+        #expect(log.items(working: false)[0].tools[0].persisted?.preview == "1\n2")
+    }
+
     @Test func rewindsWholeLines() {
         var log = TranscriptLog()
         log.add(event("l1:0", .user, text: "a"))

@@ -265,7 +265,15 @@ struct ToolDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     section("Input", ToolInput.pretty(call.input))
-                    if let result = call.result {
+                    if call.declined {
+                        Label("Not run: you stopped Claude or declined this step.", systemImage: "minus.circle")
+                            .foregroundStyle(.secondary)
+                    } else if let persisted = call.persisted {
+                        section("Result", persisted.preview + "\n…")
+                        Text(persisted.note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let result = call.result {
                         section(call.status == .error ? "Error" : "Result", result + (call.resultTruncated ? "\n…" : ""))
                     } else {
                         Label(call.status == .running ? "Still running" : "No result", systemImage: call.status == .running ? "hourglass" : "minus.circle")
