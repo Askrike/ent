@@ -632,7 +632,7 @@ apps/ios           native iOS app (SwiftUI and UIKit) and EntKit, its Swift pack
 apps/desktop       native desktop app (Rust and GPUI)
 ```
 
-The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.md`](apps/ios/README.md) explains how to build and test it: EntKit builds and tests on Linux with `apps/ios/scripts/test-linux.sh`, and `apps/ios/scripts/mac-build.sh` builds the app, runs its UI tests and saves screenshots on any Mac with Xcode.
+The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.md`](apps/ios/README.md) explains how to build and test it: EntKit builds and tests on Linux with `apps/ios/scripts/test-linux.sh`, and `apps/ios/scripts/mac-build.sh` builds the app, runs its UI tests and saves screenshots on any Mac with Xcode. Until the app is in the App Store, `apps/ios/scripts/install-on-iphone.sh` builds it and installs it on your own iPhone, signed with your own Apple Account; see [its limits and one-time setup](apps/ios/README.md#run-it-on-your-own-iphone).
 
 ## License
 

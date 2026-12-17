@@ -177,7 +177,7 @@ public final class APIClient: Sendable {
         }
     }
 
-    static func segment(_ value: String) -> String {
+    public static func segment(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? value
     }
 

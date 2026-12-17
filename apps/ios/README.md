@@ -72,6 +72,40 @@ The UI tests and screenshots use demo mode (`-demo` launch argument): the app ru
 
 To work in Xcode: `cd apps/ios && xcodegen generate && open Ent.xcodeproj`.
 
+## Run it on your own iPhone
+
+ent is not in the App Store or TestFlight yet. Until it is, you can build it on a Mac and install it on your own iPhone over a cable, signed with your own Apple Account. A free one is enough.
+
+Know the limits before you start:
+
+- **A Mac with Xcode is required.** Xcode is about 15 GB from the App Store, and recent versions need a recent macOS (Xcode 27 needs macOS 26.6 or newer). The app needs iOS 26 or newer on the phone.
+- **With a free Apple Account the app stops opening after 7 days.** Run the script again to renew it; your sign-in and settings are kept. A paid Apple Developer Program membership (99 USD a year) makes it last a year.
+- **A free Apple Account can sign at most 3 apps at a time**, and only for devices you connect to your Mac.
+- The app is signed under a bundle ID made from your team (`dev.ent.personal.<team>`), not `com.askrike.ent`, so it sits apart from any TestFlight or App Store copy.
+- Push notifications are not available this way. The optional local alerts from Background App Refresh still work.
+
+### Once per Mac and iPhone
+
+1. Install Xcode from the App Store, open it once and let it install its components. Then run `sudo xcode-select -s /Applications/Xcode.app` and `sudo xcodebuild -license accept`.
+2. In Xcode › Settings › Accounts, add your Apple Account. Select it, click Manage Certificates…, then + › Apple Development.
+3. Connect the iPhone with a USB cable that carries data, unlock it and tap Trust.
+4. On the iPhone, open Settings › Privacy & Security › Developer Mode, turn it on and restart. After the restart, unlock it and tap Turn On. (Developer Mode is listed only after the iPhone has been connected to a Mac with Xcode.)
+
+### Every install, and every 7 days
+
+```sh
+apps/ios/scripts/install-on-iphone.sh
+```
+
+It checks each step above and says what is missing, finds your team from your Apple Development certificate and the connected iPhone, builds ent in Release, installs it and opens it. `TEAM_ID`, `DEVICE` (a name or UDID) and `BUNDLE_ID` override what it finds.
+
+The first time:
+
+- macOS asks for the "login" keychain password so that `codesign` can use your new certificate. Type your Mac login password and click Always Allow. If it is refused or you clicked Deny, run `security set-key-partition-list -S apple-tool:,apple:,codesign: -s ~/Library/Keychains/login.keychain-db` in Terminal, enter the same password, and run the script again.
+- iOS will not open an app from a new developer until you trust it: Settings › General › VPN & Device Management › Apple Development: … › Trust.
+
+A coding agent such as Claude Code can run the script for you and walk you through the manual steps: each failure says exactly what to do next.
+
 ## Performance
 
 - **Cold start**: no work before the first frame beyond reading the Keychain item. The inbox renders from the JSON cache of the last session list (decoded off the main actor), then refreshes over the network; sandboxes, sessions and the profile load in parallel. Static `UILaunchScreen`, no storyboards.
@@ -111,4 +145,4 @@ After processing (5 to 15 minutes) the build shows in TestFlight. Internal teste
 
 ## What is verified
 
-EntKit is built and tested on Linux and macOS, including against the live server. The app target builds for devices and the iOS Simulator with Xcode 26, and `scripts/mac-build.sh` passes its UI tests in light mode, dark mode and at the largest accessibility text size. Not yet run: a signed build on a physical device and a TestFlight upload, which wait for the Apple Developer team.
+EntKit is built and tested on Linux and macOS, including against the live server. The app target builds for devices and the iOS Simulator with Xcode 26, and `scripts/mac-build.sh` passes its UI tests in light mode, dark mode and at the largest accessibility text size. A signed Release build installs and runs on a physical iPhone with iOS 27.2 through `scripts/install-on-iphone.sh`, built with Xcode 27.3 under a free Personal Team. Not yet run: a TestFlight upload, which waits for the Apple Developer team. CI builds EntKit only, not the app target, so a change to the app's views needs a Mac build before it merges.
