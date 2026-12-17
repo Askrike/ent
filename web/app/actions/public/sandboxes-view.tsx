@@ -15,6 +15,8 @@ import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { ConfirmDialog, InstallCli, SandboxStatusPill } from './ui.tsx'
 import { deletionNotice } from './auto-stop.ts'
+import { whenQuietBacksSettle } from './quiet-back.ts'
+import { replaceUrl } from './replace-url.ts'
 import { every } from './poll.ts'
 
 function ownedByMe(sandbox: Sandbox, user: User | undefined) {
@@ -463,6 +465,11 @@ export const SandboxesView = clientEntry(
               newOpen = false
               newFrom = undefined
               handle.update()
+              setTimeout(() =>
+                whenQuietBacksSettle(() => {
+                  if (new URL(location.href).searchParams.has('from')) replaceUrl('/sandboxes')
+                }),
+              )
             }}
             initialFrom={newFrom}
             sizes={sizes}
