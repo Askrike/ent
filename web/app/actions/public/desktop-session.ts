@@ -58,7 +58,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       connected = true
       silentAttempts = 0
       onState({ kind: 'connected' })
-      if (!silent) client.focus({ preventScroll: true })
+      if (!silent && !matchMedia('(pointer: coarse)').matches) client.focus({ preventScroll: true })
     })
     client.addEventListener('disconnect', (event) => {
       if (disposed || rfb !== client) return
