@@ -125,14 +125,18 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 			mcpServers[entMCPServer] = entMCP
 		}
 	}
-	claudeJSON, _ := json.Marshal(map[string]any{
+	claudeConfig := map[string]any{
 		"hasCompletedOnboarding":        true,
 		"bypassPermissionsModeAccepted": nil,
 		"hasSeenAutoModeEntryWarning":   true,
 		"autoUpdates":                   false,
 		"projects":                      trustedProjects(rec.Repos),
 		"mcpServers":                    mcpServers,
-	})
+	}
+	if answers := environmentAPIKeyAnswers(env[anthropicAPIKeyVar], claude.Token != ""); answers != nil {
+		claudeConfig["customApiKeyResponses"] = answers
+	}
+	claudeJSON, _ := json.Marshal(claudeConfig)
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude.json", Mode: 0o600, Owner: "user", Content: claudeJSON, MergeJSON: true})
 
 	settingsJSON, _ := json.Marshal(map[string]any{
@@ -348,4 +352,21 @@ func chromePolicyFiles() []agentproto.File {
 		)
 	}
 	return files
+}
+
+const (
+	anthropicAPIKeyVar           = "ANTHROPIC_API_KEY"
+	claudeAPIKeyFingerprintChars = 20
+)
+
+func environmentAPIKeyAnswers(key string, accountConnected bool) map[string][]string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil
+	}
+	fingerprint := key[max(0, len(key)-claudeAPIKeyFingerprintChars):]
+	if accountConnected {
+		return map[string][]string{"approved": {}, "rejected": {fingerprint}}
+	}
+	return map[string][]string{"approved": {fingerprint}, "rejected": {}}
 }

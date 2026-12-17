@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/agentproto"
@@ -89,5 +90,26 @@ func TestPreparedClaudeConfigHasAutocompactOfferAnswered(t *testing.T) {
 	again := readJSONFile(t, path)
 	if again["userID"] != userID || len(stringList(again["lowerAutoWindowAskedOf"])) != 1 {
 		t.Fatalf("got %v", again)
+	}
+}
+
+func TestPreparedClaudeConfigKeepsClaudesStateWhenTheAPIKeyAnswerChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".claude.json")
+	written := `{"userID":"` + strings.Repeat("a", 64) + `","numStartups":7,"customApiKeyResponses":{"approved":["NtO_22qeLLpQpILRsAAA"],"rejected":[]},"projects":{"/home/user/app":{"hasTrustDialogAccepted":true}}}`
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	answer := `{"customApiKeyResponses":{"approved":[],"rejected":["NtO_22qeLLpQpILRsAAA"]}}`
+	if err := applyFile(agentproto.File{Path: path, Mode: 0o600, Content: []byte(answer), MergeJSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := readJSONFile(t, path)
+	answers, _ := got["customApiKeyResponses"].(map[string]any)
+	if len(stringList(answers["approved"])) != 0 || !slices.Equal(stringList(answers["rejected"]), []string{"NtO_22qeLLpQpILRsAAA"}) {
+		t.Fatalf("the server's answer must replace the old one, got %v", answers)
+	}
+	projects, _ := got["projects"].(map[string]any)
+	if got["numStartups"] != float64(7) || got["userID"] != strings.Repeat("a", 64) || projects["/home/user/app"] == nil {
+		t.Fatalf("Claude's own state must survive, got %v", got)
 	}
 }
