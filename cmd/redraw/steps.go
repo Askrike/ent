@@ -367,6 +367,17 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 			r.mark("spawn-done", strings.TrimSpace(rest+" "+output))
 		}()
 		return nil
+	case "probe":
+		name, selector := splitArgs(rest)
+		p, err := parseProbe(name, selector)
+		if err != nil {
+			return err
+		}
+		if p.Selector == "" {
+			return fmt.Errorf("probe needs a name and a selector")
+		}
+		r.probes = setProbe(r.probes, p)
+		return r.installProbes(ctx)
 	case "mark":
 		r.mark("mark", rest)
 		return nil

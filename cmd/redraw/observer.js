@@ -148,6 +148,97 @@
   window.addEventListener("error", (e) => push({ k: "error", msg: clip(e.message, 200), src: clip((e.filename || "") + ":" + e.lineno, 120) }));
   window.addEventListener("unhandledrejection", (e) => push({ k: "error", msg: clip("unhandled rejection: " + (e.reason && (e.reason.stack || e.reason.message) || e.reason), 300) }));
   document.addEventListener("visibilitychange", () => push({ k: "visibility", v: document.visibilityState }));
+  const relativeTime = /\b\d+(?:[.,]\d+)?\s*(?:ms|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?|mo|months?|y|yrs?|years?)\b/gi;
+  const clockTime = /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?/gi;
+  const normalizeText = (text) =>
+    String(text || "")
+      .replace(/[⠀-⣿◜-◥▖-▟]/g, "")
+      .replace(clockTime, "#:#")
+      .replace(relativeTime, "#t")
+      .replace(/\s+/g, " ")
+      .trim();
+  const visibleText = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = "";
+    for (let node = walker.nextNode(); node && text.length < 400; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent) continue;
+      const hidden = parent.closest("svg, style, script, [aria-hidden=true]");
+      if (hidden && hidden !== el && el.contains(hidden)) continue;
+      text += " " + node.data;
+    }
+    return normalizeText(text);
+  };
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0";
+  };
+  const stateAttributes = ["data-state", "data-status", "data-visible", "data-from", "data-problem", "data-busy", "data-tone", "data-transitional", "aria-busy", "aria-expanded", "aria-pressed", "aria-selected", "aria-checked"];
+  const describeState = (el) => {
+    const d = { tag: el.localName };
+    const role = el.getAttribute("role");
+    if (role) d.role = role;
+    const label = el.getAttribute("aria-label");
+    if (label) d.label = normalizeText(label);
+    const title = el.getAttribute("title");
+    if (title && title.length <= 40) d.title = normalizeText(title);
+    const tone = typeof el.className === "string" && el.className.match(/\btone-([\w-]+)/);
+    if (tone) d.tone = tone[1];
+    for (const name of stateAttributes) {
+      if (el.hasAttribute(name)) d[name.replace(/^(data|aria)-/, "")] = el.getAttribute(name) || "yes";
+    }
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") d.disabled = true;
+    if (el.placeholder) d.placeholder = normalizeText(el.placeholder);
+    if ("value" in el && (el.localName === "textarea" || el.localName === "input")) d.valueLength = String(el.value || "").length;
+    if (el.querySelector(".spin, .spinner, [class*=spinner]") || el.matches(".spin")) d.spinner = true;
+    if (document.activeElement === el) d.focused = true;
+    const text = visibleText(el);
+    if (text) d.text = text.length > 120 ? text.slice(0, 120) + "…" : text;
+    return d;
+  };
+  const probeList = () => (Array.isArray(window.__redrawProbes) ? window.__redrawProbes : []);
+  const computeState = () => {
+    const sig = { url: [{ path: location.pathname }] };
+    for (const probe of probeList()) {
+      let found;
+      try {
+        found = [...document.querySelectorAll(probe.selector)].filter(shown);
+      } catch (e) {
+        continue;
+      }
+      if (probe.tail > 0) found = found.slice(-probe.tail);
+      else found = found.slice(0, 20);
+      if (found.length) sig[probe.name] = found.map(describeState);
+    }
+    return sig;
+  };
+  let lastState = "";
+  let statePending = false;
+  const recordState = () => {
+    statePending = false;
+    let sig;
+    try {
+      sig = computeState();
+    } catch (e) {
+      return;
+    }
+    const encoded = JSON.stringify(sig);
+    if (encoded === lastState) return;
+    lastState = encoded;
+    push({ k: "state", sig });
+  };
+  const scheduleState = () => {
+    if (statePending) return;
+    statePending = true;
+    if (document.visibilityState === "visible") requestAnimationFrame(recordState);
+    else setTimeout(recordState, 0);
+  };
+  window.__redrawScheduleState = scheduleState;
+  new MutationObserver(scheduleState).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  for (const type of ["input", "focusin", "focusout", "scroll", "resize", "transitionend", "animationend"]) window.addEventListener(type, scheduleState, true);
+  setInterval(scheduleState, 500);
   let last = 0;
   const tick = (ts) => {
     if (last && document.visibilityState === "visible" && ts - last > 50) push({ t: origin + ts, k: "frame-gap", dur: Math.round(ts - last) });

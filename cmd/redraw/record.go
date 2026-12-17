@@ -32,6 +32,7 @@ type recordOptions struct {
 	settle     time.Duration
 	keepTab    bool
 	frameScale float64
+	probes     string
 }
 
 type recorder struct {
@@ -46,6 +47,7 @@ type recorder struct {
 	mu         sync.Mutex
 	started    time.Time
 	requests   map[string]string
+	probes     []probe
 }
 
 func (r *recorder) writeLine(file *os.File, value any) {
@@ -71,7 +73,11 @@ func record(ctx context.Context, opts recordOptions) error {
 		return err
 	}
 	defer conn.close()
-	r := &recorder{conn: conn, out: opts.out, started: time.Now()}
+	probes, err := loadProbes(opts.probes)
+	if err != nil {
+		return err
+	}
+	r := &recorder{conn: conn, out: opts.out, started: time.Now(), probes: probes}
 	for name, target := range map[string]**os.File{"frames.jsonl": &r.frames, "events.jsonl": &r.events, "logs.jsonl": &r.logs} {
 		file, err := os.Create(filepath.Join(opts.out, name))
 		if err != nil {
@@ -179,7 +185,7 @@ func (r *recorder) setup(ctx context.Context, opts recordOptions) error {
 		encoded, _ := json.Marshal(opts.ignore)
 		prelude = "window.__redrawIgnore = " + string(encoded) + ";\n"
 	}
-	source := prelude + observerSource
+	source := prelude + r.probesScript() + observerSource
 	if err := r.conn.call(ctx, s, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source}, nil); err != nil {
 		return err
 	}
@@ -187,6 +193,20 @@ func (r *recorder) setup(ctx context.Context, opts recordOptions) error {
 	maxWidth := int(float64(opts.width) * opts.frameScale)
 	maxHeight := int(float64(opts.height) * opts.frameScale)
 	return r.conn.call(ctx, s, "Page.startScreencast", map[string]any{"format": "png", "everyNthFrame": 1, "maxWidth": maxWidth, "maxHeight": maxHeight}, nil)
+}
+
+func (r *recorder) probesScript() string {
+	encoded, _ := json.Marshal(r.probes)
+	return "window.__redrawProbes = " + string(encoded) + ";\n"
+}
+
+func (r *recorder) installProbes(ctx context.Context) error {
+	source := r.probesScript() + "window.__redrawScheduleState && window.__redrawScheduleState();\n"
+	if err := r.conn.call(ctx, r.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source}, nil); err != nil {
+		return err
+	}
+	_, err := r.eval(ctx, source)
+	return err
 }
 
 func (r *recorder) setViewport(ctx context.Context, width, height int, mobile bool) error {
