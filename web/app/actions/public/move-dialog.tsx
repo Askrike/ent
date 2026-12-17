@@ -119,7 +119,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
             <span class="label">Worker</span>
             {workers === null ? (
               <span class="hint loading-late">
-                <Spinner /> Loading workers
+                <Spinner /> Loading workers…
               </span>
             ) : ordered.length === 0 ? (
               <span class="hint">There is no other worker that can take sandboxes right now.</span>

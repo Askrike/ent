@@ -58,9 +58,11 @@ export async function api<T = unknown>(
     let message =
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
-        : typeof data === 'string' && data
+        : typeof data === 'string' && isPlainMessage(data)
           ? data
-          : `Request failed (${response.status})`
+          : response.status >= 500
+            ? `The ent server had a problem (${response.status}). Try again in a moment.`
+            : `Request failed (${response.status})`
     let fits = data && typeof data === 'object' && 'fits' in data && data.fits && typeof data.fits === 'object' ? (data.fits as SizeThatFits) : undefined
     let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     let link = data && typeof data === 'object' && 'link' in data && isServerLink(data.link) ? data.link : undefined
@@ -70,6 +72,11 @@ export async function api<T = unknown>(
     throw new ApiError(response.status, message, fits, code, link)
   }
   return data as T
+}
+
+function isPlainMessage(text: string) {
+  let trimmed = text.trim()
+  return trimmed !== '' && trimmed.length <= 300 && !trimmed.startsWith('<')
 }
 
 function isServerLink(value: unknown): value is ServerLink {
