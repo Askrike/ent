@@ -181,7 +181,7 @@ export const LoginsView = clientEntry(
 
     async function save(form: HTMLFormElement) {
       let target = editing
-      if (!target) return
+      if (!target || saving) return
       let data = new FormData(form)
       error = null
       saving = true

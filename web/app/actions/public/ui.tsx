@@ -88,7 +88,7 @@ export function Dialog(
     if (handle.props.open) {
       if (!element.open) {
         opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
-        openerSection = opener?.closest('section') ?? null
+        openerSection = opener?.closest('section, .card') ?? null
         element.showModal()
         openedAt = performance.now()
         if (!element.querySelector('[autofocus]')) element.focus()
