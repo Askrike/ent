@@ -693,7 +693,14 @@ export const SessionView = clientEntry(
       let dock = document.querySelector('.transcript-dock')
       let dockResized = new ResizeObserver(keepToastsAboveDock)
       if (dock) dockResized.observe(dock)
-      window.addEventListener('resize', keepToastsAboveDock, { signal: handle.signal })
+      window.addEventListener(
+        'resize',
+        () => {
+          if (stuck) scrollToBottom()
+          keepToastsAboveDock()
+        },
+        { signal: handle.signal },
+      )
       handle.signal.addEventListener('abort', () => {
         dockResized.disconnect()
         document.documentElement.style.removeProperty('--dock-clearance')
