@@ -150,6 +150,7 @@ describe('routine names', () => {
       routineLabel({ name: 'merge-412-at-1600', prompt: 'Merge PR #412 if its checks are green, otherwise tell me which failed.', action: 'message', reminder: true, triggers: [] }),
       'Reminder: Merge PR #412 if its checks are green, otherwise…',
     )
+    assert.equal(routineLabel({ name: 'standup', prompt: 'Reminder: standup in ten minutes', action: 'message', reminder: true, triggers: [] }), 'Reminder: standup in ten minutes')
   })
 
   it('makes a name from the prompt', () => {

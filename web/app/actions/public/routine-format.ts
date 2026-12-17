@@ -336,7 +336,10 @@ export function isReminder(routine: Pick<Routine, 'reminder' | 'action' | 'trigg
 
 export function routineLabel(routine: Pick<Routine, 'title' | 'name' | 'prompt' | 'reminder' | 'action' | 'triggers'>) {
   if (routine.title?.trim()) return routine.title.trim()
-  if (isReminder(routine)) return `Reminder: ${clipWords(routine.prompt ?? '', 48)}`
+  if (isReminder(routine)) {
+    let words = clipWords(routine.prompt ?? '', 48)
+    return /^reminder\b/i.test(words) ? words : `Reminder: ${words}`
+  }
   return humanName(routine.name)
 }
 
