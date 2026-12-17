@@ -34,7 +34,7 @@ import { cancelMessage, changeModel, fetchPrompt, listMessages, markOpened, mark
 import { interrupting, interruptLabel, interruptible, mergeMessage, sendingNow, sessionPage, textSeen, trayCount, type LocalSend, type TrayItem } from './session-state.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe, watchLiveState } from './live.ts'
-import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, waitingMessages } from './routine-format.ts'
+import { fromLabel, heldByTerminalDraft, routineHref, routineToolKind, waitingMessages } from './routine-format.ts'
 import { RoutineToolCard, SessionRoutines, UpNext } from './session-mailbox.tsx'
 import { sessionMoved } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
@@ -1036,9 +1036,9 @@ export const SessionView = clientEntry(
               )}
               <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
-                <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
+                <a class="origin-badge" href={routineHref({ id: session.origin.id || session.origin.name || '', name: '' })} title="This session was started by a routine">
                   <Icon name="repeat" size={12} />
-                  Started by routine <strong>{session.origin.name ? humanName(session.origin.name) : session.origin.id}</strong>
+                  Started by routine <strong>{session.origin.name || session.origin.id}</strong>
                 </a>
               )}
               {session.origin?.kind === 'slack' && SlackOrigin(session.origin)}

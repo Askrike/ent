@@ -507,7 +507,7 @@ func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, r
 	if !rec.Consult {
 		opts.disallowed = []string{"AskUserQuestion"}
 	}
-	_, _, err = s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: routineLabel(rec), runID: run.ID, origin: "routine", originID: rec.ID, originName: rec.Name})
+	_, _, err = s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: routineLabel(rec), runID: run.ID, origin: "routine", originID: rec.ID, originName: routineLabel(rec)})
 	if err != nil {
 		return err
 	}
