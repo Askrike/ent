@@ -8906,12 +8906,14 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   color: var(--text-2);
 }
 
+.mailbox-head {
+  flex-wrap: wrap;
+}
+
 .mailbox-when {
-  flex: 1;
+  flex: 1 1 12em;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .mailbox-when p {
@@ -8925,7 +8927,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 }
 
 .mailbox-text {
-  display: -webkit-box;
+  display: block;
   flex: 1;
   min-width: 0;
   padding: 4px 0;
@@ -8934,16 +8936,20 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   color: inherit;
   font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+
+.mailbox-text-body {
+  display: -webkit-box;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: hidden;
-  cursor: pointer;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
-.mailbox-text[data-open] {
+.mailbox-text[data-open] .mailbox-text-body {
   display: block;
   -webkit-line-clamp: unset;
   line-clamp: unset;

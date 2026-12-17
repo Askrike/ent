@@ -188,7 +188,7 @@ describe('session page', () => {
 describe('editing', () => {
   it('appends to what is already typed, on a new line', () => {
     assert.equal(withEditedText('', 'queued text'), 'queued text')
-    assert.equal(withEditedText('draft  ', 'queued text'), 'draft\nqueued text')
+    assert.equal(withEditedText('draft  ', 'queued text'), 'draft\n\nqueued text')
   })
 })
 

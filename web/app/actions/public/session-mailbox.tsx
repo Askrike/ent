@@ -102,7 +102,7 @@ export function UpNext(
           {items.map((item) => (
             <li key={item.key} class="mailbox-item" data-status={item.failed ? 'failed' : 'waiting'} data-problem={item.failed ? '' : undefined}>
               <button type="button" class="mailbox-text" data-open={open.has(item.key) ? '' : undefined} title={open.has(item.key) ? 'Show less' : 'Show all'} mix={on('click', () => toggle(item.key))}>
-                {item.text}
+                <span class="mailbox-text-body">{item.text}</span>
               </button>
               {item.tag && <span class="mailbox-from">{item.tag}</span>}
               {busy.has(item.key) ? (

@@ -376,10 +376,11 @@ export function editable(item: TrayItem) {
 }
 
 export function interruptible(page: SessionPage, state: TranscriptState, live: Live) {
+  if (!live.sandboxRunning || !live.claudeRunning) return false
   let held = state.turnOpen || live.question || live.permission || page.tray.some((item) => item.reason === pausedReason)
   return held && page.tray.some((item) => !item.failed && item.messageId && item.tag !== 'terminal')
 }
 
 export function withEditedText(draft: string, text: string) {
-  return draft.trim() ? `${draft.replace(/\s+$/, '')}\n${text}` : text
+  return draft.trim() ? `${draft.replace(/\s+$/, '')}\n\n${text}` : text
 }

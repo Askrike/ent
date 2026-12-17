@@ -115,6 +115,7 @@ export const SessionView = clientEntry(
     let dismissed = new Set<string>()
     let sendingKeys = new Set<string>()
     let pressed = new Map<string, string>()
+    let withdrawing = new Set<string>()
     let pausedLocally = false
     let stoppedAt = 0
     let editing: { text: string; at: number } | undefined
@@ -292,40 +293,43 @@ export const SessionView = clientEntry(
       editing = { text, at: Date.now() }
     }
 
-    async function editItem(item: TrayItem) {
+    async function withdraw(item: TrayItem, action: 'edit' | 'remove') {
+      if (item.local) forgetLocal(item.local.key)
       if (item.failed || !item.messageId) {
         dismiss(item.messageId)
-        if (item.local) forgetLocal(item.local.key)
-        putBackInComposer(item.text)
-        scheduleRender()
+        if (action === 'edit') putBackInComposer(item.text)
+        handle.update()
         return
       }
+      let id = item.messageId
+      withdrawing.add(id)
+      if (action === 'edit') putBackInComposer(item.text)
+      handle.update()
       try {
-        await cancelMessage(target(), item.messageId)
-        if (item.local) forgetLocal(item.local.key)
-        messages = messages.map((message) => (message.id === item.messageId ? { ...message, status: 'cancelled' } : message))
-        putBackInComposer(item.text)
+        await cancelMessage(target(), id)
+        messages = messages.map((message) => (message.id === id ? { ...message, status: 'cancelled' } : message))
       } catch (error) {
-        toast.error(tooLate(error) ? 'Claude already has it' : 'Could not edit the message', tooLate(error) ? 'It went to Claude before you pressed Edit.' : errorMessage(error))
+        if (error instanceof ApiError && error.status === 410) {
+          messages = messages.map((message) => (message.id === id ? { ...message, status: 'cancelled' } : message))
+        } else if (tooLate(error)) {
+          pressed.set(id, sendingNow)
+          toast.error('Claude already has it', action === 'edit' ? 'It went to Claude before you pressed Edit. Its text is still in the box if you want to send it again.' : 'It went to Claude before you pressed Remove.')
+        } else {
+          toast.error(action === 'edit' ? 'Could not edit the message' : 'Could not remove the message', errorMessage(error))
+        }
+        if (!(error instanceof ApiError && error.status === 410) && connection) loadMessages(connection.signal)
+      } finally {
+        withdrawing.delete(id)
       }
       scheduleRender()
     }
 
-    async function removeItem(item: TrayItem) {
-      if (item.failed || !item.messageId) {
-        dismiss(item.messageId)
-        if (item.local) forgetLocal(item.local.key)
-        scheduleRender()
-        return
-      }
-      try {
-        await cancelMessage(target(), item.messageId)
-        if (item.local) forgetLocal(item.local.key)
-        messages = messages.map((message) => (message.id === item.messageId ? { ...message, status: 'cancelled' } : message))
-      } catch (error) {
-        toast.error(tooLate(error) ? 'Claude already has it' : 'Could not remove the message', tooLate(error) ? 'It went to Claude before you pressed Remove.' : errorMessage(error))
-      }
-      scheduleRender()
+    function editItem(item: TrayItem) {
+      return withdraw(item, 'edit')
+    }
+
+    function removeItem(item: TrayItem) {
+      return withdraw(item, 'remove')
     }
 
     async function retryItem(item: { text: string; messageId?: string; local?: LocalSend }) {
@@ -883,6 +887,7 @@ export const SessionView = clientEntry(
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState({ ...session, signIn: undefined, secret: undefined })
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
+      if (state === 'working' && backlogLoaded && !log.state.turnOpen && endsWithCommandOutput(log.events)) state = 'ready'
       if (state === 'working' && !session.working && onlyHeldByTerminalDraft(messages)) state = 'ready'
       if (state === 'ready' && backlogLoaded && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
@@ -898,7 +903,7 @@ export const SessionView = clientEntry(
       }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
       let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow() }
-      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
+      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
       let mailboxWaiting = waitingMessages(messages).length
@@ -1661,6 +1666,12 @@ function SlackOrigin(origin: Origin) {
 
 const turnTrustMs = 120_000
 const stopSettleMs = 5000
+
+function endsWithCommandOutput(events: SessionEvent[]) {
+  let last = events.length - 1
+  if (events[last]?.kind !== 'notice') return false
+  return events[last - 1]?.kind === 'user' && Boolean(events[last - 1].command)
+}
 
 function recentlyActive(events: SessionEvent[]) {
   let last = events[events.length - 1]
