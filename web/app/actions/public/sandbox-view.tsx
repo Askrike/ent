@@ -240,10 +240,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               <button
                 type="button"
                 class="btn"
-                disabled={!canStop(sandbox) || sandbox.workerOffline}
-                aria-disabled={busy !== null ? 'true' : undefined}
+                disabled={sandbox.workerOffline}
+                aria-disabled={busy !== null || !canStop(sandbox) ? 'true' : undefined}
                 mix={on('click', () => {
-                  if (busy) return
+                  if (busy || !canStop(sandbox)) return
                   confirmPower = 'stop'
                   handle.update()
                 })}
@@ -255,10 +255,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             {canUse && <button
               type="button"
               class="btn"
-              disabled={!running || sandbox.workerOffline}
-              aria-disabled={busy !== null ? 'true' : undefined}
+              disabled={sandbox.workerOffline}
+              aria-disabled={busy !== null || !running ? 'true' : undefined}
               mix={on('click', () => {
-                if (busy) return
+                if (busy || !running) return
                 confirmPower = 'restart'
                 handle.update()
               })}
