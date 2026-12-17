@@ -1328,6 +1328,14 @@ button.chip:hover {
   transform: translateX(12px);
 }
 
+.notifications-switch {
+  display: inline-flex;
+}
+
+.notifications-switch:not([data-known]) {
+  visibility: hidden;
+}
+
 .switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;

@@ -75,7 +75,9 @@ export function NotificationsCard(handle: Handle<{ id: string }>) {
               </p>
             </div>
             {busy && <Spinner />}
-            <Switch checked={enabled} label="Notifications on this device" disabled={busy || Boolean(unsupported)} onChange={toggle} />
+            <span class="notifications-switch" data-known={known ? '' : undefined}>
+              <Switch checked={enabled} label="Notifications on this device" disabled={busy || Boolean(unsupported)} onChange={toggle} />
+            </span>
           </div>
           {unsupported && <p class="muted small">{unsupported}</p>}
           {enabled && (
