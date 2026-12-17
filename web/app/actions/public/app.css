@@ -6998,10 +6998,34 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   -webkit-tap-highlight-color: transparent;
 }
 
-.composer-tool:hover,
 .composer-tool[aria-pressed='true'] {
   background: var(--selected);
   color: var(--text);
+}
+
+@media (hover: hover) {
+  .composer-tool:hover {
+    background: var(--selected);
+    color: var(--text);
+  }
+}
+
+@media (pointer: coarse) {
+  .composer-tool,
+  .composer-stop,
+  .composer-send {
+    position: relative;
+  }
+  .composer-tool::before,
+  .composer-stop::before,
+  .composer-send::before {
+    content: '';
+    position: absolute;
+    inset: -6px -2px;
+  }
+  .composer-send::before {
+    right: -6px;
+  }
 }
 
 .composer-stop {
