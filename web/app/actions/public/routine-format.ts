@@ -615,7 +615,10 @@ export function sentBesideTerminal(message: Pick<Message, 'route' | 'kind'>) {
 export function fromLabel(from: { kind: string; sender?: string; routine?: string } | undefined) {
   if (!from) return null
   if (from.kind === 'reminder') return 'from reminder'
-  if (from.kind === 'routine') return from.routine ? `from routine · ${humanName(from.routine)}` : 'from a routine'
+  if (from.kind === 'routine') {
+    let title = from.sender && from.sender !== from.routine ? from.sender : from.routine && humanName(from.routine)
+    return title ? `from routine · ${title}` : 'from a routine'
+  }
   if (from.kind === 'slack') return from.sender ? `from Slack · ${from.sender}` : 'from Slack'
   if (from.kind === 'session') return from.sender ? `from session · ${from.sender}` : 'from another session'
   if (from.sender) return `from ${from.sender}`

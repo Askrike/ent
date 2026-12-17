@@ -267,6 +267,8 @@ describe('mailbox helpers', () => {
   it('labels where a transcript message came from', () => {
     assert.equal(fromLabel({ kind: 'routine', routine: 'check-ci' }), 'from routine · Check ci')
     assert.equal(fromLabel({ kind: 'routine', routine: 'Check CI on main' }), 'from routine · Check CI on main')
+    assert.equal(fromLabel({ kind: 'routine', routine: 'us-routines-manual', sender: 'us-routines-manual' }), 'from routine · Us routines manual')
+    assert.equal(fromLabel({ kind: 'routine', routine: 'check-ci', sender: 'Nightly CI check' }), 'from routine · Nightly CI check')
     assert.equal(fromLabel({ kind: 'reminder' }), 'from reminder')
     assert.equal(fromLabel({ kind: 'session', sender: 'A1 ready' }), 'from session · A1 ready')
     assert.equal(fromLabel({ kind: 'session' }), 'from another session')
