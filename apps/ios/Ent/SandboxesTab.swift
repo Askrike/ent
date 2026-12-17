@@ -824,7 +824,8 @@ struct SandboxDetailView: View {
         let text = promptText
         switch kind {
         case .rename:
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name != sandbox.name else { return }
             act { try await account.rename(sandbox, to: text) }
         case .fork:
             act {
