@@ -195,7 +195,6 @@ func (s *Store) DeleteClaudeSession(ctx context.Context, id string) error {
 
 type MessageRecord struct {
 	api.Message
-	Priority      int
 	UserID        string
 	InterruptTurn string
 }

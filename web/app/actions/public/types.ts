@@ -982,6 +982,7 @@ export interface Message {
   sandboxId: string
   claudeId: string
   seq: number
+  priority?: number
   source: string
   kind: MessageKind
   author: string

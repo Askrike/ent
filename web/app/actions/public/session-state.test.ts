@@ -169,8 +169,8 @@ describe('session page', () => {
     assert.deepEqual(
       page.tray.map((item) => [item.text, item.tag]),
       [
-        ['hello', 'routine'],
         ['hello', 'CLI'],
+        ['hello', 'routine'],
         ['typed in tmux', 'terminal'],
       ],
     )
@@ -403,5 +403,33 @@ describe('frame by frame', () => {
   it('a reload with a paused tray shows it paused from the first frame', () => {
     let page = sessionPage({ state: newTranscriptState(), live: { ...live, transcriptLoaded: false, paused: true }, messages: [message({ text: 'K1' })], locals: [], dismissed: new Set(), now: 0 })
     assert.equal(page.tray[0].reason, 'Paused after you stopped Claude')
+  })
+})
+
+describe('tray order', () => {
+  it('lists Up next in the order the server delivers, with a newer dashboard item after older CLI ones', () => {
+    let busy = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'Bash' }))
+    let one = message({ id: 'a', seq: 3, source: 'cli', text: 'one', stateDetail: 'Claude is working' })
+    let edited = message({ id: 'c', seq: 5, text: 'two edited', idempotencyKey: 'k', stateDetail: 'Claude is working' })
+    let routine = message({ id: 'r', seq: 1, kind: 'routine', text: 'routine', stateDetail: 'Claude is working' })
+    let urgent = message({ id: 'u', seq: 9, kind: 'routine', priority: 1, text: 'urgent', stateDetail: 'Claude is working' })
+    let local: LocalSend = { key: 'k', text: 'two edited', seenBefore: 0 }
+    let optimistic = sessionPage({ state: busy, live, messages: [routine, one], locals: [local], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      optimistic.tray.map((item) => item.text),
+      ['one', 'two edited', 'routine'],
+    )
+    let saved = sessionPage({ state: busy, live, messages: [urgent, edited, routine, one], locals: [local], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      saved.tray.map((item) => item.text),
+      ['urgent', 'one', 'two edited', 'routine'],
+    )
+    let idle = replay(event('user', { text: 'go' }), event('turn_end'))
+    let batch = [one, edited].map((m) => ({ ...m, status: 'delivering' as const }))
+    let sending = sessionPage({ state: idle, live, messages: [routine, ...batch.reverse()], locals: [local], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      sending.sending.map((item) => item.text),
+      ['one\n\ntwo edited'],
+    )
   })
 })

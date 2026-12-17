@@ -71,6 +71,7 @@ type Message struct {
 	Reply       string        `json:"reply,omitempty"`
 	PromptID    string        `json:"promptId,omitempty"`
 	IdemKey     string        `json:"idempotencyKey,omitempty"`
+	Priority    int           `json:"priority,omitempty"`
 	ExpiresAt   *time.Time    `json:"expiresAt,omitempty"`
 	CreatedAt   time.Time     `json:"createdAt"`
 	DeliveredAt *time.Time    `json:"deliveredAt,omitempty"`

@@ -272,7 +272,7 @@ export function sessionPage(input: {
   for (let message of messages) if (!claimed.has(message.id)) entries.push({ message, key: message.id, text: message.text })
   entries = entries
     .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => (a.entry.message?.seq ?? Infinity) - (b.entry.message?.seq ?? Infinity) || a.index - b.index)
+    .sort((a, b) => deliveryOrder(a.entry.message, b.entry.message) || a.index - b.index)
     .map(({ entry }) => entry)
 
   for (let entry of entries) {
@@ -295,6 +295,13 @@ export function sessionPage(input: {
   for (let item of terminalQueue(state)) tray.push({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })
   let heading = tray.find((item) => !item.failed)?.reason ?? 'Not sent'
   return { tray, sending, heading, sendingKeys }
+}
+
+export function deliveryOrder(a: Message | undefined, b: Message | undefined) {
+  let rank = (m: Message | undefined) => [-(m?.priority ?? 0), m && m.kind !== 'person' ? 1 : 0, m ? m.seq : Infinity]
+  let [x, y] = [rank(a), rank(b)]
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
+  return 0
 }
 
 function batchOf(message: Message | undefined) {
