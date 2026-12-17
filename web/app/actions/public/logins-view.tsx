@@ -486,10 +486,12 @@ export const LoginsView = clientEntry(
           </div>
 
           {logins.length === 0 ? (
-            <div class="card logins-empty">
-              <Icon name="key" size={20} />
-              <p>Your password manager is empty</p>
-              <span>Add one here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.</span>
+            <div class="card empty">
+              <div class="empty-icon">
+                <Icon name="key" size={24} />
+              </div>
+              <h2>Your password manager is empty</h2>
+              <p>Add a login here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.</p>
             </div>
           ) : (
             <>
