@@ -2,6 +2,7 @@ package server
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestColourScreenPromptIgnoresSuggestionsAndKeepsDrafts(t *testing.T) {
 
 func TestTmuxInsertScriptDoesNotSubmit(t *testing.T) {
 	script := tmuxInsertScript("%3", "half typed")
-	if strings.Contains(script, "Enter") || !strings.Contains(script, "paste-buffer -p -d -b ent-input -t '%3'") {
+	if strings.Contains(script, "Enter") || !regexp.MustCompile(`paste-buffer -p -d -b 'ent-input-[a-z0-9]+' -t '%3'`).MatchString(script) {
 		t.Fatalf("script %s", script)
 	}
 	if !strings.HasSuffix(tmuxPasteScript("%3", "x"), "send-keys -t '%3' Enter") {

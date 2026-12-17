@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -771,5 +772,14 @@ func TestQueueRemovalsSayWhyAndSameMillisecondOperationsStayDistinct(t *testing.
 	b := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"two"}`))
 	if a[0].ID == b[0].ID {
 		t.Fatalf("both enqueues got id %s", a[0].ID)
+	}
+}
+
+func TestTypingIntoTwoPanesNeverSharesATmuxBuffer(t *testing.T) {
+	buffer := regexp.MustCompile(`load-buffer -b '([^']+)'`)
+	a := buffer.FindStringSubmatch(tmuxInsertScript("%1", "for session one"))
+	b := buffer.FindStringSubmatch(tmuxInsertScript("%2", "for session two"))
+	if a == nil || b == nil || a[1] == b[1] {
+		t.Fatalf("both pastes used the same tmux buffer: %v %v", a, b)
 	}
 }
