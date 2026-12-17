@@ -6,6 +6,7 @@ import { asSentence, percent, stateLabels, transitionalStates } from './format.t
 import { Icon, type IconName } from './icons.tsx'
 import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
 import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
+import { sameOriginPath } from './page-format.ts'
 
 export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
   return () => {
@@ -529,6 +530,22 @@ export function Switch(handle: Handle<{ checked: boolean; label: string; onChang
   )
 }
 
+function ServerLinkAnchor(handle: Handle<{ link: ServerLink }>) {
+  return () => {
+    let { link } = handle.props
+    let local = typeof location === 'undefined' ? null : sameOriginPath(link.href, location.origin)
+    return local ? (
+      <a class="link" href={local}>
+        {link.label}
+      </a>
+    ) : (
+      <a class="link" href={link.href} data-rmx-document="">
+        {link.label}
+      </a>
+    )
+  }
+}
+
 export function ErrorText(handle: Handle<{ message: string | null | undefined; link?: ServerLink }>) {
   return () =>
     handle.props.message ? (
@@ -539,9 +556,7 @@ export function ErrorText(handle: Handle<{ message: string | null | undefined; l
           {handle.props.link && (
             <>
               {' '}
-              <a class="link" href={handle.props.link.href} data-rmx-document="">
-                {handle.props.link.label}
-              </a>
+              <ServerLinkAnchor link={handle.props.link} />
             </>
           )}
         </span>
