@@ -850,6 +850,9 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
           on('toggle', () => {
             if (details) focusFirstItemWhenOpenedByKeyboard(details)
           }),
+          on('focusout', (event) => {
+            if (details?.open && event.relatedTarget instanceof Node && !details.contains(event.relatedTarget)) details.open = false
+          }),
         ]}
       >
         <summary class="icon-btn" aria-label={label} title={label}>

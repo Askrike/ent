@@ -172,8 +172,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     handle.update()
   }
 
-  async function markAllRead() {
+  async function markAllRead(button: HTMLElement) {
     let unread = sessions.filter(isUnread)
+    if (document.activeElement === button) document.querySelector<HTMLElement>('.session-sort-select, .session-search input')?.focus()
     changeLocally(sessions.map((session) => (isUnread(session) ? { ...session, unread: false } : session)))
     await Promise.all(
       unread.map((session) => markRead({ sandboxId: session.sandboxId, sessionId: session.id }, session.lastReplyAt).catch(() => {})),
@@ -375,7 +376,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                   })}
                 </div>
                 {sessions.some(isUnread) && (
-                  <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', markAllRead)}>
+                  <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', (event) => markAllRead(event.currentTarget))}>
                     <Icon name="check" size={14} />
                     <span class="session-mark-read-long">Mark all read</span>
                     <span class="session-mark-read-short">Read all</span>
