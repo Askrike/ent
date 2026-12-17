@@ -507,6 +507,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
             <button
               type="button"
               class="btn btn-primary"
+              autofocus={prefersAutofocus()}
               mix={on('click', () => {
                 welcoming = false
                 handle.update()

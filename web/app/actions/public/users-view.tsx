@@ -381,6 +381,7 @@ export const UsersView = clientEntry(
               <button
                 type="button"
                 class="btn btn-primary"
+                autofocus={prefersAutofocus()}
                 mix={on('click', () => {
                   welcoming = null
                   handle.update()
