@@ -250,9 +250,28 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     public var displayName: String {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty { return trimmed }
+        if reminder {
+            let words = Routine.clipWords(prompt, 48)
+            return words.lowercased().hasPrefix("reminder") && !(words.dropFirst(8).first?.isLetter ?? false) ? words : "Reminder: \(words)"
+        }
         let words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).joined(separator: " ")
         guard let first = words.first else { return name }
         return first.uppercased() + words.dropFirst()
+    }
+
+    static func clipWords(_ text: String, _ limit: Int) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard line.count > limit else { return line }
+        let cut = String(line.prefix(limit + 1))
+        let kept: Substring
+        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > Int(Double(limit) * 0.6) {
+            kept = cut[..<space]
+        } else {
+            kept = line.prefix(limit)
+        }
+        var trimmed = String(kept)
+        while let last = trimmed.last, last.isWhitespace || ",.;:".contains(last) { trimmed.removeLast() }
+        return trimmed + "…"
     }
 
     public var whereText: String {

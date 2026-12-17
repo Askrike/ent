@@ -123,6 +123,12 @@ import Testing
         withRoutine.from = try? JSON.decoder().decode(MessageFrom.self, from: Data(#"{"kind":"routine","routine":"nightly-check"}"#.utf8))
         let log = TranscriptLog(events: [withRoutine])
         #expect(log.items(working: false).first?.content == .user(text: "hi", images: [], from: "from routine · Nightly check"))
+        var titled = event("u", .user, text: "hi")
+        titled.from = try? JSON.decoder().decode(MessageFrom.self, from: Data(#"{"kind":"routine","routine":"check-ci","sender":"Nightly CI check"}"#.utf8))
+        #expect(TranscriptLog(events: [titled]).items(working: false).first?.content == .user(text: "hi", images: [], from: "from routine · Nightly CI check"))
+        var unnamed = event("u", .user, text: "hi")
+        unnamed.from = try? JSON.decoder().decode(MessageFrom.self, from: Data(#"{"kind":"routine","routine":"us-routines-manual","sender":"us-routines-manual"}"#.utf8))
+        #expect(TranscriptLog(events: [unnamed]).items(working: false).first?.content == .user(text: "hi", images: [], from: "from routine · Us routines manual"))
     }
 
     @Test func endsUnfinished() {

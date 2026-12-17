@@ -297,9 +297,11 @@ public struct TranscriptLog: Sendable {
         guard let from else { return "" }
         switch from.kind {
         case "reminder": return "from reminder"
-        case "routine": return from.routine.isEmpty ? "from a routine" : "from routine · \(humanName(from.routine))"
+        case "routine":
+            let title = !from.sender.isEmpty && from.sender != from.routine ? from.sender : (from.routine.isEmpty ? "" : humanName(from.routine))
+            return title.isEmpty ? "from a routine" : "from routine · \(title)"
         case "slack": return from.sender.isEmpty ? "from Slack" : "from Slack · \(from.sender)"
-        case "session": return from.sender.isEmpty ? "from another session" : "from session · \(from.sender)"
+        case "session": return from.sender.isEmpty ? "Message from another session" : "Message from \(from.sender)"
         default:
             if !from.sender.isEmpty { return "from \(from.sender)" }
             return from.kind == "api" ? "from the API" : ""

@@ -19,6 +19,19 @@ import FoundationNetworking
         #expect(routines[1].whereText == "Messages a session in alpha")
     }
 
+    @Test func labelsUntitledRemindersByTheirText() {
+        var reminder = Routine(id: "r", name: "merge-412-at-1600", prompt: "Merge PR #412 if its checks are green, otherwise tell me which failed.")
+        reminder.reminder = true
+        #expect(reminder.displayName == "Reminder: Merge PR #412 if its checks are green, otherwise…")
+        reminder.prompt = "Reminder: standup in ten minutes"
+        #expect(reminder.displayName == "Reminder: standup in ten minutes")
+        reminder.prompt = "Reminders are due"
+        #expect(reminder.displayName == "Reminder: Reminders are due")
+        reminder.title = "Standup"
+        #expect(reminder.displayName == "Standup")
+        #expect(Routine(id: "r", name: "djulkalendern-daily").displayName == "Djulkalendern daily")
+    }
+
     @Test func buildsSchedules() {
         var draft = RoutineDraft()
         draft.hour = 7
