@@ -744,3 +744,32 @@ func TestLaunchedSessionKeepsItsLaunchTimeOnceTheTranscriptStarts(t *testing.T) 
 		t.Fatalf("start time moved from the launch %v once the transcript began: %+v", launched, sessions)
 	}
 }
+
+func TestTurnEndsAreEvents(t *testing.T) {
+	answer := transcriptEvents([]byte(`{"type":"assistant","uuid":"a1","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}`))
+	if len(answer) != 2 || answer[1].Kind != api.SessionTurnEnded {
+		t.Fatalf("assistant %+v", answer)
+	}
+	working := transcriptEvents([]byte(`{"type":"assistant","uuid":"a2","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t","name":"Bash","input":{}}]}}`))
+	if len(working) != 1 {
+		t.Fatalf("tool use %+v", working)
+	}
+	for _, subtype := range []string{"turn_duration", "stop_hook_summary"} {
+		got := transcriptEvents([]byte(`{"type":"system","subtype":"` + subtype + `","uuid":"s1"}`))
+		if len(got) != 1 || got[0].Kind != api.SessionTurnEnded {
+			t.Fatalf("%s: %+v", subtype, got)
+		}
+	}
+}
+
+func TestQueueRemovalsSayWhyAndSameMillisecondOperationsStayDistinct(t *testing.T) {
+	removed := transcriptEvents([]byte(`{"type":"queue-operation","operation":"remove","timestamp":"2026-12-07T10:00:00Z","content":"fix it","reason":"absorbed_mid_turn"}`))
+	if len(removed) != 1 || removed[0].Reason != "absorbed_mid_turn" {
+		t.Fatalf("remove %+v", removed)
+	}
+	a := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"one"}`))
+	b := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"two"}`))
+	if a[0].ID == b[0].ID {
+		t.Fatalf("both enqueues got id %s", a[0].ID)
+	}
+}

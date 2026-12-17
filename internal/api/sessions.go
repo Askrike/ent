@@ -49,6 +49,7 @@ const (
 	SessionDequeued   SessionEventKind = "dequeued"
 	SessionUnqueued   SessionEventKind = "unqueued"
 	SessionRewound    SessionEventKind = "rewound"
+	SessionTurnEnded  SessionEventKind = "turn_end"
 )
 
 type SessionImage struct {
@@ -73,6 +74,8 @@ type SessionEvent struct {
 	Removed   []string         `json:"removed,omitempty"`
 	From      *MessageFrom     `json:"from,omitempty"`
 	PromptID  string           `json:"promptId,omitempty"`
+	Reason    string           `json:"reason,omitempty"`
+	Command   bool             `json:"command,omitempty"`
 }
 
 type MessageFrom struct {

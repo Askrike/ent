@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"regexp"
@@ -128,6 +129,7 @@ type transcriptLine struct {
 	Content          json.RawMessage `json:"content"`
 	Operation        string          `json:"operation"`
 	PromptID         string          `json:"promptId"`
+	Reason           string          `json:"reason"`
 	Attachment       struct {
 		Type        string          `json:"type"`
 		Prompt      json.RawMessage `json:"prompt"`
@@ -137,8 +139,9 @@ type transcriptLine struct {
 		} `json:"origin"`
 	} `json:"attachment"`
 	Message struct {
-		Model   string          `json:"model"`
-		Content json.RawMessage `json:"content"`
+		Model      string          `json:"model"`
+		Content    json.RawMessage `json:"content"`
+		StopReason string          `json:"stop_reason"`
 	} `json:"message"`
 }
 
@@ -565,6 +568,8 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 		switch line.Subtype {
 		case "compact_boundary":
 			add(api.SessionEvent{Kind: api.SessionNotice, Text: "Context compacted"})
+		case "turn_duration", "stop_hook_summary":
+			add(api.SessionEvent{Kind: api.SessionTurnEnded})
 		case "local_command":
 			if e, ok := localCommandEvent(line.Content); ok {
 				add(e)
@@ -629,6 +634,9 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 				add(api.SessionEvent{Kind: api.SessionToolUse, Tool: b.Name, Input: input, ToolUseID: b.ID, Truncated: truncated})
 			}
 		}
+		if len(events) > 0 && (line.Message.StopReason == "end_turn" || line.Message.StopReason == "stop_sequence") {
+			add(api.SessionEvent{Kind: api.SessionTurnEnded})
+		}
 	}
 	return events
 }
@@ -646,16 +654,25 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	var text string
 	json.Unmarshal(line.Content, &text)
 	at := line.Timestamp.UTC()
-	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
+	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation + contentMark(text)
 	if peer, ok := peerMessageEvent(text); ok {
-		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, From: peer.From}}
+		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, From: peer.From, Reason: line.Reason}}
 	}
 	text = unwrapPastedContent(text)
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		text = ""
 	}
 	text, _ = limitText(text, sessionTextLimit)
-	return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: text}}
+	return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: text, Reason: line.Reason}}
+}
+
+func contentMark(text string) string {
+	if text == "" {
+		return ""
+	}
+	h := fnv.New32a()
+	h.Write([]byte(text))
+	return ":" + strconv.FormatUint(uint64(h.Sum32()), 36)
 }
 
 func localCommandEvent(content json.RawMessage) (api.SessionEvent, bool) {
@@ -665,7 +682,7 @@ func localCommandEvent(content json.RawMessage) (api.SessionEvent, bool) {
 	}
 	trimmed := strings.TrimSpace(text)
 	if strings.HasPrefix(trimmed, "<command-name>") {
-		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed)}, true
+		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed), Command: true}, true
 	}
 	if m := localCommandOutputPattern.FindStringSubmatch(trimmed); m != nil {
 		if output := strings.TrimSpace(terminalEscapePattern.ReplaceAllString(m[1], "")); output != "" {
@@ -686,7 +703,7 @@ func userTextEvent(text string) (api.SessionEvent, bool) {
 	case strings.HasPrefix(trimmed, "<task-notification"):
 		return api.SessionEvent{Kind: api.SessionNotice, Text: "Background task finished"}, true
 	case strings.HasPrefix(trimmed, "<command-name>"):
-		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed)}, true
+		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed), Command: true}, true
 	case strings.HasPrefix(trimmed, "<"):
 		return api.SessionEvent{}, false
 	}
