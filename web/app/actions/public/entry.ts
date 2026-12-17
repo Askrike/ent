@@ -1,6 +1,7 @@
 import { detectMultipleImportMapSupport, importModule, preloadShim } from 'remix/multiple-import-maps-polyfill'
 import { run } from 'remix/component'
 
+import { installPendingNavLinks } from './nav-pending.ts'
 import { installQuietTraversals } from './quiet-back.ts'
 import { installRowLinks } from './row-links.ts'
 import { universalZone } from './routine-format.ts'
@@ -8,6 +9,7 @@ import { forgetOtherAccounts } from './signed-in-account.ts'
 
 forgetOtherAccounts(document.querySelector<HTMLElement>('.app[data-account]')?.dataset.account)
 installQuietTraversals()
+installPendingNavLinks()
 installRowLinks()
 
 const app = run({

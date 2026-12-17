@@ -386,6 +386,24 @@ html[data-sidebar-resizing] canvas {
   color: var(--text);
 }
 
+.nav[data-pending] .nav-link[aria-current='page']:not([data-pending]) {
+  background: none;
+  color: var(--text-2);
+}
+
+.nav[data-pending] .nav-link[aria-current='page']:not([data-pending]) .icon {
+  color: var(--text-3);
+}
+
+.nav-link[data-pending] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.nav-link[data-pending] .icon {
+  color: var(--text);
+}
+
 .nav-link .nav-trail {
   margin-left: auto;
   opacity: 0;
@@ -5213,6 +5231,12 @@ html[data-terminal-docked] {
   }
   .nav .nav-link[aria-current='page'] {
     color: var(--text);
+  }
+  .nav .nav-link[data-pending] {
+    background: none;
+  }
+  .nav[data-pending] .nav-link[aria-current='page']:not([data-pending]) {
+    color: var(--text-3);
   }
   .main {
     padding-bottom: var(--tabbar-space);
