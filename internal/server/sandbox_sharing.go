@@ -374,6 +374,11 @@ func (s *Server) sharedEventFor(ctx context.Context, p principal, e api.Event) (
 			return e, false
 		}
 		sandboxID = e.SandboxID
+	case "message":
+		if e.Message == nil || e.UserID == p.user.ID {
+			return e, false
+		}
+		sandboxID = e.Message.SandboxID
 	default:
 		return e, false
 	}

@@ -41,6 +41,8 @@ func (b *Broker) Publish(e api.Event) {
 		select {
 		case ch <- e:
 		default:
+			delete(b.subs, ch)
+			close(ch)
 		}
 	}
 }
@@ -70,29 +72,40 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-tick.C:
 			fmt.Fprint(w, "event: ping\ndata: {}\n\n")
 			flusher.Flush()
-		case e := <-ch:
-			if e.AdminOnly && !p.admin() {
+		case e, open := <-ch:
+			if !open {
+				return
+			}
+			e, ok := s.eventFor(r.Context(), p, e)
+			if !ok {
 				continue
-			}
-			if shared, ok := s.sharedEventFor(r.Context(), p, e); ok {
-				e = shared
-			} else {
-				if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
-					continue
-				}
-				if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
-					continue
-				}
-			}
-			if e.Node != nil && !p.admin() {
-				member := memberNodeView(*e.Node)
-				e.Node = &member
 			}
 			b, _ := json.Marshal(e)
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) eventFor(ctx context.Context, p principal, e api.Event) (api.Event, bool) {
+	if e.AdminOnly && !p.admin() {
+		return e, false
+	}
+	if shared, ok := s.sharedEventFor(ctx, p, e); ok {
+		e = shared
+	} else {
+		if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
+			return e, false
+		}
+		if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
+			return e, false
+		}
+	}
+	if e.Node != nil && !p.admin() {
+		member := memberNodeView(*e.Node)
+		e.Node = &member
+	}
+	return e, true
 }
 
 func (s *Server) publishSandbox(id string) {
