@@ -8,7 +8,7 @@ import { actionValues, fieldKey, pendingActionKey, isNotice, pageActionPath, pag
 import { Markdown } from './session-markdown.tsx'
 import { showToast } from './toast.ts'
 import type { ExtensionPage, PageAction, PageActionResult, PageChoice, PageField, PageSection, PageStat, PageTable } from './types.ts'
-import { ConfirmDialog, Dialog, Spinner, prefersAutofocus } from './ui.tsx'
+import { ConfirmDialog, Dialog, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
 
 type Pressed = { section: number; action: PageAction; form: HTMLFormElement | null }
 
@@ -95,6 +95,8 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
   let page = handle.props.page
   let edited = new Map<string, string>()
   let pending: string | null = null
+  let slow = false
+  let slowTimer: ReturnType<typeof setTimeout> | undefined
   let confirming: Pressed | null = null
 
   if (typeof window !== 'undefined') {
@@ -102,8 +104,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
       'pageshow',
       (event) => {
         if (!event.persisted || pending === null) return
-        pending = null
-        handle.update()
+        settle()
       },
       { signal: handle.signal },
     )
@@ -119,10 +120,21 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
     handle.update()
   }
 
+  function settle() {
+    clearTimeout(slowTimer)
+    pending = null
+    slow = false
+    handle.update()
+  }
+
   async function perform(pressed: Pressed) {
     let key = pendingActionKey(pressed.section, pressed.action)
     pending = key
-    handle.update()
+    slowTimer = setTimeout(() => {
+      if (pending !== key) return
+      slow = true
+      handle.update()
+    }, slowAfterMs)
     let leaving = false
     try {
       let values = actionValues(pressed.action, sectionFieldValues(page.sections[pressed.section], pressed.section, edited))
@@ -138,10 +150,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
       let link = errorLink(caught)
       showToast('error', errorMessage(caught), undefined, link && { href: link.href, label: link.label, document: true })
     } finally {
-      if (!leaving && pending === key) {
-        pending = null
-        handle.update()
-      }
+      if (!leaving && pending === key) settle()
     }
   }
 
@@ -158,13 +167,13 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
   }
 
   function ActionButton(section: number, action: PageAction, extra?: string, label?: string) {
-    let busy = pending === pendingActionKey(section, action)
+    let busy = slow && pending === pendingActionKey(section, action)
     return (
       <button
         key={action.id}
         type="button"
         class={buttonClass(action, extra)}
-        disabled={action.disabled || pending !== null}
+        disabled={action.disabled || (slow && pending !== null)}
         aria-busy={busy ? 'true' : undefined}
         aria-label={label}
         mix={on('click', (event) => press(section, action, event.currentTarget.form))}
@@ -316,7 +325,9 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
       shown = handle.props.page
       page = shown
       edited.clear()
+      clearTimeout(slowTimer)
       pending = null
+      slow = false
       confirming = null
     }
     let asked = confirming
