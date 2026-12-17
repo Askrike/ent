@@ -275,7 +275,7 @@ describe('dashboard routes', () => {
     fakeApi.templatesFail = false
     assert.equal(response.status, 500)
     let html = await response.text()
-    assert.match(html, /This page didn’t load/)
+    assert.match(html, /Could not load this page/)
     assert.match(html, /internal error/)
     assert.match(html, /Try again/)
     assert.match(html, /class="nav"/)

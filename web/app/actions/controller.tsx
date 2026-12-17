@@ -192,8 +192,8 @@ function serverErrorPage(context: AppContext, status: Status, error: ServerApiEr
     <div class="page">
       <div class="empty not-found">
         <span class="empty-code">{error.status}</span>
-        <h2>{forbidden ? 'You can’t open this page' : 'This page didn’t load'}</h2>
-        <p>{forbidden ? 'Your account doesn’t have access to it.' : `The server answered: ${error.message || 'an error'}. Try again in a moment.`}</p>
+        <h2>{forbidden ? 'You can’t open this page' : 'Could not load this page'}</h2>
+        <p>{forbidden ? 'Your account does not have access to it.' : `The server answered: ${error.message || 'an error'}. Try again in a moment.`}</p>
         <a class="btn" href="">
           Try again
         </a>

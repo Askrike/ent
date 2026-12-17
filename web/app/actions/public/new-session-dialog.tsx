@@ -391,7 +391,7 @@ export function NewSessionComposer(
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
     } catch (caught) {
       if (handle.signal.aborted) return
-      if (!running) error = `Couldn’t load your sandboxes: ${errorMessage(caught)}`
+      if (!running) error = `Could not load your sandboxes: ${errorMessage(caught)}`
     }
     let next = initialSandbox()
     if (next !== sandboxId) pickSandbox(next)

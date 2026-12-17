@@ -317,7 +317,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
         {!loaded && loadFailed ? (
           <p class="hint session-list-loading" role="status">
-            <Icon name="alert" size={14} /> Couldn’t load your sessions.
+            <Icon name="alert" size={14} /> Could not load your sessions.
             <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => retryLoad?.())}>
               Try again
             </button>
