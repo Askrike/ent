@@ -69,6 +69,7 @@ const cardTools = new Set(['login', 'connect', 'secret'])
 const streamDotGraceMs = 1500
 const earlierTail = 2000
 const anchorHoldMs = 3000
+const barHideDelayMs = 900
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
@@ -212,11 +213,28 @@ export const SessionView = clientEntry(
       restoringTo = undefined
     }
 
+    let barHideTimer: ReturnType<typeof setTimeout> | undefined
+
+    function barChanges(past: boolean) {
+      if (past) {
+        clearTimeout(barHideTimer)
+        barHideTimer = undefined
+        return !scrolledPast
+      }
+      if (!scrolledPast || barHideTimer) return false
+      barHideTimer = setTimeout(() => {
+        barHideTimer = undefined
+        if (isPastHeader() || !scrolledPast) return
+        scrolledPast = false
+        handle.update()
+      }, barHideDelayMs)
+      return false
+    }
+
     function scrollToBottomWithBar() {
       scrollToBottom()
-      let past = isPastHeader()
-      if (past === scrolledPast) return
-      scrolledPast = past
+      if (!barChanges(isPastHeader())) return
+      scrolledPast = true
       handle.update()
     }
 
@@ -700,7 +718,7 @@ export const SessionView = clientEntry(
       window.addEventListener(
         'scroll',
         () => {
-          let past = isPastHeader()
+          let past = barChanges(isPastHeader()) ? true : scrolledPast
           let scrolledUp = window.scrollY < lastScrollY
           lastScrollY = window.scrollY
           let next = restoringTo === undefined && (isAtBottom() || (stuck && (navigating || !scrolledUp)))

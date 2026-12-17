@@ -84,6 +84,7 @@ type MessageFrom struct {
 	Sender    string `json:"sender,omitempty"`
 	Routine   string `json:"routine,omitempty"`
 	MessageID string `json:"messageId,omitempty"`
+	PeerPID   int    `json:"-"`
 }
 
 type SessionRead struct {

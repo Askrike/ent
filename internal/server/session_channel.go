@@ -1,10 +1,14 @@
 package server
 
 import (
+	"context"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var (
@@ -31,6 +35,8 @@ func channelMessage(text string) (string, api.MessageFrom, bool) {
 	return m[2], from, true
 }
 
+var peerSocketPattern = regexp.MustCompile(`/cc-socks/(\d+)\.sock$`)
+
 func peerMessageEvent(text string) (api.SessionEvent, bool) {
 	m := peerMessagePattern.FindStringSubmatch(text)
 	if m == nil {
@@ -38,8 +44,13 @@ func peerMessageEvent(text string) (api.SessionEvent, bool) {
 	}
 	from := api.MessageFrom{Kind: "session"}
 	for _, a := range channelAttrPattern.FindAllStringSubmatch(m[1], -1) {
-		if a[1] == "from-name" {
+		switch a[1] {
+		case "from-name":
 			from.Sender = unescapeAttr(a[2])
+		case "from":
+			if p := peerSocketPattern.FindStringSubmatch(a[2]); p != nil {
+				from.PeerPID, _ = strconv.Atoi(p[1])
+			}
 		}
 	}
 	out, truncated := limitText(strings.TrimSpace(m[2]), sessionTextLimit)
@@ -69,4 +80,42 @@ func channelEvent(text string) (api.SessionEvent, bool) {
 	}
 	out, truncated := limitText(displayText(body), sessionTextLimit)
 	return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated, From: &from}, true
+}
+
+type peerNames struct {
+	store     *store.Store
+	sandboxID string
+	titles    map[int]string
+	loadedAt  time.Time
+}
+
+func (p *peerNames) name(ctx context.Context, from *api.MessageFrom) {
+	title, ok := p.titles[from.PeerPID]
+	if !ok && time.Since(p.loadedAt) > 5*time.Second {
+		p.load(ctx)
+		title, ok = p.titles[from.PeerPID]
+	}
+	if ok && (title != "" || from.Sender == "") {
+		from.Sender = title
+	}
+}
+
+func (p *peerNames) load(ctx context.Context) {
+	p.loadedAt = time.Now()
+	sessions, err := p.store.SandboxSessions(ctx, p.sandboxID)
+	if err != nil {
+		return
+	}
+	p.titles = map[int]string{}
+	for _, sess := range sessions {
+		if sess.PID <= 0 {
+			continue
+		}
+		title := strings.TrimSpace(strings.SplitN(sess.Title, "\n", 2)[0])
+		if title == "" && len(sess.ID) >= 8 {
+			title = "Session " + sess.ID[:8]
+		}
+		p.titles[sess.PID] = title
+
+	}
 }

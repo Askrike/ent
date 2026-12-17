@@ -1001,6 +1001,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 	keepWarm := time.NewTicker(sessionStreamKeepWarm)
 	defer keepWarm.Stop()
 	branches := newBranchTracker()
+	peers := &peerNames{store: s.store, sandboxID: sandboxID}
 	backlog := true
 	for {
 		select {
@@ -1042,6 +1043,9 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 				fmt.Fprintf(w, "data: %s\n\n", b)
 			}
 			for _, e := range events {
+				if e.From != nil && e.From.PeerPID > 0 {
+					peers.name(ctx, e.From)
+				}
 				b, _ := json.Marshal(e)
 				fmt.Fprintf(w, "data: %s\n\n", b)
 			}

@@ -397,3 +397,27 @@ func TestATypedButUnconfirmedBatchShowsAsSending(t *testing.T) {
 		}
 	}
 }
+
+func TestAMessageFromAnotherSessionIsSignedWithThatSessionsTitle(t *testing.T) {
+	s, sess, _ := mailboxFixture(t)
+	if err := s.store.SetSessionPID(t.Context(), sess.ID, 15916); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.SetSessionTitles(t.Context(), sess.SandboxID, map[string]string{sess.ClaudeID: "Fix the login page"}); err != nil {
+		t.Fatal(err)
+	}
+	event, ok := peerMessageEvent("<cross-session-message from=\"uds:/run/user/1001/cc-socks/15916.sock\" from-name=\"A1\">\nhi\n</cross-session-message>")
+	if !ok || event.From.PeerPID != 15916 {
+		t.Fatalf("event %+v", event)
+	}
+	peers := &peerNames{store: s.store, sandboxID: sess.SandboxID}
+	peers.name(t.Context(), event.From)
+	if event.From.Sender != "Fix the login page" {
+		t.Fatalf("sender %q", event.From.Sender)
+	}
+	other, _ := peerMessageEvent("<cross-session-message from=\"uds:/run/user/1001/cc-socks/999.sock\" from-name=\"A1\">\nhi\n</cross-session-message>")
+	peers.name(t.Context(), other.From)
+	if other.From.Sender != "A1" {
+		t.Fatalf("unknown pid must keep the name Claude gave, got %q", other.From.Sender)
+	}
+}
