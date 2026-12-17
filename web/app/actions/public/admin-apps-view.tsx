@@ -68,29 +68,53 @@ export const AdminAppsView = clientEntry(
     }
 
     function toggleManaging(id: string) {
-      if (managing.has(id)) managing.delete(id)
-      else managing.add(id)
+      if (managing.has(id)) return closePanel(id)
+      managing.add(id)
       errors.delete(id)
       handle.update()
     }
 
+    function keepFocusInTile(id: string, selector: string, change: () => void) {
+      let tile = document.getElementById(`app-${id}`)
+      let active = document.activeElement
+      let focusWasHere = !active || active === document.body || Boolean(tile?.contains(active))
+      change()
+      handle.update()
+      if (!focusWasHere) return
+      handle.queueTask(() => {
+        let target = document.getElementById(`app-${id}`)?.querySelector<HTMLElement>(selector)
+        if (target && document.activeElement !== target) target.focus({ preventScroll: true })
+      })
+    }
+
+    function closePanel(id: string) {
+      keepFocusInTile(id, '[aria-expanded]', () => {
+        managing.delete(id)
+        errors.delete(id)
+      })
+    }
+
     function setEnabled(app: App, enabled: boolean) {
+      if (busy.has(app.id)) return
+      keepFocusInTile(app.id, '[role=switch]', () => replace({ ...app, enabled }))
       return run(app, async () => {
-        replace(await api<App>(adminPath(app), { method: 'PUT', body: { enabled } }))
+        try {
+          let saved = await api<App>(adminPath(app), { method: 'PUT', body: { enabled } })
+          keepFocusInTile(app.id, '[role=switch]', () => replace(saved))
+        } catch (caught) {
+          keepFocusInTile(app.id, '[role=switch]', () => replace({ ...app, enabled: app.enabled }))
+          throw caught
+        }
         toast.success(enabled ? `Turned ${app.name} on` : `Turned ${app.name} off`, enabled ? 'Everyone on this server can connect it.' : 'Nobody can connect or use it until you turn it on again.')
       })
     }
 
     function saveSettings(app: App, form: HTMLFormElement) {
       let body = appSettingsBody(app, new FormData(form))
-      if (Object.keys(body).length === 0) {
-        managing.delete(app.id)
-        handle.update()
-        return
-      }
+      if (Object.keys(body).length === 0) return closePanel(app.id)
       return run(app, async () => {
         replace(await api<App>(adminPath(app), { method: 'PUT', body }))
-        managing.delete(app.id)
+        closePanel(app.id)
         toast.success(`Saved ${app.name}`)
       })
     }
@@ -133,10 +157,17 @@ export const AdminAppsView = clientEntry(
       return (
         <form
           class="app-panel app-admin"
-          mix={on('submit', (event) => {
-            event.preventDefault()
-            saveSettings(app, event.currentTarget)
-          })}
+          mix={[
+            on('submit', (event) => {
+              event.preventDefault()
+              saveSettings(app, event.currentTarget)
+            }),
+            on('keydown', (event) => {
+              if (event.key !== 'Escape' || event.defaultPrevented) return
+              event.preventDefault()
+              closePanel(app.id)
+            }),
+          ]}
         >
           {app.needsAdmin && app.enabled && <p class="app-row-note">{app.needsAdmin}</p>}
           {takesClient(app) && (
@@ -234,7 +265,7 @@ export const AdminAppsView = clientEntry(
                 >
                   <Icon name="settings" size={14} />
                 </button>
-                <Switch checked={app.enabled} label={`${app.name} is ${app.enabled ? 'on' : 'off'} for everyone`} disabled={busy.has(app.id)} onChange={(checked) => setEnabled(app, checked)} />
+                <Switch checked={app.enabled} label={`${app.name} is ${app.enabled ? 'on' : 'off'} for everyone`} onChange={(checked) => setEnabled(app, checked)} />
               </div>
             </div>
             {app.description && <p class="app-tile-desc">{app.description}</p>}

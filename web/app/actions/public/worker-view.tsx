@@ -45,6 +45,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
   })
 
   async function run(label: string, task: () => Promise<void>) {
+    if (busy !== null) return
     busy = label
     handle.update()
     try {
@@ -104,12 +105,12 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           </div>
           <div class="row">
             {worker.state === 'draining' ? (
-              <button type="button" class="btn" disabled={busy !== null} mix={on('click', () => setState('online'))}>
+              <button type="button" class="btn" aria-busy={busy === 'resume' ? 'true' : undefined} mix={on('click', () => setState('online'))}>
                 {busy === 'resume' ? <Spinner /> : <Icon name="play" size={14} />}
                 Resume
               </button>
             ) : (
-              <button type="button" class="btn" disabled={busy !== null || !worker.connected} mix={on('click', () => setState('draining'))}>
+              <button type="button" class="btn" disabled={!worker.connected} aria-busy={busy === 'drain' ? 'true' : undefined} mix={on('click', () => setState('draining'))}>
                 {busy === 'drain' ? <Spinner /> : <Icon name="pause" size={14} />}
                 Drain
               </button>
@@ -117,13 +118,16 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
             <button
               type="button"
               class="btn"
-              disabled={busy !== null || !worker.connected || worker.image.state === 'building'}
-              mix={on('click', () =>
-                run('rebuild the image', async () => {
+              disabled={!worker.connected}
+              aria-disabled={worker.image.state === 'building' ? 'true' : undefined}
+              aria-busy={busy === 'rebuild the image' ? 'true' : undefined}
+              mix={on('click', () => {
+                if (worker.image.state === 'building') return
+                return run('rebuild the image', async () => {
                   await api(`/api/v1/nodes/${worker.id}/image/rebuild`, { method: 'POST' })
                   toast.success('Rebuilding the base image', 'Progress shows up here live.')
-                }),
-              )}
+                })
+              })}
             >
               {busy === 'rebuild the image' ? <Spinner /> : <Icon name="layers" size={14} />}
               Rebuild image
