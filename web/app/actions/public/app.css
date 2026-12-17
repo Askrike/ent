@@ -12880,6 +12880,12 @@ video.file-media {
   flex-wrap: wrap;
 }
 
+@media (max-width: 640px) {
+  .ext-actions > .btn {
+    flex: 1 1 auto;
+  }
+}
+
 .ext-actions.card-body {
   display: flex;
   justify-content: flex-start;
