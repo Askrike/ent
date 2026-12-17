@@ -58,6 +58,7 @@ export const SettingsView = clientEntry(
       baseUrl: string
       user?: User
       repos?: Pick<Repo, 'fullName' | 'private'>[] | null
+      claudeAccounts?: ClaudeAccount[] | null
       passwordLogin: boolean
       links?: ServerLink[]
       pages?: PageRef[]
@@ -79,7 +80,7 @@ export const SettingsView = clientEntry(
     let claudeEditing = false
     let claudePasteToken = false
     let claudeLogin: ClaudeLoginStart | null = null
-    let claudeAccounts: ClaudeAccount[] | null = null
+    let claudeAccounts: ClaudeAccount[] | null = handle.props.claudeAccounts ?? null
     let claudeAccountsError: string | null = null
     let claudeRenaming: string | null = null
     let newToken: ApiToken | null = null

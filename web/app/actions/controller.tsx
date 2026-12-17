@@ -39,7 +39,7 @@ import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage, ExtensionPage } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeAccount, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage, ExtensionPage } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { UserView } from './public/user-view.tsx'
 import { AdminOverviewView } from './public/admin-overview-view.tsx'
@@ -197,6 +197,19 @@ async function quickRepos(api: ServerApi, userId: string | undefined) {
     .catch(() => null)
   let earlier = userId ? (lastReposByUser.get(userId) ?? null) : null
   return Promise.race([listed, new Promise<RepoChip[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
+}
+
+const lastClaudeAccountsByUser = new Map<string, ClaudeAccount[]>()
+
+async function quickClaudeAccounts(api: ServerApi, userId: string | undefined) {
+  let listed = api<ClaudeAccount[]>('/api/v1/integrations/claude/accounts')
+    .then((accounts) => {
+      if (userId && accounts) lastClaudeAccountsByUser.set(userId, accounts)
+      return accounts ?? null
+    })
+    .catch(() => null)
+  let earlier = userId ? (lastClaudeAccountsByUser.get(userId) ?? null) : null
+  return Promise.race([listed, new Promise<ClaudeAccount[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
 }
 
 async function softFail<T, F>(request: Promise<T>, fallback: (error: ServerApiError) => F): Promise<T | F> {
@@ -766,12 +779,13 @@ export default createController(routes, {
     },
     settings(context) {
       return withSession(context, async ({ api, status }) => {
-        let [integrations, env, tokens, me, repos] = await Promise.all([
+        let [integrations, env, tokens, me, repos, claudeAccounts] = await Promise.all([
           api<Integrations>('/api/v1/integrations'),
           api<EnvVar[]>('/api/v1/env'),
           api<ApiToken[]>('/api/v1/tokens'),
           api<User>('/api/v1/me').catch(() => status.user),
           quickRepos(api, status.user?.id),
+          quickClaudeAccounts(api, status.user?.id),
         ])
         let github = context.url.searchParams.get('github')
         let flash: Flash | undefined =
@@ -792,6 +806,7 @@ export default createController(routes, {
             baseUrl={status.baseUrl}
             user={me ?? status.user}
             repos={repos}
+            claudeAccounts={integrations.claude.configured ? claudeAccounts : null}
             passwordLogin={status.passwordLogin}
             links={status.settingsLinks}
             pages={status.pages}
