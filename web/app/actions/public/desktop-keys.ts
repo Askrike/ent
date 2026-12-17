@@ -22,8 +22,6 @@ export function isCopyShortcut(event: ShortcutEvent) {
   return (key === 'c' || key === 'x') && (event.ctrlKey || event.metaKey) && !event.altKey
 }
 
-// Linux apps in the desktop copy, cut, undo and select with Ctrl, which a Mac keyboard puts
-// on Cmd: Cmd plus a letter or digit is sent to the desktop as Ctrl plus that key.
 export function isMacCommandShortcut(event: ShortcutEvent, mac: boolean) {
   return mac && event.metaKey && !event.ctrlKey && !event.altKey && /^(Key[A-Z]|Digit\d)$/.test(event.code)
 }

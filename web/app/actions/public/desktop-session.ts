@@ -14,7 +14,6 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   let awaitedCopy: ((text: string) => void) | undefined
   let unsentCopy: string | undefined
   let mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
-  // Safari and Firefox only paste into a text field, so the paste shortcut briefly focuses this one.
   let pasteTarget = document.createElement('textarea')
   pasteTarget.setAttribute('aria-hidden', 'true')
   pasteTarget.tabIndex = -1
@@ -93,10 +92,6 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
 
   let pasteWithShift = false
 
-  // The desktop has its own clipboard. Keep it in step with the browser's both ways:
-  // copying in the desktop reaches the user's computer (the 'clipboard' event above), and
-  // clicking into the desktop hands it what the user copied outside, so a right-click Paste
-  // there works too, not only Ctrl+V. Reading needs a permission only Chromium can grant.
   async function syncClipboardIn() {
     let client = rfb
     if (!client || viewOnly || !navigator.clipboard?.readText) return
@@ -104,15 +99,12 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       let status = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })
       if (status.state === 'denied') return
       let text = await navigator.clipboard.readText()
-      // Only what the user copied outside since we last looked, so a copy made inside the
-      // desktop that could not reach the browser is not overwritten by older text.
       if (!text || text === browserClipboard || rfb !== client) return
       browserClipboard = text
       if (text === lastClipboard) return
       lastClipboard = text
       client.clipboardPasteFrom(text)
     } catch {
-      // Firefox and Safari do not let pages read the clipboard here; Ctrl+V still pastes.
     }
   }
 
@@ -121,12 +113,9 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     navigator.clipboard
       ?.writeText(text)
       .then(() => (browserClipboard = text))
-      // Safari writes the clipboard only during a click or key press: keep it for the next one.
       .catch(() => (unsentCopy = text))
   }
 
-  // Safari also wants the write to start inside the key press, before the desktop has said what
-  // was copied, so a copy shortcut starts one now and fills it in when the text arrives.
   function awaitCopy() {
     if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return
     let copied: string | undefined
@@ -187,14 +176,12 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   let onKeyDown = (event: KeyboardEvent) => {
     if (viewOnly) return
     if (isPasteShortcut(event)) {
-      // Let the browser paste, into the hidden field, instead of noVNC sending the keys.
       pasteWithShift = event.shiftKey
       event.stopPropagation()
       pasteTarget.value = ''
       pasteTarget.focus({ preventScroll: true })
       clearTimeout(refocusTimer)
       refocusTimer = setTimeout(() => {
-        // No paste came (nothing to paste): release the modifiers noVNC saw go down.
         if (document.activeElement === pasteTarget) {
           rfb?.sendKey(modifierKeysyms.control, 'ControlLeft', false)
           rfb?.sendKey(modifierKeysyms.superLeft, 'MetaLeft', false)
