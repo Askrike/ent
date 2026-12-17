@@ -38,13 +38,13 @@ func TestMessagesFromOtherSessionsShowWhoSentThem(t *testing.T) {
 	}
 }
 
-func TestAQueuedMessageFromAnotherSessionShowsItsText(t *testing.T) {
+func TestAQueuedMessageFromAnotherSessionIsNeverShownAsQueued(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{
 		"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-12-14T02:04:29Z",
 		"content": "<cross-session-message from=\"uds:/run/x.sock\" from-name=\"A1 ready\" from-mode=\"prompting\">\nsecond ping\n</cross-session-message>",
 	})
 	events := transcriptEvents(raw)
-	if len(events) != 1 || events[0].Text != "second ping" || events[0].From == nil || events[0].From.Sender != "A1 ready" {
+	if len(events) != 1 || events[0].Text != "" || events[0].From == nil || events[0].From.Kind != "session" {
 		t.Fatalf("events %+v", events)
 	}
 }
@@ -73,5 +73,27 @@ func TestChannelMessagesFromTheEntAndBatPluginsBothShowAsUserMessages(t *testing
 	}
 	if _, _, ok := channelMessage("<channel source=\"plugin:other:other\">\nhello\n</channel>"); ok {
 		t.Fatal("another plugin's channel is not ent's")
+	}
+}
+
+func TestAPeerMessageTakenAsItsOwnTurnShowsWhoSentIt(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{
+		"type": "user", "uuid": "u9", "promptId": "p9", "timestamp": "2026-12-14T02:40:00Z",
+		"message": map[string]any{"role": "user", "content": "Another Claude session sent a message:\n<cross-session-message from=\"uds:/run/x.sock\" from-name=\"A1 ready\">\nfourth ping\n</cross-session-message>"},
+	})
+	events := transcriptEvents(raw)
+	if len(events) != 1 || events[0].Text != "fourth ping" || events[0].From == nil || events[0].From.Sender != "A1 ready" {
+		t.Fatalf("events %+v", events)
+	}
+}
+
+func TestUserEventsCarryTheirPromptID(t *testing.T) {
+	events := transcriptEvents([]byte(`{"type":"user","uuid":"u1","promptId":"p1","message":{"content":"hello"}}`))
+	if len(events) != 1 || events[0].PromptID != "p1" {
+		t.Fatalf("events %+v", events)
+	}
+	answer := transcriptEvents([]byte(`{"type":"assistant","uuid":"a1","promptId":"p1","message":{"content":[{"type":"text","text":"hi"}]}}`))
+	if len(answer) != 1 || answer[0].PromptID != "" {
+		t.Fatalf("assistant %+v", answer)
 	}
 }

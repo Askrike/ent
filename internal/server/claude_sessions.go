@@ -127,6 +127,7 @@ type transcriptLine struct {
 	LastPrompt       string          `json:"lastPrompt"`
 	Content          json.RawMessage `json:"content"`
 	Operation        string          `json:"operation"`
+	PromptID         string          `json:"promptId"`
 	Attachment       struct {
 		Type        string          `json:"type"`
 		Prompt      json.RawMessage `json:"prompt"`
@@ -527,6 +528,9 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 	add := func(e api.SessionEvent) {
 		e.ID = base + ":" + strconv.Itoa(len(events))
 		e.Time = at
+		if e.Kind == api.SessionUser {
+			e.PromptID = line.PromptID
+		}
 		events = append(events, e)
 	}
 	imageCount := 0
@@ -583,7 +587,9 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 		}
 		var text string
 		if json.Unmarshal(line.Message.Content, &text) == nil {
-			if e, ok := userTextEvent(text); ok {
+			if e, ok := peerMessageEvent(text); ok {
+				add(e)
+			} else if e, ok := userTextEvent(text); ok {
 				add(e)
 			}
 			return events
@@ -642,7 +648,7 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	at := line.Timestamp.UTC()
 	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
 	if peer, ok := peerMessageEvent(text); ok {
-		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: peer.Text, From: peer.From}}
+		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, From: peer.From}}
 	}
 	text = unwrapPastedContent(text)
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {

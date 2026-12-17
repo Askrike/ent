@@ -72,6 +72,7 @@ type SessionEvent struct {
 	Images    []SessionImage   `json:"images,omitempty"`
 	Removed   []string         `json:"removed,omitempty"`
 	From      *MessageFrom     `json:"from,omitempty"`
+	PromptID  string           `json:"promptId,omitempty"`
 }
 
 type MessageFrom struct {
