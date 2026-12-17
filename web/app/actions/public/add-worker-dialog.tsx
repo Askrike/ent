@@ -7,7 +7,7 @@ import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import type { JoinToken, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Meter, Spinner, namePattern } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, lowercaseInPlace, Meter, namePattern, Spinner } from './ui.tsx'
 
 const requirements = [
   'Linux, x86_64 or arm64',
@@ -135,7 +135,7 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
                 autocapitalize="off"
                 spellcheck={false}
                 mix={on('input', (event) => {
-                  group = event.currentTarget.value.toLowerCase().trim()
+                  group = lowercaseInPlace(event.currentTarget).trim()
                   handle.update()
                 })}
               />

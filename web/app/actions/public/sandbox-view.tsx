@@ -27,6 +27,7 @@ import {
   Dialog,
   ErrorText,
   InstallCli,
+  lowercaseInPlace,
   Meter,
   RenameDialog,
   Spinner,
@@ -1414,7 +1415,7 @@ function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
               pattern={namePattern} maxLength={40}
               title="Lowercase letters, digits and dashes, with at least one letter"
               mix={on('input', (event) => {
-                name = event.currentTarget.value.toLowerCase()
+                name = lowercaseInPlace(event.currentTarget)
                 prefillSetup()
                 handle.update()
               })}

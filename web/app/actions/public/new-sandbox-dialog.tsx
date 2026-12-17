@@ -24,7 +24,7 @@ import { Icon } from './icons.tsx'
 import { largestFixedSizeWithin, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex, slowAfterMs } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, lowercaseInPlace, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex, slowAfterMs, Spinner } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -410,7 +410,7 @@ export function NewSandboxDialog(
                 spellcheck={false}
                 autofocus={prefersAutofocus()}
                 mix={on('input', (event) => {
-                  name = event.currentTarget.value.toLowerCase()
+                  name = lowercaseInPlace(event.currentTarget)
                   handle.update()
                 })}
               />

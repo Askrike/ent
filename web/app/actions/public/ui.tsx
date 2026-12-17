@@ -292,6 +292,16 @@ export function ConfirmDialog(
   }
 }
 
+export function lowercaseInPlace(input: HTMLInputElement) {
+  let lower = input.value.toLowerCase()
+  if (lower !== input.value) {
+    let { selectionStart, selectionEnd } = input
+    input.value = lower
+    input.setSelectionRange(selectionStart, selectionEnd)
+  }
+  return lower
+}
+
 export function rovingIndex(key: string, index: number, count: number) {
   if (count === 0) return null
   if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count
