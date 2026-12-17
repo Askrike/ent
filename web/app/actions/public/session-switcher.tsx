@@ -122,6 +122,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   let cycleIndex = 0
   let cycleQuery: string | null = null
   let cycleBox: HTMLElement | null = null
+  let focusBeforeCycle: HTMLElement | null = null
 
   let claude = createClaudeSearch(() => {
     if (paletteOpen || cycling) handle.update()
@@ -206,6 +207,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function startCycle(step: number) {
     cycleSessions = recentSessions()
     if (cycleSessions.length === 0) return
+    focusBeforeCycle = document.activeElement instanceof HTMLElement ? document.activeElement : null
     cycling = true
     cycleQuery = null
     claude.reset()
@@ -256,12 +258,15 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function endCycle(commit: boolean) {
     if (!cycling) return
     let target = cycleResults().rows[cycleIndex]
+    let returnTo = cycleBox?.contains(document.activeElement) ? focusBeforeCycle : null
+    focusBeforeCycle = null
     cycling = false
     cycleSessions = []
     cycleQuery = null
     claude.reset()
     handle.update()
     if (commit) go(target)
+    else if (returnTo) handle.queueTask(() => returnTo.isConnected && returnTo.focus({ preventScroll: true }))
   }
 
   function labelSessionsLink() {
