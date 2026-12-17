@@ -2044,6 +2044,9 @@ a.tab {
   .dialog-header {
     padding-top: 12px;
   }
+  .dialog-description {
+    display: none;
+  }
   .dialog-body {
     padding-top: 8px;
     padding-bottom: 12px;
