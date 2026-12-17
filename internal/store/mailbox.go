@@ -188,12 +188,13 @@ func (s *Store) DeleteClaudeSession(ctx context.Context, id string) error {
 
 type MessageRecord struct {
 	api.Message
-	Priority int
-	IdemKey  string
-	UserID   string
+	Priority      int
+	IdemKey       string
+	UserID        string
+	InterruptTurn string
 }
 
-const messageCols = `m.id, m.session_id, cs.sandbox_id, m.claude_id, m.seq, m.priority, m.source, m.kind, m.author, m.text, m.mode, COALESCE(m.run_id, ''), COALESCE(r.routine_id, ''), COALESCE(NULLIF(rt.title, ''), rt.name, ''), COALESCE(m.idem_key, ''), m.status, m.route, m.state_detail, m.error, m.reply, m.prompt_id, m.expires_at, m.created_at, m.delivered_at, m.answered_at, cs.user_id`
+const messageCols = `m.id, m.session_id, cs.sandbox_id, m.claude_id, m.seq, m.priority, m.source, m.kind, m.author, m.text, m.mode, COALESCE(m.run_id, ''), COALESCE(r.routine_id, ''), COALESCE(NULLIF(rt.title, ''), rt.name, ''), COALESCE(m.idem_key, ''), m.status, m.route, m.state_detail, m.error, m.reply, m.prompt_id, m.expires_at, m.created_at, m.delivered_at, m.answered_at, cs.user_id, m.interrupt_turn`
 
 const messageFrom = ` FROM messages m JOIN claude_sessions cs ON cs.id = m.session_id LEFT JOIN runs r ON r.id = m.run_id LEFT JOIN routines rt ON rt.id = r.routine_id`
 
@@ -202,7 +203,7 @@ func scanMessage(row interface{ Scan(...any) error }) (MessageRecord, error) {
 	var kind, mode, status string
 	var expires, delivered, answered sql.NullInt64
 	var created int64
-	err := row.Scan(&m.ID, &m.SessionKey, &m.SandboxID, &m.ClaudeID, &m.Seq, &m.Priority, &m.Source, &kind, &m.Author, &m.Text, &mode, &m.RunID, &m.RoutineID, &m.RoutineName, &m.IdemKey, &status, &m.Route, &m.StateDetail, &m.Error, &m.Reply, &m.PromptID, &expires, &created, &delivered, &answered, &m.UserID)
+	err := row.Scan(&m.ID, &m.SessionKey, &m.SandboxID, &m.ClaudeID, &m.Seq, &m.Priority, &m.Source, &kind, &m.Author, &m.Text, &mode, &m.RunID, &m.RoutineID, &m.RoutineName, &m.IdemKey, &status, &m.Route, &m.StateDetail, &m.Error, &m.Reply, &m.PromptID, &expires, &created, &delivered, &answered, &m.UserID, &m.InterruptTurn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, ErrNotFound
 	}
@@ -240,10 +241,6 @@ func (s *Store) SessionMessages(ctx context.Context, sessionID string, recent in
 	}
 	done, err := s.queryMessages(ctx, s.db, `WHERE m.session_id = ? AND m.status NOT IN ('pending','delivering') ORDER BY m.seq DESC LIMIT ?`, sessionID, recent)
 	return append(open, done...), err
-}
-
-func (s *Store) NextMessage(ctx context.Context, sessionID string) (MessageRecord, error) {
-	return scanMessage(s.db.QueryRowContext(ctx, `SELECT `+messageCols+messageFrom+` WHERE m.session_id = ? AND m.status IN ('pending','delivering') ORDER BY CASE m.status WHEN 'delivering' THEN 0 ELSE 1 END, m.priority DESC, m.seq LIMIT 1`, sessionID))
 }
 
 func (s *Store) OpenMessageCount(ctx context.Context, sessionID string) (int, error) {
@@ -294,9 +291,9 @@ func insertMessage(ctx context.Context, tx queryer, m MessageRecord) (string, bo
 	if status == "" {
 		status = api.MessagePending
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO messages (id, session_id, claude_id, seq, priority, source, kind, author, text, mode, run_id, idem_key, status, route, expires_at, created_at, delivered_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ID, m.SessionKey, m.ClaudeID, seq, m.Priority, m.Source, string(m.Kind), m.Author, m.Text, string(m.Mode), nullableString(m.RunID), nullableString(m.IdemKey), string(status), m.Route, nullableTime(m.ExpiresAt), m.CreatedAt.Unix(), nullableTime(m.DeliveredAt))
+	_, err := tx.ExecContext(ctx, `INSERT INTO messages (id, session_id, claude_id, seq, priority, source, kind, author, text, mode, run_id, idem_key, status, route, expires_at, created_at, delivered_at, interrupt_turn)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.SessionKey, m.ClaudeID, seq, m.Priority, m.Source, string(m.Kind), m.Author, m.Text, string(m.Mode), nullableString(m.RunID), nullableString(m.IdemKey), string(status), m.Route, nullableTime(m.ExpiresAt), m.CreatedAt.Unix(), nullableTime(m.DeliveredAt), m.InterruptTurn)
 	return m.ID, err == nil, err
 }
 
@@ -322,13 +319,22 @@ func (s *Store) MarkMessageDelivering(ctx context.Context, id string) (bool, err
 	return n == 1, nil
 }
 
-func (s *Store) HurryMessage(ctx context.Context, id string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE messages SET mode = 'interrupt', priority = 1, state_detail = '' WHERE id = ? AND status = 'pending'`, id)
+func (s *Store) OpenMessages(ctx context.Context, sessionID string) ([]MessageRecord, error) {
+	return s.queryMessages(ctx, s.db, `WHERE m.session_id = ? AND m.status IN ('pending','delivering') ORDER BY m.seq`, sessionID)
+}
+
+func (s *Store) HurryPersonMessages(ctx context.Context, sessionID, turn string) (int, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE messages SET mode = 'interrupt', priority = 1, interrupt_turn = ?, state_detail = '' WHERE session_id = ? AND status = 'pending' AND kind = 'person'`, turn, sessionID)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	n, _ := res.RowsAffected()
-	return n == 1, nil
+	return int(n), nil
+}
+
+func (s *Store) NoteMessageDetail(ctx context.Context, id, detail string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE messages SET state_detail = ? WHERE id = ? AND status IN ('pending','delivering')`, detail, id)
+	return err
 }
 
 func (s *Store) MarkMessageWaiting(ctx context.Context, id, detail string) error {
@@ -382,6 +388,10 @@ func (s *Store) FinishMessage(ctx context.Context, id string, status api.Message
 
 func (s *Store) MessageByPrompt(ctx context.Context, sessionID, promptID string) (MessageRecord, error) {
 	return scanMessage(s.db.QueryRowContext(ctx, `SELECT `+messageCols+messageFrom+` WHERE m.session_id = ? AND m.prompt_id = ? LIMIT 1`, sessionID, promptID))
+}
+
+func (s *Store) MessagesByPrompt(ctx context.Context, sessionID, promptID string) ([]MessageRecord, error) {
+	return s.queryMessages(ctx, s.db, `WHERE m.session_id = ? AND m.prompt_id = ? ORDER BY m.seq`, sessionID, promptID)
 }
 
 func (s *Store) MessageByText(ctx context.Context, sessionID, text string) (MessageRecord, error) {

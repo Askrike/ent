@@ -98,6 +98,7 @@ type Server struct {
 	logins          loginRequests
 	apps            appsState
 	secrets         secretRequests
+	deliverHook     func(api.DeliverRequest) (api.DeliverResult, error)
 	slack           slackState
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map

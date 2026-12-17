@@ -789,6 +789,7 @@ func (s *Server) routineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hooks/{token}", s.handleRetiredHook)
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/messages", s.sandboxAuth(s.sharedWith(rightView, s.handleListMessages)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleSendMessage))))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/now", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleSendWaitingNow))))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}", s.sandboxAuth(s.sharedWith(rightUse, s.handleCancelMessage)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/resend", s.sandboxAuth(s.sharedWith(rightUse, s.handleResendMessage)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/now", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleSendMessageNow))))

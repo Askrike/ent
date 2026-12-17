@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -99,14 +100,18 @@ func (s *Server) enqueueMessage(ctx context.Context, sess store.SessionRecord, o
 	}, IdemKey: o.idemKey}
 	if o.mode == api.DeliverInterrupt {
 		m.Priority = 1
+		m.InterruptTurn = turnToInterrupt(sess, now)
 	}
 	if m.ExpiresAt == nil && o.kind != api.KindRoutine {
 		exp := now.Add(personMessageTTL)
 		m.ExpiresAt = &exp
 	}
-	id, _, err := s.store.InsertMessage(ctx, m)
+	id, created, err := s.store.InsertMessage(ctx, m)
 	if err != nil {
 		return store.MessageRecord{}, err
+	}
+	if created && o.mode == api.DeliverInterrupt && o.kind == api.KindPerson {
+		s.store.HurryPersonMessages(ctx, sess.ID, m.InterruptTurn)
 	}
 	s.kickDelivery(ctx, sess.ID)
 	s.publishMessage(ctx, id)
@@ -140,16 +145,146 @@ func (s *Server) deliverJob(ctx context.Context, payload []byte) (jobOutcome, er
 	return jobWait(time.Now(), "more messages"), nil
 }
 
-func (s *Server) waitDelivery(ctx context.Context, m store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
-	s.store.MarkMessageWaiting(ctx, m.ID, detail)
-	if m.StateDetail != detail {
-		s.publishMessage(ctx, m.ID)
-		if m.RunID != "" {
-			s.store.SetRunDetail(ctx, m.RunID, detail)
-			s.publishRun(ctx, m.RunID)
-		}
+func (s *Server) waitDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
+	for _, m := range batch {
+		s.store.MarkMessageWaiting(ctx, m.ID, detail)
+		s.noteDetail(ctx, m, detail, m.Status != api.MessagePending)
 	}
 	return jobWait(time.Now().Add(d), detail), false, nil
+}
+
+func (s *Server) holdDelivery(ctx context.Context, batch []store.MessageRecord, detail string, d time.Duration) (jobOutcome, bool, error) {
+	for _, m := range batch {
+		s.store.NoteMessageDetail(ctx, m.ID, detail)
+		s.noteDetail(ctx, m, detail, false)
+	}
+	return jobWait(time.Now().Add(d), detail), false, nil
+}
+
+func (s *Server) noteDetail(ctx context.Context, m store.MessageRecord, detail string, moved bool) {
+	if m.StateDetail == detail && !moved {
+		return
+	}
+	s.publishMessage(ctx, m.ID)
+	if m.RunID != "" {
+		s.store.SetRunDetail(ctx, m.RunID, detail)
+		s.publishRun(ctx, m.RunID)
+	}
+}
+
+func batchable(m store.MessageRecord) bool {
+	return m.Kind == api.KindPerson && !claudelive.IsSlashCommand(m.Text)
+}
+
+func goesBefore(a, b store.MessageRecord) bool {
+	if a.Priority != b.Priority {
+		return a.Priority > b.Priority
+	}
+	if (a.Kind == api.KindPerson) != (b.Kind == api.KindPerson) {
+		return a.Kind == api.KindPerson
+	}
+	return a.Seq < b.Seq
+}
+
+func batchFrom(waiting []store.MessageRecord) []store.MessageRecord {
+	if len(waiting) == 0 {
+		return nil
+	}
+	head := waiting[0]
+	for _, m := range waiting[1:] {
+		if goesBefore(m, head) {
+			head = m
+		}
+	}
+	if !batchable(head) {
+		return []store.MessageRecord{head}
+	}
+	var batch []store.MessageRecord
+	for _, m := range waiting {
+		if m.Kind != api.KindPerson {
+			continue
+		}
+		if !batchable(m) {
+			if len(batch) > 0 {
+				break
+			}
+			continue
+		}
+		batch = append(batch, m)
+	}
+	return batch
+}
+
+func batchText(batch []store.MessageRecord) string {
+	texts := make([]string, len(batch))
+	for i, m := range batch {
+		texts[i] = m.Text
+	}
+	return strings.Join(texts, "\n\n")
+}
+
+func (s *Server) nextBatch(ctx context.Context, sessionID string) ([]store.MessageRecord, error) {
+	open, err := s.store.OpenMessages(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	var sending, waiting []store.MessageRecord
+	for _, m := range open {
+		switch {
+		case m.Status == api.MessageDelivering:
+			sending = append(sending, m)
+		case m.ExpiresAt != nil && now.After(*m.ExpiresAt):
+			s.expireMessage(ctx, m)
+		default:
+			waiting = append(waiting, m)
+		}
+	}
+	if len(sending) > 0 {
+		return sending, nil
+	}
+	return batchFrom(waiting), nil
+}
+
+func (s *Server) sendingBatch(ctx context.Context, sessionID string) []store.MessageRecord {
+	open, _ := s.store.OpenMessages(ctx, sessionID)
+	var sending []store.MessageRecord
+	for _, m := range open {
+		if m.Status == api.MessageDelivering {
+			sending = append(sending, m)
+		}
+	}
+	return sending
+}
+
+func (s *Server) batchOf(ctx context.Context, m store.MessageRecord) []store.MessageRecord {
+	if m.Status != api.MessageDelivering {
+		return []store.MessageRecord{m}
+	}
+	batch := s.sendingBatch(ctx, m.SessionKey)
+	for _, member := range batch {
+		if member.ID == m.ID {
+			return batch
+		}
+	}
+	return []store.MessageRecord{m}
+}
+
+func (s *Server) batchByText(ctx context.Context, sessionID, text string) []store.MessageRecord {
+	if sending := s.sendingBatch(ctx, sessionID); len(sending) > 1 && batchText(sending) == text {
+		return sending
+	}
+	m, err := s.store.MessageByText(ctx, sessionID, text)
+	if err != nil {
+		return nil
+	}
+	return []store.MessageRecord{m}
+}
+
+func (s *Server) failBatch(ctx context.Context, batch []store.MessageRecord, reason string, agent bool) {
+	for _, m := range batch {
+		s.failMessage(ctx, m, reason, agent)
+	}
 }
 
 func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome, bool, error) {
@@ -160,21 +295,16 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	if err != nil {
 		return jobDone(), false, err
 	}
-	m, err := s.store.NextMessage(ctx, sessionID)
-	if errors.Is(err, store.ErrNotFound) {
-		return jobDone(), false, nil
-	}
+	batch, err := s.nextBatch(ctx, sessionID)
 	if err != nil {
 		return jobDone(), false, err
 	}
-	now := time.Now().UTC()
-	if m.Status == api.MessagePending && m.ExpiresAt != nil && now.After(*m.ExpiresAt) {
-		s.expireMessage(ctx, m)
-		return jobDone(), true, nil
+	if len(batch) == 0 {
+		return jobDone(), false, nil
 	}
 	rec, err := s.store.Sandbox(ctx, sess.SandboxID)
 	if errors.Is(err, store.ErrNotFound) {
-		s.failMessage(ctx, m, "the sandbox was deleted", false)
+		s.failBatch(ctx, batch, "the sandbox was deleted", false)
 		return jobDone(), true, nil
 	}
 	if err != nil {
@@ -183,62 +313,65 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	switch rec.State {
 	case api.SandboxRunning:
 	case api.SandboxStopped:
-		if m.StateDetail == "" {
-			s.store.MarkMessageWaiting(ctx, m.ID, "starting "+rec.Name)
-			s.publishMessage(ctx, m.ID)
-		}
 		if _, _, err := s.startSandbox(ctx, rec); err != nil {
-			return s.waitDelivery(ctx, m, s.failureFor(ctx, rec.UserID, "could not start "+rec.Name+": ", err), deliverWaitAgent)
+			return s.waitDelivery(ctx, batch, s.failureFor(ctx, rec.UserID, "could not start "+rec.Name+": ", err), deliverWaitAgent)
 		}
-		if m.RunID != "" {
-			s.markRunStartedSandbox(ctx, m.RunID, rec.ID)
+		for _, member := range batch {
+			if member.RunID != "" {
+				s.markRunStartedSandbox(ctx, member.RunID, rec.ID)
+			}
 		}
-		s.store.MarkMessageWaiting(ctx, m.ID, "starting "+rec.Name)
-		s.publishMessage(ctx, m.ID)
+		s.waitDelivery(ctx, batch, "starting "+rec.Name, 0)
 		rctx, cancel := context.WithTimeout(ctx, deliverReadyTimeout)
 		_, err := s.waitSandboxReady(rctx, rec.ID)
 		cancel()
 		if err != nil {
-			return s.waitDelivery(ctx, m, err.Error(), deliverWaitAgent)
+			return s.waitDelivery(ctx, batch, err.Error(), deliverWaitAgent)
 		}
 		return jobWait(time.Now(), ""), false, nil
 	case api.SandboxCreating, api.SandboxStarting:
-		return s.waitDelivery(ctx, m, "waiting for "+rec.Name+" to start", deliverWaitSandbox)
+		return s.waitDelivery(ctx, batch, "waiting for "+rec.Name+" to start", deliverWaitSandbox)
 	case api.SandboxStopping, api.SandboxMoving, api.SandboxPending:
-		return s.waitDelivery(ctx, m, rec.Name+" is "+string(rec.State), deliverWaitSandbox)
+		return s.waitDelivery(ctx, batch, rec.Name+" is "+string(rec.State), deliverWaitSandbox)
 	default:
-		return s.waitDelivery(ctx, m, rec.Name+" is "+string(rec.State), deliverWaitAgent)
+		return s.waitDelivery(ctx, batch, rec.Name+" is "+string(rec.State), deliverWaitAgent)
 	}
-	if ok, err := s.store.MarkMessageDelivering(ctx, m.ID); err != nil || !ok {
-		return jobWait(time.Now(), ""), false, err
+	for _, member := range batch {
+		ok, err := s.store.MarkMessageDelivering(ctx, member.ID)
+		if err != nil || !ok {
+			return jobWait(time.Now(), ""), false, err
+		}
+		if member.Status == api.MessagePending {
+			s.publishMessage(ctx, member.ID)
+		}
 	}
-	res, err := s.runDeliver(ctx, rec.ID, sess, m)
+	res, err := s.runDeliver(ctx, rec.ID, sess, batch)
 	if err != nil {
-		return s.waitDelivery(ctx, m, "waiting for the sandbox agent", deliverWaitAgent)
+		return s.waitDelivery(ctx, batch, "waiting for the sandbox agent", deliverWaitAgent)
 	}
 	switch res.Result {
 	case api.DeliverDelivered:
-		s.onDelivered(ctx, sess, m, res.Route, res.PromptID)
+		s.onDelivered(ctx, sess, batch, res.Route, res.PromptID)
 		return jobWait(time.Now().Add(deliverWaitBusy), "Claude is working"), false, nil
 	case api.DeliverAbsorbed:
-		s.failMessage(ctx, m, "merged into a turn typed in the terminal", false)
+		s.failBatch(ctx, batch, "merged into a turn typed in the terminal", false)
 		return jobWait(time.Now().Add(deliverWaitBusy), ""), false, nil
 	case api.DeliverUnseen:
-		s.failMessage(ctx, m, res.Reason, true)
+		s.failBatch(ctx, batch, res.Reason, true)
 		return jobWait(time.Now().Add(deliverWaitBusy), ""), false, nil
 	case api.DeliverNotRunning:
 		code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sess.ClaudeID, "", sess.SubagentModel), io.Discard)
 		switch {
 		case code == exitSessionMissing:
-			s.failMessage(ctx, m, "the session's transcript is gone", false)
+			s.failBatch(ctx, batch, "the session's transcript is gone", false)
 			return jobDone(), true, nil
 		case code == exitSessionRunning:
-			return s.waitDelivery(ctx, m, "starting Claude", time.Second)
+			return s.waitDelivery(ctx, batch, "starting Claude", time.Second)
 		case err != nil:
-			return s.waitDelivery(ctx, m, "could not start Claude: "+err.Error(), deliverWaitAgent)
+			return s.waitDelivery(ctx, batch, "could not start Claude: "+err.Error(), deliverWaitAgent)
 		}
 		s.sessionsChanged(rec.ID)
-		return s.waitDelivery(ctx, m, "starting Claude", deliverWaitStarting)
+		return s.waitDelivery(ctx, batch, "starting Claude", deliverWaitStarting)
 	default:
 		reason := res.Reason
 		if reason == "" {
@@ -248,7 +381,10 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		if strings.Contains(reason, "confirmed") {
 			d = 2 * time.Second
 		}
-		return s.waitDelivery(ctx, m, reason, d)
+		if res.Route != "" {
+			return s.holdDelivery(ctx, batch, reason, d)
+		}
+		return s.waitDelivery(ctx, batch, reason, d)
 	}
 }
 
@@ -271,8 +407,41 @@ func deliverScript(req api.DeliverRequest) string {
 	return fmt.Sprintf("printf %%s '%s' | base64 -d | ent-agent session deliver", base64.StdEncoding.EncodeToString(raw))
 }
 
-func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, m store.MessageRecord) api.DeliverRequest {
-	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: m.Text, Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: m.Mode == api.DeliverInterrupt}
+const (
+	busyTurn        = "busy"
+	freshTurnWindow = 3 * time.Second
+)
+
+func runningTurn(sess store.SessionRecord) string {
+	if sess.Idle {
+		return ""
+	}
+	return cmpOr(sess.TurnPromptID, busyTurn)
+}
+
+func turnToInterrupt(sess store.SessionRecord, now time.Time) string {
+	if sess.TurnMessageID != "" && sess.LastTurnAt != nil && now.Sub(*sess.LastTurnAt) < freshTurnWindow {
+		return ""
+	}
+	return runningTurn(sess)
+}
+
+func interruptsTurn(sess store.SessionRecord, batch []store.MessageRecord) bool {
+	current := runningTurn(sess)
+	if current == "" {
+		return false
+	}
+	for _, m := range batch {
+		if m.Mode == api.DeliverInterrupt && m.InterruptTurn == current {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, batch []store.MessageRecord) api.DeliverRequest {
+	m := batch[0]
+	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: batchText(batch), Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: interruptsTurn(sess, batch)}
 	if s.fromReminder(ctx, m) {
 		req.Kind, req.Routine = reminderKind, ""
 		req.Text = strings.TrimPrefix(strings.TrimPrefix(req.Text, unattendedPrefix), consultPrefix)
@@ -280,8 +449,11 @@ func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, m
 	return req
 }
 
-func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.SessionRecord, m store.MessageRecord) (api.DeliverResult, error) {
-	req := s.deliverRequest(ctx, sess, m)
+func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.SessionRecord, batch []store.MessageRecord) (api.DeliverResult, error) {
+	req := s.deliverRequest(ctx, sess, batch)
+	if s.deliverHook != nil {
+		return s.deliverHook(req)
+	}
 	ctx, cancel := context.WithTimeout(ctx, deliverExecTimeout)
 	defer cancel()
 	var out limitedBuffer
@@ -300,16 +472,47 @@ func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.Se
 	return res, nil
 }
 
-func (s *Server) onDelivered(ctx context.Context, sess store.SessionRecord, m store.MessageRecord, route, promptID string) {
-	if ok, _ := s.store.MarkMessageDelivered(ctx, m.ID, sess.ClaudeID, route, promptID, time.Now()); !ok {
+func (s *Server) onDelivered(ctx context.Context, sess store.SessionRecord, batch []store.MessageRecord, route, promptID string) {
+	now := time.Now()
+	delivered := false
+	for _, m := range batch {
+		if ok, _ := s.store.MarkMessageDelivered(ctx, m.ID, sess.ClaudeID, route, promptID, now); !ok {
+			continue
+		}
+		delivered = true
+		s.publishMessage(ctx, m.ID)
+		if m.RunID != "" {
+			s.runDelivered(ctx, m.RunID)
+		}
+	}
+	if !delivered {
 		return
 	}
-	s.store.SetSessionTurn(ctx, sess.ID, promptID, string(m.Kind), m.ID, humanTurnText(m))
-	s.publishMessage(ctx, m.ID)
+	head := batch[0]
+	turn := head
+	turn.Text = batchText(batch)
+	s.store.SetSessionTurn(ctx, sess.ID, promptID, string(head.Kind), head.ID, humanTurnText(turn))
 	s.sessionsChanged(sess.SandboxID)
-	if m.RunID != "" {
-		s.runDelivered(ctx, m.RunID)
+}
+
+func (s *Server) sendWaitingNow(ctx context.Context, sess store.SessionRecord) ([]store.MessageRecord, error) {
+	n, err := s.store.HurryPersonMessages(ctx, sess.ID, turnToInterrupt(sess, time.Now()))
+	if err != nil || n == 0 {
+		return nil, err
 	}
+	s.kickDelivery(ctx, sess.ID)
+	open, err := s.store.OpenMessages(ctx, sess.ID)
+	if err != nil {
+		return nil, err
+	}
+	var hurried []store.MessageRecord
+	for _, m := range open {
+		if m.Status == api.MessagePending && m.Kind == api.KindPerson {
+			hurried = append(hurried, m)
+			s.publishMessage(ctx, m.ID)
+		}
+	}
+	return hurried, nil
 }
 
 func (s *Server) expireMessage(ctx context.Context, m store.MessageRecord) {
@@ -405,27 +608,28 @@ func (s *Server) openRunsOf(ctx context.Context, sessionID string) []store.RunRe
 }
 
 func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord, ev api.HookEvent) {
-	var m store.MessageRecord
-	var err error
+	var batch []store.MessageRecord
 	if id := channelMessageID(ev.Prompt); id != "" {
-		m, err = s.store.Message(ctx, id)
-		if err == nil && m.SessionKey != sess.ID {
-			err = store.ErrNotFound
+		if m, err := s.store.Message(ctx, id); err == nil && m.SessionKey == sess.ID {
+			batch = s.batchOf(ctx, m)
 		}
 	} else {
-		m, err = s.store.MessageByText(ctx, sess.ID, strings.TrimSpace(ev.Prompt))
+		batch = s.batchByText(ctx, sess.ID, strings.TrimSpace(unwrapPastedContent(ev.Prompt)))
 	}
-	if err != nil {
+	if len(batch) == 0 {
 		s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, "terminal", "", ev.Prompt)
 		return
 	}
-	s.store.SetMessagePrompt(ctx, m.ID, ev.PromptID)
+	for _, m := range batch {
+		s.store.SetMessagePrompt(ctx, m.ID, ev.PromptID)
+	}
+	m := batch[0]
 	if m.Status == api.MessageDelivering || m.Status == api.MessagePending {
 		route := "paste"
 		if channelMessageID(ev.Prompt) != "" {
 			route = "channel"
 		}
-		s.onDelivered(ctx, sess, m, route, ev.PromptID)
+		s.onDelivered(ctx, sess, batch, route, ev.PromptID)
 		return
 	}
 	s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, string(m.Kind), m.ID, humanTurnText(m))
@@ -437,7 +641,26 @@ func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev
 	if err != nil && sess.TurnMessageID != "" && (ev.PromptID == "" || sess.TurnPromptID == "" || sess.TurnPromptID == ev.PromptID) {
 		m, err = s.store.Message(ctx, sess.TurnMessageID)
 	}
-	if err == nil && m.Status == api.MessageDelivered {
+	if err == nil {
+		s.answerTurn(ctx, sess, m, ev)
+	}
+	if humanTurn(sess) {
+		s.store.CloseAnswerWindows(ctx, sess.ID)
+	}
+	s.kickDelivery(ctx, sess.ID)
+}
+
+func (s *Server) answerTurn(ctx context.Context, sess store.SessionRecord, turn store.MessageRecord, ev api.HookEvent) {
+	batch := []store.MessageRecord{turn}
+	if turn.PromptID != "" {
+		if members, err := s.store.MessagesByPrompt(ctx, sess.ID, turn.PromptID); err == nil && len(members) > 0 {
+			batch = members
+		}
+	}
+	for _, m := range batch {
+		if m.Status != api.MessageDelivered {
+			continue
+		}
 		if ok, _ := s.store.MarkMessageAnswered(ctx, m.ID, clip(ev.LastAssistantMessage, 20000), time.Now()); ok {
 			s.publishMessage(ctx, m.ID)
 			if m.Kind == api.KindSlack {
@@ -449,10 +672,6 @@ func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev
 			}
 		}
 	}
-	if humanTurn(sess) {
-		s.store.CloseAnswerWindows(ctx, sess.ID)
-	}
-	s.kickDelivery(ctx, sess.ID)
 }
 
 func (s *Server) quietPassedRun(ctx context.Context, sess store.SessionRecord, runID string) {

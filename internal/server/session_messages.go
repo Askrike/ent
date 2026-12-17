@@ -191,17 +191,14 @@ func (s *Server) handleSendMessageNow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	hurried, err := s.store.HurryMessage(r.Context(), m.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if !hurried {
+	if m.Status != api.MessagePending {
 		writeError(w, http.StatusConflict, tooLateToCancel(m.Status))
 		return
 	}
-	s.kickDelivery(r.Context(), sess.ID)
-	s.publishMessage(r.Context(), m.ID)
+	if _, err := s.sendWaitingNow(r.Context(), sess); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	now, err := s.store.Message(r.Context(), m.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -209,6 +206,19 @@ func (s *Server) handleSendMessageNow(w http.ResponseWriter, r *http.Request) {
 	}
 	view := shownMessage(now)
 	writeJSON(w, http.StatusOK, api.SendResult{Message: &view})
+}
+
+func (s *Server) handleSendWaitingNow(w http.ResponseWriter, r *http.Request) {
+	_, sess, ok := s.messageTarget(w, r)
+	if !ok {
+		return
+	}
+	hurried, err := s.sendWaitingNow(r.Context(), sess)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.messageViews(r.Context(), hurried))
 }
 
 func (s *Server) handleResendMessage(w http.ResponseWriter, r *http.Request) {

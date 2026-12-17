@@ -47,6 +47,7 @@ var memberRoutes = map[string]string{
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/messages":              "rightUse",
 	"DELETE /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}":      "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/resend": "rightUse",
+	"POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/now":          "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/now":    "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/input":                 "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/interrupt":             "rightUse",

@@ -1,0 +1,284 @@
+package server
+
+import (
+	"testing"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+)
+
+type fakeDeliverer struct {
+	requests []api.DeliverRequest
+	answer   api.DeliverResult
+}
+
+func (f *fakeDeliverer) deliver(req api.DeliverRequest) (api.DeliverResult, error) {
+	f.requests = append(f.requests, req)
+	return f.answer, nil
+}
+
+func (f *fakeDeliverer) last(t *testing.T) api.DeliverRequest {
+	t.Helper()
+	if len(f.requests) == 0 {
+		t.Fatal("nothing was delivered")
+	}
+	return f.requests[len(f.requests)-1]
+}
+
+func mailboxFixture(t *testing.T) (*Server, store.SessionRecord, *fakeDeliverer) {
+	t.Helper()
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	rec := addSizedSandbox(t, s, alice.ID, "sbmail", "node", api.SandboxRunning)
+	sess, err := s.ensureSession(t.Context(), rec, confirmClaudeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeDeliverer{answer: api.DeliverResult{Result: api.DeliverDelivered, Route: "paste", PromptID: "p-batch"}}
+	s.deliverHook = agent.deliver
+	return s, sess, agent
+}
+
+func queueMessage(t *testing.T, s *Server, sess store.SessionRecord, text string, kind api.MessageKind, source string) store.MessageRecord {
+	t.Helper()
+	m, err := s.enqueueMessage(t.Context(), sess, outgoing{text: text, kind: kind, source: source, author: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func busyOn(t *testing.T, s *Server, sess store.SessionRecord, promptID string) store.SessionRecord {
+	t.Helper()
+	if err := s.store.SetSessionTurn(t.Context(), sess.ID, promptID, "terminal", "", "work"); err != nil {
+		t.Fatal(err)
+	}
+	return reload(t, s, sess)
+}
+
+func reload(t *testing.T, s *Server, sess store.SessionRecord) store.SessionRecord {
+	t.Helper()
+	fresh, err := s.store.Session(t.Context(), sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fresh
+}
+
+func statusOf(t *testing.T, s *Server, id string) store.MessageRecord {
+	t.Helper()
+	m, err := s.store.Message(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func deliverOnce(t *testing.T, s *Server, sess store.SessionRecord) {
+	t.Helper()
+	if _, _, err := s.deliverNext(t.Context(), sess.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEverythingPeopleQueuedGoesAsOneTurnAndRoutinesKeepTheirOwn(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	busyOn(t, s, sess, "p-work")
+	first := queueMessage(t, s, sess, "fix the header", api.KindPerson, "dashboard")
+	routine := queueMessage(t, s, sess, "nightly check", api.KindRoutine, "routine")
+	second := queueMessage(t, s, sess, "and the footer", api.KindPerson, "api")
+	third := queueMessage(t, s, sess, "then run tests", api.KindPerson, "dashboard")
+	s.store.SetSessionIdle(t.Context(), sess.ID, true)
+
+	deliverOnce(t, s, sess)
+	req := agent.last(t)
+	if req.Text != "fix the header\n\nand the footer\n\nthen run tests" || req.MessageID != first.ID || req.Kind != string(api.KindPerson) || req.Interrupt {
+		t.Fatalf("batch delivered as %+v", req)
+	}
+	for _, id := range []string{first.ID, second.ID, third.ID} {
+		if m := statusOf(t, s, id); m.Status != api.MessageDelivered || m.PromptID != "p-batch" {
+			t.Fatalf("%s is %s with prompt %q", m.Text, m.Status, m.PromptID)
+		}
+	}
+	if m := statusOf(t, s, routine.ID); m.Status != api.MessagePending {
+		t.Fatalf("routine message is %s", m.Status)
+	}
+	if fresh := reload(t, s, sess); fresh.TurnMessageID != first.ID || fresh.TurnPromptID != "p-batch" {
+		t.Fatalf("turn %+v", fresh)
+	}
+
+	s.onTurnStopped(t.Context(), reload(t, s, sess), api.HookEvent{PromptID: "p-batch", LastAssistantMessage: "done"})
+	for _, id := range []string{first.ID, second.ID, third.ID} {
+		if m := statusOf(t, s, id); m.Status != api.MessageAnswered {
+			t.Fatalf("%s is %s after the turn ended", m.Text, m.Status)
+		}
+	}
+
+	agent.answer.PromptID = "p-routine"
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "nightly check" || req.MessageID != routine.ID {
+		t.Fatalf("routine delivered as %+v", req)
+	}
+}
+
+func TestASlashCommandIsNeverMergedIntoOtherText(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	queueMessage(t, s, sess, "/compact", api.KindPerson, "dashboard")
+	queueMessage(t, s, sess, "then continue", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "/compact" {
+		t.Fatalf("delivered %q", req.Text)
+	}
+	agent.answer.PromptID = "p2"
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "then continue" {
+		t.Fatalf("delivered %q", req.Text)
+	}
+}
+
+func TestInterruptAndSendStopsTheTurnRunningWhenPressed(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	sess = busyOn(t, s, sess, "p-long")
+	queueMessage(t, s, sess, "stop, do this instead", api.KindPerson, "dashboard")
+	queueMessage(t, s, sess, "and this", api.KindPerson, "dashboard")
+	hurried, err := s.sendWaitingNow(t.Context(), sess)
+	if err != nil || len(hurried) != 2 {
+		t.Fatalf("hurried %d: %v", len(hurried), err)
+	}
+	deliverOnce(t, s, sess)
+	req := agent.last(t)
+	if !req.Interrupt || req.Text != "stop, do this instead\n\nand this" {
+		t.Fatalf("delivered %+v", req)
+	}
+}
+
+func TestInterruptAndSendNeverStopsATurnThatStartedAfterThePress(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	sess = busyOn(t, s, sess, "p-long")
+	queueMessage(t, s, sess, "do this next", api.KindPerson, "dashboard")
+	if _, err := s.sendWaitingNow(t.Context(), sess); err != nil {
+		t.Fatal(err)
+	}
+	busyOn(t, s, sess, "p-routine-turn")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Interrupt {
+		t.Fatal("pressed Escape on a turn that began after Interrupt and send")
+	}
+}
+
+func TestSendNowAfterEntDeliveredTheQueuedBatchDoesNotEscape(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	busyOn(t, s, sess, "p-work")
+	first := queueMessage(t, s, sess, "AAA", api.KindPerson, "dashboard")
+	queueMessage(t, s, sess, "BBB", api.KindPerson, "dashboard")
+	last := queueMessage(t, s, sess, "CCC", api.KindPerson, "dashboard")
+	s.store.SetSessionIdle(t.Context(), sess.ID, true)
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.MessageID != first.ID || req.Interrupt {
+		t.Fatalf("batch %+v", req)
+	}
+
+	sess = reload(t, s, sess)
+	if m := statusOf(t, s, last.ID); m.Status != api.MessageDelivered {
+		t.Fatalf("CCC is %s", m.Status)
+	}
+	if hurried, _ := s.sendWaitingNow(t.Context(), sess); len(hurried) != 0 {
+		t.Fatalf("hurried %d already delivered messages", len(hurried))
+	}
+
+	late := queueMessage(t, s, sess, "DDD", api.KindPerson, "dashboard")
+	if _, err := s.sendWaitingNow(t.Context(), reload(t, s, sess)); err != nil {
+		t.Fatal(err)
+	}
+	if m := statusOf(t, s, late.ID); m.Mode != api.DeliverInterrupt || m.InterruptTurn != "" {
+		t.Fatalf("DDD recorded turn %q", m.InterruptTurn)
+	}
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Interrupt || req.Text != "DDD" {
+		t.Fatalf("pressed Escape on the turn ent had just started from the queue: %+v", req)
+	}
+}
+
+func TestSendingWithInterruptHurriesEverythingQueuedBeforeIt(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	sess = busyOn(t, s, sess, "p-long")
+	queueMessage(t, s, sess, "queued earlier", api.KindPerson, "dashboard")
+	if _, err := s.enqueueMessage(t.Context(), sess, outgoing{text: "now please", mode: api.DeliverInterrupt, kind: api.KindPerson, source: "api", author: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); !req.Interrupt || req.Text != "queued earlier\n\nnow please" {
+		t.Fatalf("delivered %+v", req)
+	}
+}
+
+func TestABatchClaudeMayHaveSeenIsFrozenAndCannotBeCancelled(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Route: "paste", Reason: "not confirmed yet"}
+	deliverOnce(t, s, sess)
+	held := statusOf(t, s, first.ID)
+	if held.Status != api.MessageDelivering {
+		t.Fatalf("pasted message is %s", held.Status)
+	}
+	if ok, err := s.cancelMessage(t.Context(), held, "cancelled by you"); err != nil || ok {
+		t.Fatalf("cancelled a message Claude may have: %v %v", ok, err)
+	}
+	if got := tooLateToCancel(held.Status); got != "Claude already has this message" {
+		t.Fatalf("too late says %q", got)
+	}
+	queueMessage(t, s, sess, "second", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "first" || req.MessageID != first.ID {
+		t.Fatalf("frozen batch changed: %+v", req)
+	}
+}
+
+func TestABatchNothingWasTypedForStaysOpenForNewMessages(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "first", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Reason: "Claude is working"}
+	deliverOnce(t, s, sess)
+	if m := statusOf(t, s, first.ID); m.Status != api.MessagePending || m.StateDetail != "Claude is working" {
+		t.Fatalf("waiting message is %s (%q)", m.Status, m.StateDetail)
+	}
+	second := queueMessage(t, s, sess, "second", api.KindPerson, "dashboard")
+	if ok, err := s.cancelMessage(t.Context(), statusOf(t, s, second.ID), "cancelled by you"); err != nil || !ok {
+		t.Fatalf("could not cancel a waiting message: %v %v", ok, err)
+	}
+	queueMessage(t, s, sess, "third", api.KindPerson, "dashboard")
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "first\n\nthird" {
+		t.Fatalf("delivered %q", req.Text)
+	}
+}
+
+func TestTheSubmitHookConfirmsAWholeBatch(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	first := queueMessage(t, s, sess, "one", api.KindPerson, "dashboard")
+	second := queueMessage(t, s, sess, "two", api.KindPerson, "dashboard")
+	agent.answer = api.DeliverResult{Result: api.DeliverWait, Route: "paste", Reason: "not confirmed yet"}
+	deliverOnce(t, s, sess)
+	s.onPromptSubmitted(t.Context(), reload(t, s, sess), api.HookEvent{Prompt: "one\n\ntwo", PromptID: "p-hook"})
+	for _, id := range []string{first.ID, second.ID} {
+		if m := statusOf(t, s, id); m.Status != api.MessageDelivered || m.PromptID != "p-hook" {
+			t.Fatalf("%s is %s (%q)", m.Text, m.Status, m.PromptID)
+		}
+	}
+}
+
+func TestExpiredMessagesAreLeftOutOfTheBatch(t *testing.T) {
+	s, sess, agent := mailboxFixture(t)
+	old := queueMessage(t, s, sess, "stale", api.KindPerson, "dashboard")
+	queueMessage(t, s, sess, "fresh", api.KindPerson, "dashboard")
+	if ok, err := s.store.FinishMessage(t.Context(), old.ID, api.MessageExpired, "test"); err != nil || !ok {
+		t.Fatal(err)
+	}
+	deliverOnce(t, s, sess)
+	if req := agent.last(t); req.Text != "fresh" {
+		t.Fatalf("delivered %q", req.Text)
+	}
+}
