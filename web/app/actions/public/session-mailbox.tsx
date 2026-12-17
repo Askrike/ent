@@ -282,7 +282,17 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     })
   })
 
+  function keepFocusIn(card: HTMLElement | null | undefined) {
+    if (!card?.isConnected) return
+    if (document.activeElement && document.activeElement !== document.body) return
+    let action = card.querySelector<HTMLButtonElement>('.routine-card-actions button:not(:disabled)')
+    if (action) return action.focus({ preventScroll: true })
+    card.tabIndex = -1
+    card.focus({ preventScroll: true })
+  }
+
   async function change(work: () => Promise<void>, failure: string) {
+    let card = document.activeElement?.closest<HTMLElement>('.routine-card')
     busy = true
     handle.update()
     try {
@@ -292,6 +302,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     }
     busy = false
     handle.update()
+    handle.queueTask(() => keepFocusIn(card))
   }
 
   function remove(id: string, failure: string) {
