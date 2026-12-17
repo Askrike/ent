@@ -157,7 +157,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
     void perform(pressed)
   }
 
-  function ActionButton(section: number, action: PageAction, extra?: string) {
+  function ActionButton(section: number, action: PageAction, extra?: string, label?: string) {
     let busy = pending === pendingActionKey(section, action)
     return (
       <button
@@ -166,6 +166,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
         class={buttonClass(action, extra)}
         disabled={action.disabled || pending !== null}
         aria-busy={busy ? 'true' : undefined}
+        aria-label={label}
         mix={on('click', (event) => press(section, action, event.currentTarget.form))}
       >
         {busy && <Spinner />}
@@ -194,7 +195,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
                 ))}
               </ul>
             )}
-            {choice.action && <div class="ext-choice-action">{ActionButton(section, choice.action, 'ext-choice-button')}</div>}
+            {choice.action && <div class="ext-choice-action">{ActionButton(section, choice.action, 'ext-choice-button', `${choice.action.label}: ${choice.title}`)}</div>}
           </div>
         ))}
       </div>
