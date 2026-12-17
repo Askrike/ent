@@ -54,6 +54,7 @@ var routePermissions = map[string]string{
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/archive":               api.PermSessionsWrite,
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/input":                 api.PermSessionsWrite,
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/interrupt":             api.PermSessionsWrite,
+	"POST /api/v1/sandboxes/{id}/sessions/{sid}/engine":                api.PermSessionsWrite,
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/keys":                  api.PermSessionsWrite,
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/messages":              api.PermSessionsWrite,
 	"DELETE /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}":      api.PermSessionsWrite,

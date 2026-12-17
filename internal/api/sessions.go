@@ -6,6 +6,7 @@ type ClaudeSession struct {
 	ID              string    `json:"id"`
 	SandboxID       string    `json:"sandboxId"`
 	SandboxName     string    `json:"sandboxName"`
+	Engine          string    `json:"engine,omitempty"`
 	Title           string    `json:"title"`
 	ParentID        string    `json:"parentId,omitempty"`
 	ParentSandboxID string    `json:"parentSandboxId,omitempty"`
@@ -137,6 +138,11 @@ type NewSession struct {
 	Parent         *ParentRef `json:"parent,omitempty"`
 	Wait           bool       `json:"wait,omitempty"`
 	TimeoutSeconds int        `json:"timeoutSeconds,omitempty"`
+	Engine         string     `json:"engine,omitempty"`
+}
+
+type SessionEngine struct {
+	Engine string `json:"engine"`
 }
 
 type ParentRef struct {

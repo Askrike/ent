@@ -704,6 +704,7 @@ export interface ClaudeSession {
   lastMessage?: string
   model?: string
   subagentModel?: string
+  engine?: string
   startedAt: string
   updatedAt: string
   tmux?: string

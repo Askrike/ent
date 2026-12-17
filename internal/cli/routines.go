@@ -12,7 +12,7 @@ import (
 )
 
 func sessionStartCmd() *cobra.Command {
-	var sandboxFlag, cwd, model, subagentModel string
+	var sandboxFlag, cwd, model, subagentModel, engine string
 	var wait bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -29,6 +29,9 @@ func sessionStartCmd() *cobra.Command {
 			if err := checkModel("--subagent-model", subagentModel); err != nil {
 				return err
 			}
+			if engine != "" && engine != "terminal" && engine != "acp" {
+				return fmt.Errorf("--engine must be terminal or acp")
+			}
 			ctx := cmd.Context()
 			c, err := mustClient()
 			if err != nil {
@@ -38,7 +41,7 @@ func sessionStartCmd() *cobra.Command {
 			if err != nil {
 				return withSandboxHint(err, "pass --sandbox")
 			}
-			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, SubagentModel: subagentModel, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
+			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, SubagentModel: subagentModel, Engine: engine, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
 			if err != nil {
 				return err
 			}
@@ -58,6 +61,7 @@ func sessionStartCmd() *cobra.Command {
 	f.StringVar(&subagentModel, "subagent-model", "", "model the session's subagents use, such as claude-opus-5-5")
 	f.BoolVarP(&wait, "wait", "w", false, "wait for Claude's answer and print it")
 	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
+	f.StringVar(&engine, "engine", "", "terminal (default) runs Claude Code in tmux; acp runs it over the Agent Client Protocol (experimental)")
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	return cmd
 }

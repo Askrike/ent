@@ -353,6 +353,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/archive", s.sandboxAuth(s.sharedWith(rightUse, s.handleArchiveSession)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/restore", s.sandboxAuth(s.sharedWith(rightUse, s.handleRestoreSession)))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}", s.sandboxAuth(s.handleDeleteSession))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/engine", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleSetSessionEngine))))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/keys", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleSessionKeys))))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/prompt", s.sandboxAuth(s.sharedWith(rightView, s.handleSessionPrompt)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/model", s.sandboxAuth(s.sharedWith(rightUse, s.handleSessionModel)))

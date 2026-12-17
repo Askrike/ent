@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Askrike/ent/internal/acp"
 	"github.com/Askrike/ent/internal/appsmcp"
 	"log/slog"
 	"os"
@@ -108,6 +109,8 @@ func main() {
 		}
 	case "session":
 		session(args[1:])
+	case "acp":
+		acpCommand(args[1:])
 	case "version":
 		fmt.Println(version.Version)
 	case selfupdate.InstallCommand:
@@ -118,7 +121,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ent-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: ent-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | acp <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -318,7 +321,7 @@ func session(args []string) {
 			fmt.Fprintln(os.Stderr, "ent-agent session status:", err)
 			os.Exit(1)
 		}
-		fmt.Println(string(line))
+		fmt.Println(string(acp.DefaultPaths().Overlay(line)))
 		return
 	}
 	if len(args) != 1 || args[0] != "deliver" {
@@ -333,6 +336,10 @@ func session(args []string) {
 	if err := claudelive.ValidateDeliver(req); err != nil {
 		fmt.Fprintln(os.Stderr, "ent-agent session deliver:", err)
 		os.Exit(2)
+	}
+	if res, ok := acp.DefaultPaths().Deliver(req); ok {
+		json.NewEncoder(os.Stdout).Encode(res)
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -46,6 +46,7 @@ import { watchAllSessions } from './all-sessions.ts'
 import { childrenOf, parentOf } from './session-family.ts'
 import { ResumeDialog } from './resume-dialog.tsx'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
+import { EngineSwitch } from './engine.tsx'
 import { reportSessionChange } from './shell-parts.tsx'
 import { ShareDialog } from './session-share.tsx'
 import { SessionTerminal } from './session-terminal.tsx'
@@ -1034,6 +1035,7 @@ export const SessionView = clientEntry(
                   {subagentLabel(session.subagentModel)}
                 </span>
               )}
+              {canUse && <EngineSwitch session={session} onSwitched={(engine) => { changeLocally({ engine: engine === 'acp' ? 'acp' : undefined, tmux: undefined }); refreshSoon(800) }} />}
               <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
                 <a class="origin-badge" href={routineHref({ id: session.origin.id || session.origin.name || '', name: '' })} title="This session was started by a routine">

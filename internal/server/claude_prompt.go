@@ -589,6 +589,9 @@ func (s *Server) handleSessionPrompt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.promptACP(w, r, rec, sid) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
 	pane, ok := s.livePane(ctx, w, rec.ID, sid)

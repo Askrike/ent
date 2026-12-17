@@ -13,7 +13,7 @@ import (
 const archivedSessionsDir = ".local/state/ent/archived-sessions"
 
 func stopSessionScript(sid string) string {
-	return fmt.Sprintf(`for p in "$HOME"/.claude/sessions/*.json; do
+	return acpStopScript(sid, false) + fmt.Sprintf(`for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] || continue

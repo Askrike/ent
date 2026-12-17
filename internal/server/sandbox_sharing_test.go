@@ -41,6 +41,7 @@ var memberRoutes = map[string]string{
 	"PUT /api/v1/sandboxes/{id}/sessions/{sid}/parent":                 "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/archive":               "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/restore":               "rightUse",
+	"POST /api/v1/sandboxes/{id}/sessions/{sid}/engine":                "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/keys":                  "rightUse",
 	"POST /api/v1/sandboxes/{id}/sessions/{sid}/model":                 "rightUse",
 	"PUT /api/v1/sandboxes/{id}/sessions/{sid}/subagent-model":         "rightUse",

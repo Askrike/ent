@@ -304,6 +304,14 @@ func (c *Client) ResumeSession(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/resume", nil, nil)
 }
 
+func (c *Client) ContinueWithACP(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/engine", api.SessionEngine{Engine: "acp"}, nil)
+}
+
+func (c *Client) ContinueInTerminal(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/engine", api.SessionEngine{Engine: "terminal"}, nil)
+}
+
 func (c *Client) MarkSessionRead(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/read", nil, nil)
 }

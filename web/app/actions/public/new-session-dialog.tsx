@@ -12,6 +12,7 @@ import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
 import { Dialog, ErrorText, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
+import { acpEnabled } from './engine.tsx'
 
 const home = '~'
 const otherFolder = '\u0000other'
@@ -177,10 +178,16 @@ function Picker(
   }
 }
 
+const engineChoices = [
+  { value: '', label: 'Terminal' },
+  { value: 'acp', label: 'ACP (experimental)' },
+]
+
 const shortcuts = {
   sandbox: { key: 'S', code: 'KeyS' },
   folder: { key: 'F', code: 'KeyF' },
   model: { key: 'M', code: 'KeyM' },
+  engine: { key: 'E', code: 'KeyE' },
   attach: { key: 'A', code: 'KeyA' },
 } satisfies Record<string, Shortcut>
 
@@ -234,6 +241,12 @@ export function NewSessionComposer(
   let customFolder = false
   let folderTouched = false
   let model = defaultModel ?? ''
+  let engine = ''
+  let engineChoosable = false
+  handle.queueTask(() => {
+    engineChoosable = acpEnabled()
+    if (engineChoosable) handle.update()
+  })
   let modelTouched = false
   let prompt = ''
   let pending = false
@@ -566,7 +579,7 @@ export function NewSessionComposer(
       try {
         let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
           method: 'POST',
-          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined },
+          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined, engine: engine || undefined },
         })
         booting = null
         return created
@@ -744,6 +757,22 @@ export function NewSessionComposer(
                   handle.update()
                 }}
               />
+              {engineChoosable && (
+                <Picker
+                  icon="plug"
+                  label="Engine"
+                  value={engine}
+                  choices={engineChoices}
+                  shortcut={shortcuts.engine}
+                  showShortcut={showShortcuts}
+                  disabled={slow}
+                  onChange={(next) => {
+                    engine = next
+                    afterPick()
+                    handle.update()
+                  }}
+                />
+              )}
             </div>
             <span class="ns-hint">
               <kbd>↵</kbd>

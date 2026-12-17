@@ -463,6 +463,12 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 			return err
 		}
 	}
+	if s.Engine == "acp" && s.Running {
+		if err := c.ContinueInTerminal(ctx, sandbox, s.ID); err != nil {
+			return err
+		}
+		s.Running = false
+	}
 	if !s.Running && len(req.args) > 0 {
 		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), firstNonEmpty(req.subagents, s.SubagentModel), req.background)
 	}
@@ -590,6 +596,8 @@ func sessionsCmd() *cobra.Command {
 		sessionActionCmd("stop <session-id>...", nil, "Stop sessions' Claude; a later message resumes them", "stopped %s", (*client.Client).StopSession),
 		sessionActionCmd("read <session-id>...", []string{"mark-read"}, "Mark sessions read, so they stop showing as unread in the dashboard", "marked %s read", (*client.Client).MarkSessionRead),
 		sessionActionCmd("interrupt <session-id>...", nil, "Interrupt the turn Claude is working on, like pressing Esc", "interrupted %s", (*client.Client).InterruptSession),
+		sessionActionCmd("acp <session-id>...", nil, "Continue sessions with the experimental ACP engine instead of Claude Code in tmux", "%s continues with ACP", (*client.Client).ContinueWithACP),
+		sessionActionCmd("terminal <session-id>...", nil, "Continue ACP sessions as Claude Code in tmux, so you can attach to them", "%s continues in the terminal", (*client.Client).ContinueInTerminal),
 		sessionStartCmd(),
 		sessionSendCmd(),
 	)

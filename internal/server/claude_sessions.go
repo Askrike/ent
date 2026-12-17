@@ -169,6 +169,7 @@ type liveSession struct {
 	WaitingFor string `json:"waitingFor"`
 	Tmux       string `json:"tmux"`
 	StartedAt  int64  `json:"startedAt"`
+	Engine     string `json:"engine"`
 }
 
 func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
@@ -241,6 +242,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			sessions[i].Working = ls.Status == "busy"
 			sessions[i].Waiting = ls.Status == "waiting" && !notices[sessions[i].ID]
 			sessions[i].Tmux = tmuxPane(ls.Tmux)
+			sessions[i].Engine = ls.Engine
 			if sessions[i].Waiting {
 				sessions[i].WaitingFor = ls.WaitingFor
 			}
@@ -1227,6 +1229,9 @@ func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "unsupported key "+strconv.Quote(key))
 			return
 		}
+	}
+	if s.keysACP(w, r, rec, sid, in.Keys) {
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()

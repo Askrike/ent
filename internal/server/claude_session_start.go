@@ -83,6 +83,7 @@ type launchOptions struct {
 	permissionMode string
 	disallowed     []string
 	name           string
+	engine         string
 }
 
 func (o launchOptions) flags() string {
@@ -158,7 +159,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := principalFrom(ctx).user
-	session, m, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
+	session, m, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel, engine: req.Engine}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
 	if err != nil {
 		writeFailure(w, err)
 		return
@@ -187,7 +188,7 @@ type sessionLaunch struct {
 
 func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
 	user := principalFrom(ctx).user
-	session, _, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
+	session, _, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel, engine: req.Engine}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
 	return session, err
 }
 
@@ -221,7 +222,11 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	if opts.permissionMode != "" && !validPermissionMode(opts.permissionMode) {
 		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid permission mode")
 	}
+	if !validEngine(opts.engine) {
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "engine must be terminal or acp")
+	}
 	now := time.Now().UTC()
+	messageID := newMessageID()
 	session := api.ClaudeSession{
 		ID:            newSessionID(),
 		SandboxID:     rec.ID,
@@ -235,6 +240,15 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 		Running:       true,
 		Working:       true,
 		Starting:      true,
+	}
+	if opts.engine == engineACP {
+		session.ID, session.Engine = "", engineACP
+		placeholder, _ := json.Marshal(session)
+		sid, err := s.startACPSession(ctx, rec.ID, acpStartRequest{Cwd: cwd, Prompt: prompt, MessageID: messageID, Model: opts.model, SubagentModel: opts.subagentModel, PermissionMode: opts.permissionMode, Placeholder: placeholder})
+		if err != nil {
+			return api.ClaudeSession{}, store.MessageRecord{}, err
+		}
+		session.ID = sid
 	}
 	if l.parent != nil {
 		parent, err := s.recordSessionParent(ctx, rec, session.ID, *l.parent)
@@ -253,21 +267,13 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	}
 	delivered := now
 	m := store.MessageRecord{Message: api.Message{
-		ID: newMessageID(), SessionKey: reg.ID, ClaudeID: session.ID, Source: cmpOr(l.origin, "dashboard"), Kind: cmpKind(l.kind), Author: l.author,
+		ID: messageID, SessionKey: reg.ID, ClaudeID: session.ID, Source: cmpOr(l.origin, "dashboard"), Kind: cmpKind(l.kind), Author: l.author,
 		Text: prompt, Mode: api.DeliverQueue, RunID: l.runID, Status: api.MessageDelivered, Route: "argument", CreatedAt: now, DeliveredAt: &delivered,
 	}, UserID: rec.UserID}
-	placeholder, _ := json.Marshal(session)
-	sctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
-	defer cancel()
-	code, err := s.runInSandbox(sctx, rec.ID, sessionStartScript(session.ID, cwd, prompt, opts, placeholder), io.Discard)
-	if code == exitFolderMissing {
-		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
-	}
-	if code == exitOutOfMemory {
-		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusConflict, fmt.Sprintf("%s is almost out of memory, so Claude would not start; stop some of its sessions or programs first", rec.Name))
-	}
-	if err != nil {
-		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadGateway, err.Error())
+	if opts.engine == engineACP {
+		m.Route = engineACP
+	} else if err := s.runSessionStart(ctx, rec, session, cwd, prompt, opts); err != nil {
+		return api.ClaudeSession{}, store.MessageRecord{}, err
 	}
 	if l.runID != "" {
 		id, err := s.store.InsertMessageForRun(ctx, l.runID, m)
@@ -282,6 +288,23 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	s.publishMessage(ctx, m.ID)
 	s.sessionsChanged(rec.ID)
 	return session, m, nil
+}
+
+func (s *Server) runSessionStart(ctx context.Context, rec store.SandboxRecord, session api.ClaudeSession, cwd, prompt string, opts launchOptions) error {
+	placeholder, _ := json.Marshal(session)
+	sctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
+	defer cancel()
+	code, err := s.runInSandbox(sctx, rec.ID, sessionStartScript(session.ID, cwd, prompt, opts, placeholder), io.Discard)
+	if code == exitFolderMissing {
+		return failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
+	}
+	if code == exitOutOfMemory {
+		return failWith(http.StatusConflict, fmt.Sprintf("%s is almost out of memory, so Claude would not start; stop some of its sessions or programs first", rec.Name))
+	}
+	if err != nil {
+		return failWith(http.StatusBadGateway, err.Error())
+	}
+	return nil
 }
 
 func cmpKind(k api.MessageKind) api.MessageKind {
@@ -370,6 +393,7 @@ PY
 )
 [ -d "$dir" ] || dir="$HOME"
 rm -f "$HOME/%[7]s/%[1]s"
+ent-agent acp stop --forget %[1]s >/dev/null 2>&1
 printf %%s '%[6]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
 touch "$state/%[1]s.starting" || exit 1
 %[4]s

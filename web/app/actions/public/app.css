@@ -13718,3 +13718,22 @@ video.file-media {
   gap: 6px 12px;
   margin-top: 24px;
 }
+
+.session-engine-switch {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.session-engine-switch:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.session-engine-switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

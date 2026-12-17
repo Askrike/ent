@@ -259,7 +259,7 @@ func (s *Server) handleResendMessage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleInterruptSession(w http.ResponseWriter, r *http.Request) {
 	rec, sid, ok := s.sessionTarget(w, r)
-	if !ok {
+	if !ok || s.interruptACP(w, r, rec, sid) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
