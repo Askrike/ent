@@ -271,6 +271,10 @@ func keepLaunchDetails(sessions, starting []api.ClaudeSession) {
 		launched[s.ID] = s
 	}
 	for i := range sessions {
+		launch, ok := launched[sessions[i].ID]
+		if ok && !launch.StartedAt.IsZero() && launch.StartedAt.Before(sessions[i].StartedAt) {
+			sessions[i].StartedAt = launch.StartedAt
+		}
 		if sessions[i].Model == "" {
 			sessions[i].Model = launched[sessions[i].ID].Model
 		}

@@ -729,3 +729,18 @@ func TestLaunchedSessionKeepsItsPromptBeforeTheTranscriptHasIt(t *testing.T) {
 		t.Fatalf("a launched session with no transcript yet lost its prompt: %+v", sessions)
 	}
 }
+
+func TestLaunchedSessionKeepsItsLaunchTimeOnceTheTranscriptStarts(t *testing.T) {
+	launched := time.Now().UTC().Truncate(time.Second)
+	firstLine := launched.Add(2 * time.Second).Format(time.RFC3339Nano)
+	parts := []string{
+		"",
+		"file 10 1796660000 -home-user/" + sid + ".jsonl\n" + `{"type":"user","timestamp":"` + firstLine + `","message":{"content":"hi"}}` + "\n",
+		"live\n",
+		"starting\n" + `{"id":"` + sid + `","firstPrompt":"hi","startedAt":"` + launched.Format(time.RFC3339) + `"}` + "\n",
+	}
+	sessions := parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || !sessions[0].StartedAt.Equal(launched) {
+		t.Fatalf("start time moved from the launch %v once the transcript began: %+v", launched, sessions)
+	}
+}
