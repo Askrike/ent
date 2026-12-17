@@ -1434,7 +1434,7 @@ export const SettingsView = clientEntry(
                     })
                   })}
                 >
-                  <input class="input mono" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _, not starting with a digit" style={{ width: '200px' }} aria-label="Key" />
+                  <input class="input mono env-key-input" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _, not starting with a digit" aria-label="Key" />
                   <input class="input mono" name="value" placeholder="value" style={{ flex: '1', minWidth: '200px' }} aria-label="Value" />
                   <label class="check">
                     <Switch
@@ -1588,7 +1588,7 @@ export const SettingsView = clientEntry(
                     })
                   })}
                 >
-                  <input class="input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} style={{ width: '280px' }} aria-label="Token name" />
+                  <input class="input token-name-input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} aria-label="Token name" />
                   <select class="select" name="expiresIn" aria-label="Expires" style={{ width: 'auto', flex: 'none' }}>
                     <option value="">Never expires</option>
                     <option value="7d">Expires in 7 days</option>

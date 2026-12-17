@@ -11160,6 +11160,22 @@ video.file-media {
   margin-top: 24px;
 }
 
+.env-key-input {
+  width: 200px;
+}
+
+.token-name-input {
+  width: 280px;
+}
+
+@media (max-width: 640px) {
+  .env-key-input,
+  .token-name-input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
 .apps-admin-hint {
   margin-top: 20px;
 }
