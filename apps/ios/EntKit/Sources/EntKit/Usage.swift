@@ -51,6 +51,36 @@ public enum Usage {
 }
 
 extension Sandbox {
+    public var isShared: Bool { !access.isEmpty }
+
+    public var canUse: Bool { access != "view" }
+
+    public var ownerName: String { owner.isEmpty ? "its owner" : owner }
+
+    public var sharedBadge: String? {
+        guard isShared else { return nil }
+        return "\(owner.isEmpty ? "shared" : owner) · \(access == "use" ? "can use" : "can view")"
+    }
+
+    public var sharedTitle: String? {
+        guard isShared else { return nil }
+        return "Shared with you by \(ownerName) · \(access == "use" ? "you can use it" : "you can watch it")."
+    }
+
+    public var sharedNote: String? {
+        guard isShared else { return nil }
+        if access == "use" {
+            return "You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, which run on \(ownerName)'s Claude subscription. Deleting, renaming, forking and sharing stay with the owner."
+        }
+        return "You can watch its desktop and Claude sessions, but not type, click, open the terminal or run anything."
+    }
+
+    public var leaveQuestion: String { "Leave \(name)?" }
+
+    public var leaveNote: String {
+        "You lose access to this sandbox until \(ownerName) shares it with you again. Nothing in it changes."
+    }
+
     public var offlineNote: String? {
         guard workerOffline else { return nil }
         if state == .stopped || state == .error {

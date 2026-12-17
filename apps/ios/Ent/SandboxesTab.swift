@@ -19,27 +19,19 @@ struct SandboxesTab: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    ForEach(sorted) { sandbox in
-                        NavigationLink(value: Route.sandbox(sandbox.id)) {
-                            SandboxRow(
-                                sandbox: sandbox,
-                                sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count,
-                                busy: account.busySandboxes.contains(sandbox.id),
-                                live: fleet.live[sandbox.id]
-                            ) {
-                                act { try await account.start(sandbox) }
-                            }
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            swipe(sandbox)
-                        }
-                    }
+                    ForEach(sorted.filter { !$0.isShared }, content: row)
                 } header: {
-                    if let summary = Usage.summary(of: account.sandboxes) {
+                    if let summary = Usage.summary(of: account.sandboxes.filter { !$0.isShared }) {
                         Text(summary)
                             .textCase(nil)
                             .monospacedDigit()
                             .accessibilityIdentifier("sandboxSummary")
+                    }
+                }
+                let shared = sorted.filter(\.isShared)
+                if !shared.isEmpty {
+                    Section("Shared with you") {
+                        ForEach(shared, content: row)
                     }
                 }
                 if !account.templates.isEmpty {
@@ -106,6 +98,22 @@ struct SandboxesTab: View {
         }
     }
 
+    private func row(_ sandbox: Sandbox) -> some View {
+        NavigationLink(value: Route.sandbox(sandbox.id)) {
+            SandboxRow(
+                sandbox: sandbox,
+                sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count,
+                busy: account.busySandboxes.contains(sandbox.id),
+                live: fleet.live[sandbox.id]
+            ) {
+                act { try await account.start(sandbox) }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            swipe(sandbox)
+        }
+    }
+
     private var sorted: [Sandbox] {
         account.sandboxes.sorted { lhs, rhs in
             if (lhs.state == .running) != (rhs.state == .running) { return lhs.state == .running }
@@ -115,7 +123,9 @@ struct SandboxesTab: View {
 
     @ViewBuilder
     private func swipe(_ sandbox: Sandbox) -> some View {
-        if sandbox.state == .running {
+        if !sandbox.canUse {
+            EmptyView()
+        } else if sandbox.state == .running {
             Button("Stop", systemImage: "stop.fill") { act { try await account.stop(sandbox) } }
                 .tint(Color.entWarning)
         } else if sandbox.state == .stopped || sandbox.state == .error {
@@ -191,6 +201,12 @@ struct SandboxRow: View {
                                 .lineLimit(1)
                         }
                     }
+                    if let badge = sandbox.sharedBadge {
+                        Label(badge, systemImage: "person.2")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -210,7 +226,7 @@ struct SandboxRow: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
-            if let start, !busy, sandbox.state == .stopped || sandbox.state == .error {
+            if let start, !busy, sandbox.canUse, sandbox.state == .stopped || sandbox.state == .error {
                 Button("Start", action: start)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -230,7 +246,9 @@ struct SandboxRow: View {
     }
 
     private var accessibilityText: String {
-        var parts = [sandbox.name, sandbox.state.label, detail]
+        var parts = [sandbox.name, sandbox.state.label]
+        if let badge = sandbox.sharedBadge { parts.append(badge) }
+        parts.append(detail)
         if let live, sandbox.state == .running { parts.append(live.summary) }
         return parts.joined(separator: ", ")
     }
@@ -519,6 +537,7 @@ struct SandboxDetailView: View {
     @State private var prompt: SandboxPrompt?
     @State private var promptText = ""
     @State private var confirmDelete = false
+    @State private var confirmLeave = false
     @State private var showAllSessions = false
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -571,6 +590,20 @@ struct SandboxDetailView: View {
         } message: {
             Text("Its disk, sessions and previews are gone for good.")
         }
+        .confirmationDialog(account.sandbox(sandboxId)?.leaveQuestion ?? "Leave this sandbox?", isPresented: $confirmLeave, titleVisibility: .visible) {
+            Button("Leave Sandbox", role: .destructive) {
+                guard let sandbox = account.sandbox(sandboxId) else { return }
+                act {
+                    try await account.leave(sandbox)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text(account.sandbox(sandboxId)?.leaveNote ?? "")
+        }
+        .task(id: sandboxId) {
+            if account.sandbox(sandboxId)?.isShared == true { await account.reloadSessions(sandboxId: sandboxId) }
+        }
         .task(id: account.sandbox(sandboxId)?.state) {
             await loadPorts()
         }
@@ -580,6 +613,18 @@ struct SandboxDetailView: View {
 
     private func content(_ sandbox: Sandbox) -> some View {
         List {
+            if let title = sandbox.sharedTitle, let note = sandbox.sharedNote {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(title, systemImage: sandbox.canUse ? "person.2" : "eye")
+                            .font(.subheadline.weight(.semibold))
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             Section {
                 HStack(spacing: 12) {
                     StateDot(state: sandbox.state)
@@ -656,38 +701,44 @@ struct SandboxDetailView: View {
                         withAnimation { showAllSessions.toggle() }
                     }
                 }
-                Button {
-                    composing = true
-                } label: {
-                    Label("New Session", systemImage: "square.and.pencil")
+                if sandbox.canUse {
+                    Button {
+                        composing = true
+                    } label: {
+                        Label("New Session", systemImage: "square.and.pencil")
+                    }
+                    .disabled(sandbox.state == .deleting)
                 }
-                .disabled(sandbox.state == .deleting)
             } header: {
                 Text("Sessions")
             }
-            Section {
-                let ports = previewPorts(sandbox)
-                if ports.isEmpty {
-                    Text(sandbox.state == .running ? "Nothing is listening on a port yet." : "Start the sandbox to see its ports.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(ports, id: \.port) { port in
-                    PortRow(port: port, opening: opening == port.port, running: sandbox.state == .running) {
-                        open(port: port.port)
-                    } setPublic: { isPublic in
-                        act { try await account.setPortPublic(sandbox: sandbox, port: port.port, isPublic: isPublic) }
-                    } unhost: {
-                        act { try await account.unhost(sandbox: sandbox, port: port.port) }
+            if sandbox.canUse {
+                Section {
+                    let ports = previewPorts(sandbox)
+                    if ports.isEmpty {
+                        Text(sandbox.state == .running ? "Nothing is listening on a port yet." : "Start the sandbox to see its ports.")
+                            .foregroundStyle(.secondary)
                     }
+                    ForEach(ports, id: \.port) { port in
+                        PortRow(port: port, opening: opening == port.port, running: sandbox.state == .running) {
+                            open(port: port.port)
+                        } setPublic: { isPublic in
+                            act { try await account.setPortPublic(sandbox: sandbox, port: port.port, isPublic: isPublic) }
+                        } unhost: {
+                            act { try await account.unhost(sandbox: sandbox, port: port.port) }
+                        }
+                    }
+                } header: {
+                    Text("Previews")
+                } footer: {
+                    Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it.")
                 }
-            } header: {
-                Text("Previews")
-            } footer: {
-                Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it.")
             }
             Section {
-                SignedInLink(account: account, url: account.terminalURL(sandboxName: sandbox.name)) {
-                    Label("Terminal", systemImage: "apple.terminal")
+                if sandbox.canUse {
+                    SignedInLink(account: account, url: account.terminalURL(sandboxName: sandbox.name)) {
+                        Label("Terminal", systemImage: "apple.terminal")
+                    }
                 }
                 SignedInLink(account: account, url: account.desktopURL(sandboxName: sandbox.name)) {
                     Label("Desktop", systemImage: "display")
@@ -696,7 +747,7 @@ struct SandboxDetailView: View {
                     Label("Open in Dashboard", systemImage: "safari")
                 }
             } footer: {
-                Text("The terminal and desktop open in Safari, already signed in.")
+                Text(sandbox.canUse ? "The terminal and desktop open in Safari, already signed in." : "The desktop opens in Safari, already signed in.")
             }
         }
         .listStyle(.insetGrouped)
@@ -710,14 +761,18 @@ struct SandboxDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if sandbox.state == .running {
+                    if sandbox.state == .running, sandbox.canUse {
                         Button("Restart", systemImage: "arrow.clockwise") { act { try await account.restart(sandbox) } }
                     }
-                    Button("Rename", systemImage: "pencil") { ask(.rename, initial: sandbox.name) }
-                    Button("Fork", systemImage: "square.on.square") { ask(.fork, initial: "") }
-                    Button("Save as Template", systemImage: "square.stack.3d.up") { ask(.template, initial: sandbox.name) }
-                    Divider()
-                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    if sandbox.isShared {
+                        Button("Leave", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmLeave = true }
+                    } else {
+                        Button("Rename", systemImage: "pencil") { ask(.rename, initial: sandbox.name) }
+                        Button("Fork", systemImage: "square.on.square") { ask(.fork, initial: "") }
+                        Button("Save as Template", systemImage: "square.stack.3d.up") { ask(.template, initial: sandbox.name) }
+                        Divider()
+                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -731,6 +786,8 @@ struct SandboxDetailView: View {
     private func stateButton(_ sandbox: Sandbox) -> some View {
         if account.busySandboxes.contains(sandbox.id) || sandbox.state.isTransitioning {
             ProgressView()
+        } else if !sandbox.canUse {
+            EmptyView()
         } else if sandbox.state == .running {
             Button("Stop") { act { try await account.stop(sandbox) } }
                 .buttonStyle(.bordered)

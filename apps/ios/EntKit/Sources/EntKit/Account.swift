@@ -115,7 +115,8 @@ public final class Account {
             if let fresh = try? await fetchedTemplates, fresh != templates { templates = fresh }
             if let fresh = try? await fetchedSizes, !fresh.isEmpty, fresh != sizes { sizes = fresh }
             apply(sandboxes: newSandboxes)
-            apply(sessions: newSessions)
+            let shared = Set(newSandboxes.filter(\.isShared).map(\.id))
+            apply(sessions: newSessions.filter { !shared.contains($0.sandboxId) } + sessions.filter { shared.contains($0.sandboxId) })
             lastRefresh = Date()
             loadState = .loaded
             persistSoon()
@@ -168,7 +169,7 @@ public final class Account {
         case "sandbox":
             guard let sandbox = event.sandbox else { return }
             upsert(sandbox)
-        case "sandbox.deleted":
+        case "sandbox.deleted", "sandbox.revoked":
             sandboxes.removeAll { $0.id == event.deleted }
             sessions.removeAll { $0.sandboxId == event.deleted }
         case "sessions":
@@ -206,12 +207,15 @@ public final class Account {
         }
     }
 
-    public func upsert(_ sandbox: Sandbox) {
+    public func upsert(_ incoming: Sandbox) {
+        var sandbox = incoming
         if let index = sandboxes.firstIndex(where: { $0.id == sandbox.id }) {
+            if sandbox.access.isEmpty { sandbox.access = sandboxes[index].access }
             let wasRunning = sandboxes[index].state == .running
             if sandboxes[index] != sandbox { sandboxes[index] = sandbox }
             if wasRunning != (sandbox.state == .running) { refreshSessions(sandboxId: sandbox.id) }
         } else {
+            guard sandbox.isShared || sandbox.userId.isEmpty || user.map({ sandbox.userId == $0.id }) ?? true else { return }
             sandboxes.append(sandbox)
         }
         persistSoon()
@@ -299,7 +303,13 @@ public final class Account {
     }
 
     public var sessionsNeedingYou: Int {
-        Inbox.badgeCount(sessions)
+        Inbox.badgeCount(inboxSessions)
+    }
+
+    public var inboxSessions: [ClaudeSession] {
+        let shared = Set(sandboxes.filter(\.isShared).map(\.id))
+        guard !shared.isEmpty else { return sessions }
+        return sessions.filter { !shared.contains($0.sandboxId) }
     }
 
     public func start(_ sandbox: Sandbox) async throws {

@@ -44,7 +44,9 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         log.withLock { $0.append(request) }
-        let key = "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")"
+        let plainKey = "\(request.httpMethod ?? "GET") \(request.url?.path ?? "")"
+        let queryKey = request.url?.query.map { "\(plainKey)?\($0)" } ?? plainKey
+        let key = routes.withLock { $0[queryKey] != nil } ? queryKey : plainKey
         let reply = routes.withLock { table -> Reply? in
             guard var queue = table[key], !queue.isEmpty else { return nil }
             let first = queue.count > 1 ? queue.removeFirst() : queue[0]

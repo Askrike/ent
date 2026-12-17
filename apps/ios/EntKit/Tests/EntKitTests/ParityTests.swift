@@ -114,6 +114,51 @@ import FoundationNetworking
         Account(credentials: Credentials(server: server, token: "ent_test", login: "octo"), transport: transport, cache: temporaryCache())
     }
 
+    @Test func listsOwnAndSharedSandboxesOnly() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo","admin":true}"#)
+        transport.on("GET", "/api/v1/sandboxes?scope=mine", json: #"[{"id":"sb1","name":"alpha","state":"running","userId":"u1"}]"#)
+        transport.on("GET", "/api/v1/sandboxes?scope=shared", json: #"[{"id":"sb2","name":"beta","state":"running","userId":"u2","owner":"ada","access":"view"}]"#)
+        transport.on("GET", "/api/v1/sessions?scope=mine", json: #"[{"id":"s1","sandboxId":"sb1","sandboxName":"alpha"}]"#)
+        transport.on("GET", "/api/v1/sandboxes/sb2/sessions", json: #"[{"id":"s2","sandboxId":"sb2","sandboxName":"beta","waiting":true}]"#)
+        let account = account(transport)
+        await account.reload()
+        #expect(account.sandboxes.map(\.id) == ["sb1", "sb2"])
+        let shared = try #require(account.sandbox("sb2"))
+        #expect(shared.isShared && !shared.canUse)
+        #expect(shared.sharedBadge == "ada · can view")
+        #expect(shared.sharedTitle == "Shared with you by ada · you can watch it.")
+        #expect(account.sandbox("sb1")?.sharedBadge == nil)
+        await account.reloadSessions(sandboxId: "sb2")
+        #expect(account.sessions.count == 2)
+        #expect(account.inboxSessions.map(\.id) == ["s1"])
+        await account.reload()
+        #expect(account.sessions.contains { $0.id == "s2" })
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sandbox","sandbox":{"id":"sb2","name":"beta","state":"stopped","userId":"u2"}}"#.utf8)))
+        #expect(account.sandbox("sb2")?.access == "view")
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sandbox","sandbox":{"id":"sb9","name":"theirs","state":"running","userId":"u3"}}"#.utf8)))
+        #expect(account.sandbox("sb9") == nil)
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sandbox.revoked","deleted":"sb2"}"#.utf8)))
+        #expect(account.sandbox("sb2") == nil)
+        #expect(!account.sessions.contains { $0.sandboxId == "sb2" })
+    }
+
+    @Test func leavesASharedSandbox() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes?scope=mine", json: "[]")
+        transport.on("GET", "/api/v1/sandboxes?scope=shared", json: #"[{"id":"sb2","name":"beta","state":"running","owner":"ada","access":"use"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("DELETE", "/api/v1/sandboxes/sb2/membership", status: 204, json: "")
+        let account = account(transport)
+        await account.reload()
+        let shared = try #require(account.sandbox("sb2"))
+        #expect(shared.canUse)
+        #expect(shared.leaveNote == "You lose access to this sandbox until ada shares it with you again. Nothing in it changes.")
+        try await account.leave(shared)
+        #expect(account.sandboxes.isEmpty)
+        #expect(transport.requests("DELETE", "/api/v1/sandboxes/sb2/membership").count == 1)
+    }
+
     @Test func loadsRoutinesTemplatesAndSizesWithTheLists() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")

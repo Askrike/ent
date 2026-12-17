@@ -78,7 +78,7 @@ struct SessionList: View {
     let onCompose: () -> Void
 
     var body: some View {
-        let sections = Inbox.sections(account.sessions, query: query, includeArchived: showArchived)
+        let sections = Inbox.sections(account.inboxSessions, query: query, includeArchived: showArchived)
         List {
             if !sections.isEmpty, let reason = staleReason {
                 OfflineBanner(reason: reason)

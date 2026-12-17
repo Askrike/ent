@@ -94,6 +94,11 @@ extension Account {
         try await perform(on: sandbox, showing: .starting) { try await $0.restartSandbox(sandbox.id) }
     }
 
+    public func leave(_ sandbox: Sandbox) async throws {
+        try await client.leaveSandbox(sandbox.id)
+        removeSandbox(sandbox.id)
+    }
+
     public func rename(_ sandbox: Sandbox, to name: String) async throws {
         let updated = try await client.renameSandbox(sandbox.id, to: name.trimmingCharacters(in: .whitespacesAndNewlines))
         upsert(updated)

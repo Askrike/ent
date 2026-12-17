@@ -210,7 +210,12 @@ extension APIClient {
     }
 
     public func sandboxes() async throws -> [Sandbox] {
-        try await get("/api/v1/sandboxes")
+        async let fetchedShared: [Sandbox] = get("/api/v1/sandboxes", query: [URLQueryItem(name: "scope", value: "shared")])
+        var mine: [Sandbox] = try await get("/api/v1/sandboxes", query: [URLQueryItem(name: "scope", value: "mine")])
+        let listed = Set(mine.map(\.id))
+        let shared = (try? await fetchedShared) ?? []
+        mine.append(contentsOf: shared.filter { !listed.contains($0.id) && $0.isShared })
+        return mine
     }
 
     public func sandbox(_ id: String) async throws -> Sandbox {
@@ -234,7 +239,11 @@ extension APIClient {
     }
 
     public func allSessions() async throws -> [ClaudeSession] {
-        try await get("/api/v1/sessions")
+        try await get("/api/v1/sessions", query: [URLQueryItem(name: "scope", value: "mine")])
+    }
+
+    public func leaveSandbox(_ id: String) async throws {
+        _ = try await call("DELETE", "/api/v1/sandboxes/\(APIClient.segment(id))/membership")
     }
 
     public func sessions(sandboxId: String) async throws -> [ClaudeSession] {

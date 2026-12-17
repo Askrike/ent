@@ -152,12 +152,15 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
     public var startedAt: Date?
     public var admin: Bool
     public var owner: String
+    public var userId: String
+    public var access: String
+    public var clean: Bool
     public var workerOffline: Bool
     public var template: String
     public var stopReason: String
 
     enum CodingKeys: String, CodingKey {
-        case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, workerOffline, template, stopReason
+        case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, userId, access, clean, workerOffline, template, stopReason
     }
 
     public init(id: String, name: String, state: SandboxState, size: String = "medium", ports: [Port] = []) {
@@ -173,6 +176,9 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         error = ""
         admin = false
         owner = ""
+        userId = ""
+        access = ""
+        clean = false
         workerOffline = false
         template = ""
         stopReason = ""
@@ -195,6 +201,9 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         startedAt = c.date(.startedAt)
         admin = c.value(.admin, or: false)
         owner = c.value(.owner, or: "")
+        userId = c.value(.userId, or: "")
+        access = c.value(.access, or: "")
+        clean = c.value(.clean, or: false)
         workerOffline = c.value(.workerOffline, or: false)
         template = c.value(.template, or: "")
         stopReason = c.value(.stopReason, or: "")
