@@ -234,6 +234,9 @@ func infoCmd() *cobra.Command {
 						vis = "public"
 					}
 					kv(fmt.Sprintf("port %d", p.Port), p.URL+" "+dim(vis))
+					if p.TCPAddress != "" {
+						kv(fmt.Sprintf("tcp %d", p.Port), p.TCPAddress+" "+dim("public TCP"))
+					}
 				}
 				if s.Error != "" {
 					kv("error", red(s.Error))
