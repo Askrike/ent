@@ -104,6 +104,7 @@ pub enum StoreEvent {
     SessionFailed(String),
     OpenSandbox(String),
     OpenSession(String, String),
+    OpenRoutine(String),
 }
 
 enum Feed {

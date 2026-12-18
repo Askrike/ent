@@ -403,7 +403,8 @@ impl SessionView {
         }
         if session.origin.as_ref().is_some_and(|o| o.kind == "routine" && (!o.name.is_empty() || !o.id.is_empty())) {
             let origin = session.origin.clone().unwrap_or_default();
-            let name = if origin.name.is_empty() { origin.id.clone() } else { origin.name.replace(['-', '_'], " ") };
+            let name = if origin.name.is_empty() { origin.id.clone() } else { origin.name.clone() };
+            let routine_id = if origin.id.is_empty() { origin.name.clone() } else { origin.id.clone() };
             row = row.child(
                 div()
                     .id("meta-routine")
@@ -415,7 +416,12 @@ impl SessionView {
                     .child(kit::glyph("repeat", 12., theme.faint))
                     .child("Started by routine")
                     .child(div().font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(name))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::GoRoutines), cx)),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(store) = this.store.clone() {
+                            let id = routine_id.clone();
+                            store.update(cx, |_, cx| cx.emit(StoreEvent::OpenRoutine(id)));
+                        }
+                    })),
             );
         }
         if let Some(origin) = session.origin.as_ref().filter(|o| o.kind == "slack") {
