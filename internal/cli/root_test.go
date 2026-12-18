@@ -104,3 +104,14 @@ func TestJSONErrorsAreAskedForOnlyBeforeTheCommandSeparator(t *testing.T) {
 		t.Error("--json after -- belongs to the command run in the sandbox")
 	}
 }
+
+func TestPortsOutsideOneTo65535AreRefusedInPlainWords(t *testing.T) {
+	for _, arg := range []string{"0", "65536", "70000", "abc", "-1"} {
+		if _, err := parsePort(arg); err == nil || !strings.Contains(err.Error(), "1 to 65535") {
+			t.Errorf("parsePort(%q) = %v", arg, err)
+		}
+	}
+	if port, err := parsePort("3000"); err != nil || port != 3000 {
+		t.Errorf("parsePort(3000) = %d, %v", port, err)
+	}
+}

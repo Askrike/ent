@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -247,9 +248,9 @@ func hostCmd() *cobra.Command {
 			if portArg == "" {
 				return hostListening(cmd, c, sandbox, public)
 			}
-			port, err := strconv.Atoi(portArg)
+			port, err := parsePort(portArg)
 			if err != nil {
-				return fmt.Errorf("invalid port %q", portArg)
+				return err
 			}
 			if tcp {
 				return hostTCPAndPrint(cmd, c, sandbox, port, public)
@@ -381,9 +382,9 @@ func unhostCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			port, err := strconv.Atoi(args[1])
+			port, err := parsePort(args[1])
 			if err != nil {
-				return fmt.Errorf("invalid port %q", args[1])
+				return err
 			}
 			wasHosted := true
 			if sb, err := c.GetSandbox(cmd.Context(), args[0]); err == nil {
@@ -421,14 +422,20 @@ func forwardCmd() *cobra.Command {
 			if !ok {
 				localStr = remoteStr
 			}
-			remote, err := strconv.Atoi(remoteStr)
+			remote, err := parsePort(remoteStr)
 			if err != nil {
-				return fmt.Errorf("invalid port %q", remoteStr)
+				return err
 			}
-			if _, err := strconv.Atoi(localStr); err != nil {
-				return fmt.Errorf("invalid local port %q", localStr)
+			if local, err := strconv.Atoi(localStr); err != nil || local < 0 || local > 65535 {
+				return fmt.Errorf("local port %q is not a port number: use a number from 1 to 65535, or 0 for any free one", localStr)
+			}
+			if _, err := c.GetSandbox(cmd.Context(), args[0]); err != nil {
+				return err
 			}
 			ln, err := net.Listen("tcp", "127.0.0.1:"+localStr)
+			if errors.Is(err, syscall.EADDRINUSE) {
+				return fmt.Errorf("localhost:%s is already in use on this computer: pick another local port, or let ent pick a free one with ent forward %s %d:0", localStr, args[0], remote)
+			}
 			if err != nil {
 				return err
 			}
@@ -688,9 +695,9 @@ func openCmd() *cobra.Command {
 				}
 				url = c.URL + "/sandboxes/" + sb.ID
 				if len(args) == 2 {
-					port, err := strconv.Atoi(args[1])
+					port, err := parsePort(args[1])
 					if err != nil {
-						return fmt.Errorf("invalid port %q", args[1])
+						return err
 					}
 					au, err := c.PortURL(cmd.Context(), sb.ID, port)
 					if err != nil {
@@ -774,4 +781,12 @@ func commandLine(args []string) string {
 		quoted[i] = shellQuote(a)
 	}
 	return strings.Join(quoted, " ")
+}
+
+func parsePort(arg string) (int, error) {
+	port, err := strconv.Atoi(arg)
+	if err != nil || port < 1 || port > 65535 {
+		return 0, fmt.Errorf("port %q is not a port number: use a number from 1 to 65535, such as 3000", arg)
+	}
+	return port, nil
 }
