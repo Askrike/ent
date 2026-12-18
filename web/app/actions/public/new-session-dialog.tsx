@@ -454,7 +454,7 @@ export function NewSessionComposer(
   }
 
   function folderChoices(): Choice[] {
-    let paths = unique([...recentFolders(sandboxId), ...(repoCache.get(sandboxId) ?? []), home])
+    let paths = unique([...recentFolders(sandboxId), ...((hydrated && repoCache.get(sandboxId)) || []), home])
     if (!paths.includes(folder) && folder.trim()) paths.unshift(folder)
     return [...paths.map((path) => ({ value: path, label: path === home ? '~ home' : path })), { value: otherFolder, label: 'Other folder…' }]
   }
