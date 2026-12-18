@@ -35,6 +35,10 @@ import type { App, AppConnection, AppRequest, AppsList, Sandbox, SlackStatus, Pa
 import { ConfirmDialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 
+function addPanel(appId: string) {
+  return `${appId}+add`
+}
+
 function appPath(app: App) {
   return `/api/v1/apps/${encodeURIComponent(app.id)}`
 }
@@ -115,9 +119,17 @@ export const AppsView = clientEntry(
 
     function toggle(set: Set<string>, id: string) {
       if (set.has(id)) set.delete(id)
-      else set.add(id)
+      else {
+        set.add(id)
+        focusPanel(id)
+      }
       errors.delete(id)
       handle.update()
+    }
+
+    function focusPanel(panel: string) {
+      if (!prefersAutofocus()) return
+      handle.queueTask(() => document.querySelector<HTMLInputElement>(`[data-panel="${CSS.escape(panel)}"] input`)?.focus())
     }
 
     function saveKey(app: App, form: HTMLFormElement, account?: string) {
@@ -198,7 +210,10 @@ export const AppsView = clientEntry(
               aria-expanded={open ? 'true' : 'false'}
               mix={on('click', () => {
                 if (open) addingAccount.delete(app.id)
-                else addingAccount.set(app.id, '')
+                else {
+                  addingAccount.set(app.id, '')
+                  focusPanel(addPanel(app.id))
+                }
                 errors.delete(app.id)
                 handle.update()
               })}
@@ -221,6 +236,16 @@ export const AppsView = clientEntry(
           </button>
         )
       })
+    }
+
+    function closeOnEscape(event: KeyboardEvent, app: App, close: () => void) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      let opener = document.getElementById(`app-${app.id}`)?.querySelector<HTMLElement>('[aria-expanded="true"]')
+      close()
+      errors.delete(app.id)
+      handle.update()
+      handle.queueTask(() => opener?.focus({ preventScroll: true }))
     }
 
     function AccountRow(app: App, connection: AppConnection) {
@@ -249,10 +274,14 @@ export const AppsView = clientEntry(
       return (
         <form
           class="app-panel"
-          mix={on('submit', (event) => {
-            event.preventDefault()
-            addAccount(app, event.currentTarget)
-          })}
+          data-panel={addPanel(app.id)}
+          mix={[
+            on('submit', (event) => {
+              event.preventDefault()
+              addAccount(app, event.currentTarget)
+            }),
+            on('keydown', (event) => closeOnEscape(event, app, () => addingAccount.delete(app.id))),
+          ]}
         >
           <label class="field">
             <span class="label">Name for the other {app.name} account</span>
@@ -308,10 +337,14 @@ export const AppsView = clientEntry(
       return (
         <form
           class="app-panel"
-          mix={on('submit', (event) => {
-            event.preventDefault()
-            saveKey(app, event.currentTarget, account)
-          })}
+          data-panel={connectionKey(app.id, account)}
+          mix={[
+            on('submit', (event) => {
+              event.preventDefault()
+              saveKey(app, event.currentTarget, account)
+            }),
+            on('keydown', (event) => closeOnEscape(event, app, () => keyOpen.delete(connectionKey(app.id, account)))),
+          ]}
         >
           <label class="field">
             <span class="label">Your {accountLabel(app.name, account)} key</span>
