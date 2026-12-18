@@ -273,6 +273,18 @@ describe('session page', () => {
   })
 })
 
+describe('a failed message that reached the transcript later', () => {
+  it('leaves Up next once Claude Code records it, as /model does only after its Switch model? question', () => {
+    let failed = message({ text: '/model sonnet', status: 'failed', error: 'typed into Claude\'s terminal, but its transcript never showed it, so ent did not type it again', createdAt: '2026-12-17T01:00:00Z' })
+    let before = replay(event('user', { text: 'go' }), event('turn_end'))
+    assert.equal(sessionPage({ state: before, live, messages: [failed], locals: [], dismissed: new Set(), now: 0 }).tray.length, 1)
+    let after = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: '/model sonnet', command: true, time: '2026-12-17T01:00:40Z' }))
+    assert.equal(sessionPage({ state: after, live, messages: [failed], locals: [], dismissed: new Set(), now: 0 }).tray.length, 0)
+    let earlier = replay(event('user', { text: '/model sonnet', command: true, time: '2026-12-17T00:30:00Z' }), event('turn_end'))
+    assert.equal(sessionPage({ state: earlier, live, messages: [failed], locals: [], dismissed: new Set(), now: 0 }).tray.length, 1)
+  })
+})
+
 describe('editing', () => {
   it('appends to what is already typed, on a new line', () => {
     assert.equal(withEditedText('', 'queued text'), 'queued text')

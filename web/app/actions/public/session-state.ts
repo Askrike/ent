@@ -207,6 +207,8 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
       return { kind: 'sending' }
     }
     case 'failed':
+      if (textArrivedSince(state, message.text, Date.parse(message.createdAt))) return { kind: 'sent' }
+      return { kind: 'not_sent', reason: notSentReason(message) }
     case 'expired':
       return { kind: 'not_sent', reason: notSentReason(message) }
   }
@@ -369,9 +371,14 @@ function joinedTheOpenTurn(state: TranscriptState, message: Message, local: Loca
 }
 
 function arrivedAsText(state: TranscriptState, item: SendingItem) {
-  if (!item.typed || item.failed || item.since === undefined || !Number.isFinite(item.since)) return false
-  let at = state.textAt.get(item.text.trim())
-  return at !== undefined && at >= item.since - clockSkewMs
+  if (!item.typed || item.failed || item.since === undefined) return false
+  return textArrivedSince(state, item.text, item.since)
+}
+
+function textArrivedSince(state: TranscriptState, text: string, since: number) {
+  if (!Number.isFinite(since)) return false
+  let at = state.textAt.get(text.trim())
+  return at !== undefined && at >= since - clockSkewMs
 }
 
 function addSending(sending: SendingItem[], item: SendingItem) {
