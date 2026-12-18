@@ -10,6 +10,7 @@ import (
 
 	"github.com/Askrike/ent/internal/agentproto"
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/claudeplugin"
 	"github.com/Askrike/ent/internal/sandboxtools"
 	"github.com/Askrike/ent/internal/secretredact"
@@ -354,19 +355,8 @@ func chromePolicyFiles() []agentproto.File {
 	return files
 }
 
-const (
-	anthropicAPIKeyVar           = "ANTHROPIC_API_KEY"
-	claudeAPIKeyFingerprintChars = 20
-)
+const anthropicAPIKeyVar = claudelive.APIKeyVar
 
 func environmentAPIKeyAnswers(key string, accountConnected bool) map[string][]string {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return nil
-	}
-	fingerprint := key[max(0, len(key)-claudeAPIKeyFingerprintChars):]
-	if accountConnected {
-		return map[string][]string{"approved": {}, "rejected": {fingerprint}}
-	}
-	return map[string][]string{"approved": {fingerprint}, "rejected": {}}
+	return claudelive.APIKeyAnswers(key, accountConnected)
 }

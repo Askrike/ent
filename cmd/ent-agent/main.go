@@ -121,7 +121,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ent-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | acp <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: ent-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | session prepare | session await-start <id> | acp <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -325,6 +325,23 @@ func installUpdate(args []string) {
 }
 
 func session(args []string) {
+	if len(args) == 1 && args[0] == "prepare" {
+		if err := agent.AnswerClaudeAPIKeyQuestion(os.Getenv(claudelive.APIKeyVar), claudelive.SignedIn(claudelive.DefaultEnv().Home)); err != nil {
+			fmt.Fprintln(os.Stderr, "ent-agent session prepare:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(args) == 2 && args[0] == "await-start" {
+		pane := os.Getenv("TMUX_PANE")
+		if !acp.ValidSessionID(args[1]) || pane == "" {
+			fmt.Fprintln(os.Stderr, "usage: ent-agent session await-start <session id>, inside the session's tmux pane")
+			os.Exit(2)
+		}
+		signal.Ignore(syscall.SIGHUP)
+		claudelive.NewStartWatch(args[1], pane).Run()
+		return
+	}
 	if len(args) == 2 && args[0] == "status" {
 		line, err := claudelive.DefaultEnv().SessionLine(args[1])
 		if err != nil {
@@ -335,7 +352,7 @@ func session(args []string) {
 		return
 	}
 	if len(args) != 1 || args[0] != "deliver" {
-		fmt.Fprintln(os.Stderr, "usage: ent-agent session deliver < request.json | session status <session.json>")
+		fmt.Fprintln(os.Stderr, "usage: ent-agent session deliver < request.json | session status <session.json> | session prepare | session await-start <session id>")
 		os.Exit(2)
 	}
 	var req api.DeliverRequest

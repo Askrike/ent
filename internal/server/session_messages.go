@@ -264,7 +264,7 @@ func (s *Server) handleInterruptSession(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
-	pane, ok := s.livePane(ctx, w, rec.ID, sid)
+	pane, ok := s.answerPane(ctx, w, rec.ID, sid)
 	if !ok {
 		return
 	}

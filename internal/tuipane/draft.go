@@ -10,6 +10,7 @@ var (
 	dimRun          = regexp.MustCompile(`\x1b\[(?:0;)?2m.*?(\x1b\[(0|22)m|$)`)
 	cursorOnDimText = regexp.MustCompile(`\x1b\[7m[^\x1b]\x1b\[(?:0;)?2m`)
 	csi             = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	osc             = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 	busyFooter      = regexp.MustCompile(`esc to interrupt`)
 )
 
@@ -19,7 +20,7 @@ func stripLine(l string) string {
 }
 
 func Plain(screen string) string {
-	return csi.ReplaceAllString(screen, "")
+	return csi.ReplaceAllString(osc.ReplaceAllString(screen, ""), "")
 }
 
 func isRule(l string) bool {

@@ -1177,10 +1177,17 @@ export const SessionView = clientEntry(
                     </div>
                   </div>
                 )}
-                <div class="transcript-loading">
-                  <Spinner />
-                  Starting Claude in {sandboxName || 'the sandbox'}…
-                </div>
+                {waiting ? (
+                  <div class="transcript-waiting" role="status">
+                    <Icon name="help" size={13} />
+                    Claude asks a question before it starts
+                  </div>
+                ) : (
+                  <div class="transcript-loading">
+                    <Spinner />
+                    Starting Claude in {sandboxName || 'the sandbox'}…
+                  </div>
+                )}
               </>
             ) : loadingTranscript ? (
               <div class="transcript-loading loading-late">

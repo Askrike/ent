@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
 )
 
 const (
@@ -47,6 +48,46 @@ func adapterEnv() []string {
 		}
 	}
 	return env
+}
+
+const claudeEnvFileVar = "CLAUDE_ENV_FILE"
+
+func (p Paths) ToolEnvFile() string { return filepath.Join(p.Dir(), "tool-env.sh") }
+
+func (p Paths) subscriptionEnv(env []string, accountConnected bool) []string {
+	if !accountConnected {
+		return env
+	}
+	key, ownEnvFile := "", ""
+	kept := env[:0:0]
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		switch name {
+		case claudelive.APIKeyVar:
+			key = value
+		case claudeEnvFileVar:
+			ownEnvFile = value
+		default:
+			kept = append(kept, kv)
+		}
+	}
+	if strings.TrimSpace(key) == "" {
+		return env
+	}
+	var script strings.Builder
+	if ownEnvFile != "" {
+		script.WriteString(". " + shellQuote(ownEnvFile) + "\n")
+	}
+	script.WriteString("export " + claudelive.APIKeyVar + "=" + shellQuote(key) + "\n")
+	if os.MkdirAll(p.Dir(), 0o700) != nil || os.WriteFile(p.ToolEnvFile(), []byte(script.String()), 0o600) != nil {
+		return env
+	}
+	os.Chmod(p.ToolEnvFile(), 0o600)
+	return append(kept, claudeEnvFileVar+"="+p.ToolEnvFile())
+}
+
+func shellQuote(v string) string {
+	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
 }
 
 func (p Paths) adapterDir() string {
@@ -208,7 +249,7 @@ func (p Paths) RunSupervisor(requestFile string) error {
 		announce("")
 		return err
 	}
-	sup := &Supervisor{Paths: p, Command: AdapterCommand(adapter), Env: adapterEnv()}
+	sup := &Supervisor{Paths: p, Command: AdapterCommand(adapter), Env: p.subscriptionEnv(adapterEnv(), claudelive.SignedIn(p.Home))}
 	return sup.Run(req, announce)
 }
 

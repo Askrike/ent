@@ -113,3 +113,55 @@ func TestPreparedClaudeConfigKeepsClaudesStateWhenTheAPIKeyAnswerChanges(t *test
 		t.Fatalf("Claude's own state must survive, got %v", got)
 	}
 }
+
+func TestAPIKeyQuestionIsAnsweredForTheKeyClaudeWillSee(t *testing.T) {
+	const key = "sk-ant-api03-from-the-bashrc-0123456789abcdefghij"
+	fingerprint := key[len(key)-20:]
+	path := filepath.Join(t.TempDir(), ".claude.json")
+	written := `{"numStartups":3,"customApiKeyResponses":{"approved":[],"rejected":["NtO_22qeLLpQpILRsAAA"]}}`
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := answerAPIKeyQuestionIn(path, key, true, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	got := readJSONFile(t, path)
+	answers, _ := got["customApiKeyResponses"].(map[string]any)
+	if !slices.Equal(stringList(answers["rejected"]), []string{"NtO_22qeLLpQpILRsAAA", fingerprint}) || len(stringList(answers["approved"])) != 0 {
+		t.Fatalf("with a Claude account the key is declined next to the earlier answers: got %v", answers)
+	}
+	if got["numStartups"] != float64(3) {
+		t.Fatalf("Claude's own state must survive, got %v", got)
+	}
+}
+
+func TestAPIKeyQuestionKeepsAnAnswerAlreadyGiven(t *testing.T) {
+	const key = "sk-ant-api03-chosen-by-the-user-0123456789abcdefghij"
+	fingerprint := key[len(key)-20:]
+	path := filepath.Join(t.TempDir(), ".claude.json")
+	written := `{"customApiKeyResponses":{"approved":["` + fingerprint + `"],"rejected":[]}}`
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := answerAPIKeyQuestionIn(path, key, true, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != written {
+		t.Fatalf("the user's own answer stands and the file is not rewritten: got %s", got)
+	}
+}
+
+func TestAPIKeyQuestionIsApprovedWhenTheKeyIsTheOnlySignIn(t *testing.T) {
+	const key = "sk-ant-api03-only-way-in-0123456789abcdefghij"
+	path := filepath.Join(t.TempDir(), ".claude.json")
+	if err := answerAPIKeyQuestionIn(path, key, false, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	answers, _ := readJSONFile(t, path)["customApiKeyResponses"].(map[string]any)
+	if !slices.Equal(stringList(answers["approved"]), []string{key[len(key)-20:]}) {
+		t.Fatalf("got %v", answers)
+	}
+	if err := answerAPIKeyQuestionIn(path, "", true, os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+}
