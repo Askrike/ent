@@ -1147,10 +1147,6 @@ impl Store {
             .find(|l| l.sandbox_id == session.sandbox_id && (l.claude_id == session.id || l.claude_id.is_empty()))
     }
 
-    pub fn app_request_for_session(&self, session: &Session) -> Option<&AppRequest> {
-        self.app_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
-    }
-
     pub fn secret_request_for_session(&self, session: &Session) -> Option<&SecretRequest> {
         self.secret_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
     }

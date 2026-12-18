@@ -40,6 +40,7 @@ impl SessionView {
                 }
                 "tool_use" if !event.tool_use_id.is_empty() && !answered.contains(event.tool_use_id.as_str()) => return Some(event),
                 "user" | "assistant" if !(event.kind == "assistant" && event.text.trim().is_empty()) => return None,
+                "notice" if event.text == "Interrupted" => return None,
                 _ => {}
             }
         }

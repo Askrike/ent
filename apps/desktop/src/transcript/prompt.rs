@@ -451,17 +451,28 @@ impl SessionView {
     fn render_options(&mut self, prompt: &SessionPrompt, tool: Option<&SessionEvent>, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let options = self.banner_options();
         let detail = self.last_session.as_ref().map(|s| s.waiting_for.clone()).unwrap_or_default();
+        let plan_tool = tool.is_some_and(|t| t.tool == format::PLAN_TOOL);
+        let plan = tool.map(|t| format::proposed_plan(t, &self.events)).unwrap_or_default();
+        let tool = tool.filter(|_| !plan_tool);
         let command = tool.map(|t| crate::tool_format::tool_command(&t.input)).unwrap_or_default();
         let heading = match tool {
+            None if plan_tool => "Approve Claude’s plan?".to_string(),
             Some(tool) => format!("Approve: {}?", crate::tool_format::tool_phrase(&tool.tool, &tool.input, crate::tool_format::Status::Running).to_lowercase()),
             None => [prompt.title.as_str(), prompt.question.as_str()].into_iter().find(|s| !s.trim().is_empty()).unwrap_or("Claude is waiting for you").to_string(),
         };
-        let mut paragraphs = if tool.is_some() { Vec::new() } else { prompt.body.clone() };
-        if tool.is_none() && !prompt.title.is_empty() && !prompt.question.is_empty() {
+        let mut paragraphs = if tool.is_some() || !plan.is_empty() { Vec::new() } else { prompt.body.clone() };
+        if tool.is_none() && !plan_tool && !prompt.title.is_empty() && !prompt.question.is_empty() {
             paragraphs.push(prompt.question.clone());
         }
         let sending = self.banner.sending;
         let mut text = div().flex_1().min_w_0().flex().flex_col().gap_1().child(title_text(heading, theme));
+        if !plan.is_empty() {
+            let mut blocks = div().flex().flex_col().gap_2().text_size(px(13.)).text_color(theme.text);
+            for (block_ix, block) in crate::markdown::parse(&plan).iter().enumerate() {
+                blocks = blocks.child(crate::transcript::render_block(310_000, block_ix, block, theme));
+            }
+            text = text.child(div().id("prompt-plan").max_h(px(360.)).overflow_y_scroll().mt_1().px_3().py_2().rounded(px(8.)).border_1().border_color(theme.border).bg(theme.code_bg).child(blocks));
+        }
         if !command.is_empty() {
             text = text.child(
                 div().rounded(px(6.)).bg(theme.code_bg).px_2().py_1().font_family(MONO_FONT).text_size(px(12.)).text_color(theme.text).child(command),

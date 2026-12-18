@@ -1066,6 +1066,10 @@ impl SessionView {
         self.store.as_ref().and_then(|s| s.read(cx).sandbox(&self.sandbox_id).map(|s| s.state.clone())).unwrap_or_else(|| "running".into())
     }
 
+    fn shown_mailbox(&self, store: &Store) -> Vec<api::QueuedMessage> {
+        store.waiting_messages(&self.session_id).into_iter().filter(|m| !reached_transcript(m, &self.events)).collect()
+    }
+
     fn outgoing_rows(&self) -> Vec<(SharedString, Option<(crate::ui::Icon, SharedString)>, Option<Outgoing>)> {
         let mut rows: Vec<_> = self.queue.iter().filter(|q| !q.text.trim().is_empty()).map(|q| (q.text.clone(), q.from.clone(), None)).collect();
         rows.retain(|(text, _, _)| !self.mailbox_texts.contains(text.trim()));
@@ -1586,6 +1590,20 @@ struct Turn {
     since: Option<i64>,
 }
 
+fn reached_transcript(message: &api::QueuedMessage, events: &[SessionEvent]) -> bool {
+    let text = message.text.trim();
+    let Some(created) = crate::time::parse_rfc3339(&message.created_at) else { return false };
+    if text.is_empty() {
+        return false;
+    }
+    events
+        .iter()
+        .rev()
+        .filter(|e| e.kind == "user")
+        .take_while(|e| crate::time::parse_rfc3339(&e.time).is_some_and(|at| at >= created))
+        .any(|e| e.text.trim() == text || e.text.split("\n\n").any(|part| part.trim() == text))
+}
+
 fn ends_unfinished(events: &[SessionEvent]) -> bool {
     for event in events.iter().rev() {
         match event.kind.as_str() {
@@ -1712,7 +1730,7 @@ impl Render for SessionView {
         let (mailbox, mailbox_busy) = match &self.store {
             Some(store) => {
                 let store = store.read(cx);
-                (store.waiting_messages(&self.session_id), store.message_busy.clone())
+                (self.shown_mailbox(store), store.message_busy.clone())
             }
             None => (Vec::new(), HashSet::new()),
         };
@@ -1729,7 +1747,7 @@ impl Render for SessionView {
             let busy = mailbox_busy.contains(&message.id);
             self.troubled_row(i, message, busy, &theme, cx)
         }));
-        let queued = self.outgoing_rows().len() + self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).len()).unwrap_or(0);
+        let queued = self.outgoing_rows().len() + self.store.as_ref().map(|s| self.shown_mailbox(s.read(cx)).len()).unwrap_or(0);
         let composer = (!bench).then(|| self.render_composer(window, cx, queued));
         div()
             .key_context("SessionView")
@@ -1780,5 +1798,32 @@ impl Render for SessionView {
             .when_some(overlay, |d, overlay| d.child(overlay))
             .children(lightbox)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn queued(text: &str, created_at: &str) -> api::QueuedMessage {
+        api::QueuedMessage { text: text.into(), created_at: created_at.into(), status: "pending".into(), kind: "person".into(), ..Default::default() }
+    }
+
+    fn user(text: &str, time: &str) -> SessionEvent {
+        SessionEvent { kind: "user".into(), text: text.into(), time: time.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_batch_member_leaves_up_next_once_the_joined_bubble_lands() {
+        let events = vec![user("D2", "2026-12-18T02:20:00Z"), user("D3\n\nD4", "2026-12-18T02:21:20Z")];
+        assert!(reached_transcript(&queued("D4", "2026-12-18T02:21:05Z"), &events));
+        assert!(reached_transcript(&queued("D3", "2026-12-18T02:21:04Z"), &events));
+        assert!(!reached_transcript(&queued("D5", "2026-12-18T02:21:06Z"), &events));
+    }
+
+    #[test]
+    fn the_same_text_sent_again_later_stays_in_up_next() {
+        let events = vec![user("yes", "2026-12-18T02:20:00Z")];
+        assert!(!reached_transcript(&queued("yes", "2026-12-18T02:22:00Z"), &events));
     }
 }

@@ -11,8 +11,11 @@ use crate::api::{self, AppRequest, EnvVar, LoginField, LoginRequest, SavedLogin,
 use crate::input::{InputEvent, TextInput};
 use crate::store::StoreEvent;
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
+use crate::time::parse_rfc3339;
 
 const SETTLED_PAY_SHOWN: Duration = Duration::from_secs(120);
+const STRAY_CARD_DELAY_SECS: i64 = 4;
+const CONNECT_WAIT_LIMIT_SECS: i64 = 600;
 const REMOTE_DESKTOP: &str = "Sign in on a remote desktop";
 
 pub struct RequestState {
@@ -33,6 +36,8 @@ pub struct RequestState {
     other_ways: HashSet<String>,
     picking_other: bool,
     poll: Option<Task<()>>,
+    stray_seen: HashMap<String, i64>,
+    stray_timer: Option<Task<()>>,
 }
 
 struct LoginForm {
@@ -63,6 +68,8 @@ impl RequestState {
             other_ways: HashSet::new(),
             picking_other: false,
             poll: None,
+            stray_seen: HashMap::new(),
+            stray_timer: None,
         }
     }
 }
@@ -218,13 +225,43 @@ fn app_mark(name: &str, theme: &Theme) -> gpui::Div {
         .child(initial)
 }
 
-fn connect_hint(auth_kind: &str, name: &str) -> String {
+fn connect_hint(auth_kind: &str, name: &str, claude_waiting: bool) -> String {
+    let after = if claude_waiting { "Claude carries on by itself once it’s connected." } else { "Claude has stopped waiting, so tell it once it’s connected." };
     match auth_kind {
-        "slack" => "Each step happens on the ent dashboard. Slack opens in your browser when it needs you, and Claude carries on by itself once Slack is connected.".into(),
-        "key" => format!("Paste your {name} key on the page that opens. Claude carries on by itself once it’s connected."),
-        "custom" => format!("Add {name} on the page that opens, then connect it. Claude carries on by itself once it’s connected."),
-        _ => format!("{name}’s sign-in opens in your browser. Claude carries on by itself once you’re connected."),
+        "slack" => format!("Each step happens on the ent dashboard. Slack opens in your browser when it needs you. {after}"),
+        "key" => format!("Paste your {name} key on the page that opens. {after}"),
+        "custom" => format!("Add {name} on the page that opens, then connect it. {after}"),
+        _ => format!("{name}’s sign-in opens in your browser. {after}"),
     }
+}
+
+fn claude_still_waiting(request: &AppRequest, now: i64) -> bool {
+    parse_rfc3339(&request.created_at).is_none_or(|created| now - created < CONNECT_WAIT_LIMIT_SECS)
+}
+
+pub(super) struct StrayConnects {
+    pub ready: Vec<AppRequest>,
+    pub next_in_secs: Option<i64>,
+}
+
+pub(super) fn stray_connects(requests: &[AppRequest], sandbox_id: &str, session_id: &str, carded: &HashSet<String>, seen: &mut HashMap<String, i64>, now: i64) -> StrayConnects {
+    let mut ready = Vec::new();
+    let mut next_in_secs: Option<i64> = None;
+    for request in requests {
+        if request.pay() || !request.open() || request.sandbox_id != sandbox_id || request.claude_id != session_id || carded.contains(&request.tool_use_id) {
+            continue;
+        }
+        let first_seen = *seen.entry(request.id.clone()).or_insert(now);
+        let since = parse_rfc3339(&request.created_at).map_or(first_seen, |created| created.min(first_seen));
+        let wait = since + STRAY_CARD_DELAY_SECS - now;
+        if wait <= 0 {
+            ready.push(request.clone());
+        } else {
+            next_in_secs = Some(next_in_secs.map_or(wait, |known| known.min(wait)));
+        }
+    }
+    ready.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
+    StrayConnects { ready, next_in_secs }
 }
 
 fn pay_title(request: &AppRequest) -> String {
@@ -393,20 +430,48 @@ impl SessionView {
         !tool_use_id.is_empty() && self.items.iter().any(|item| matches!(item, Item::Card { event, .. } if event.tool_use_id == tool_use_id))
     }
 
+    fn carded_tool_uses(&self) -> HashSet<String> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Card { event, .. } if !event.tool_use_id.is_empty() => Some(event.tool_use_id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn wake_for_strays(&mut self, next_in_secs: Option<i64>, cx: &mut Context<Self>) {
+        let Some(wait) = next_in_secs else { return };
+        if self.requests.stray_timer.is_some() {
+            return;
+        }
+        self.requests.stray_timer = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(wait.max(0) as u64 * 1000 + 50)).await;
+            this.update(cx, |this, cx| {
+                this.requests.stray_timer = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
     pub(super) fn render_docked_requests(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
         let Some(store) = self.store.clone() else { return out };
         let Some(session) = self.last_session.clone() else { return out };
-        let (login, app, secret) = {
+        let carded = self.carded_tool_uses();
+        let (login, strays, secret) = {
             let store = store.read(cx);
-            (store.login_for_session(&session).cloned(), store.app_request_for_session(&session).cloned().filter(|r| !r.pay()), store.secret_request_for_session(&session).cloned())
+            let strays = stray_connects(&store.app_requests, &session.sandbox_id, &session.id, &carded, &mut self.requests.stray_seen, crate::time::now());
+            (store.login_for_session(&session).cloned(), strays, store.secret_request_for_session(&session).cloned())
         };
+        self.wake_for_strays(strays.next_in_secs, cx);
         let login_shown = login.as_ref().is_some_and(|l| self.requests.logins.values().any(|known| known.id == l.id));
         if let Some(login) = login.filter(|_| !login_shown) {
             out.push(self.login_panel(&login, cx));
         }
-        if let Some(app) = app.filter(|a| !self.has_card_for(&a.tool_use_id)) {
-            out.push(self.app_panel(&app, cx));
+        for app in strays.ready {
+            out.push(self.app_panel(&app, true, cx));
         }
         if let Some(secret) = secret.filter(|s| !self.has_card_for(&s.tool_use_id)) {
             out.push(self.secret_panel(&secret, cx));
@@ -622,7 +687,7 @@ impl SessionView {
         let name = request.as_ref().map(|r| r.app_name.clone()).filter(|n| !n.is_empty()).or_else(|| Some(format::input_field(&event.input, "app")).filter(|n| !n.is_empty())).unwrap_or_else(|| "an app".into());
         if let Some(request) = request {
             if request.state == "asking" {
-                return self.app_panel(&request, cx);
+                return self.app_panel(&request, result.is_none(), cx);
             }
             let (icon, color, muted) = match request.state.as_str() {
                 "connected" => ("circleCheck", theme.success, false),
@@ -660,8 +725,9 @@ impl SessionView {
             .into_any_element()
     }
 
-    fn app_panel(&mut self, request: &AppRequest, cx: &mut Context<Self>) -> AnyElement {
+    fn app_panel(&mut self, request: &AppRequest, tool_waiting: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
+        let claude_waiting = tool_waiting && claude_still_waiting(request, crate::time::now());
         let busy = self.requests.busy.contains(&request.id);
         let error = if request.error.is_empty() { self.requests.errors.get(&request.id).cloned() } else { Some(request.error.clone()) };
         let url = request.connect_url.clone();
@@ -688,7 +754,7 @@ impl SessionView {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().flex_1().min_w_0().text_size(px(12.)).text_color(theme.faint).child(connect_hint(&request.auth_kind, &request.app_name)))
+                    .child(div().flex_1().min_w_0().text_size(px(12.)).text_color(theme.faint).child(connect_hint(&request.auth_kind, &request.app_name, claude_waiting)))
                     .child(
                         kit::pill_button(SharedString::from(format!("app-decline-{}", request.id)), None, "Decline", false, &theme)
                             .when(busy, |d| d.opacity(0.45))
@@ -1384,5 +1450,81 @@ fn login_settled(outcome: LoginOutcome, site: &str, detail: &str, theme: &Theme)
                 theme,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(id: &str, claude_id: &str, tool_use_id: &str, created_at: &str) -> AppRequest {
+        AppRequest {
+            id: id.into(),
+            sandbox_id: "sb".into(),
+            claude_id: claude_id.into(),
+            tool_use_id: tool_use_id.into(),
+            app_name: "Linear".into(),
+            state: "asking".into(),
+            created_at: created_at.into(),
+            ..Default::default()
+        }
+    }
+
+    fn at(stamp: &str) -> i64 {
+        parse_rfc3339(stamp).unwrap()
+    }
+
+    #[test]
+    fn shows_a_subagents_connect_request_that_has_no_tool_call_in_the_transcript() {
+        let requests = vec![
+            request("a", "s1", "sub-tool", "2026-12-18T03:00:00Z"),
+            request("b", "s1", "main-tool", "2026-12-18T03:00:00Z"),
+            request("c", "s2", "other", "2026-12-18T03:00:00Z"),
+            AppRequest { kind: "pay".into(), ..request("d", "s1", "pay-tool", "2026-12-18T03:00:00Z") },
+            AppRequest { state: "declined".into(), ..request("e", "s1", "old", "2026-12-18T03:00:00Z") },
+        ];
+        let carded: HashSet<String> = ["main-tool".to_string()].into();
+        let strays = stray_connects(&requests, "sb", "s1", &carded, &mut HashMap::new(), at("2026-12-18T03:05:00Z"));
+        assert_eq!(strays.ready.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["a"]);
+        assert_eq!(strays.next_in_secs, None);
+    }
+
+    #[test]
+    fn a_pay_request_listed_first_does_not_hide_the_connect_request() {
+        let requests = vec![AppRequest { kind: "pay".into(), ..request("pay", "s1", "", "2026-12-18T03:00:00Z") }, request("a", "s1", "sub", "2026-12-18T03:00:00Z")];
+        let strays = stray_connects(&requests, "sb", "s1", &HashSet::new(), &mut HashMap::new(), at("2026-12-18T03:01:00Z"));
+        assert_eq!(strays.ready.len(), 1);
+    }
+
+    #[test]
+    fn a_fresh_request_waits_four_seconds_for_its_tool_call_and_an_older_one_shows_at_once() {
+        let now = at("2026-12-18T03:00:01Z");
+        let mut seen = HashMap::new();
+        let requests = vec![request("new", "s1", "t1", "2026-12-18T03:00:00Z"), request("old", "s1", "t2", "2026-12-18T02:50:00Z")];
+        let strays = stray_connects(&requests, "sb", "s1", &HashSet::new(), &mut seen, now);
+        assert_eq!(strays.ready.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["old"]);
+        assert_eq!(strays.next_in_secs, Some(3));
+        let later = stray_connects(&requests, "sb", "s1", &HashSet::new(), &mut seen, now + 3);
+        assert_eq!(later.ready.len(), 2);
+        let carded: HashSet<String> = ["t1".to_string()].into();
+        assert_eq!(stray_connects(&requests, "sb", "s1", &carded, &mut seen, now + 3).ready.len(), 1);
+    }
+
+    #[test]
+    fn a_request_from_a_server_clock_ahead_still_waits_only_four_seconds_from_first_sight() {
+        let now = at("2026-12-18T03:00:00Z");
+        let mut seen = HashMap::new();
+        let requests = vec![request("ahead", "s1", "t", "2026-12-18T03:05:00Z")];
+        assert_eq!(stray_connects(&requests, "sb", "s1", &HashSet::new(), &mut seen, now).next_in_secs, Some(4));
+        assert_eq!(stray_connects(&requests, "sb", "s1", &HashSet::new(), &mut seen, now + 4).ready.len(), 1);
+    }
+
+    #[test]
+    fn the_hint_stops_promising_that_claude_carries_on_after_it_stopped_waiting() {
+        let fresh = request("a", "s1", "t", "2026-12-18T03:00:00Z");
+        assert!(claude_still_waiting(&fresh, at("2026-12-18T03:09:00Z")));
+        assert!(!claude_still_waiting(&fresh, at("2026-12-18T03:10:00Z")));
+        assert!(connect_hint("oauth", "Linear", true).contains("carries on by itself"));
+        assert!(connect_hint("oauth", "Linear", false).contains("stopped waiting"));
     }
 }

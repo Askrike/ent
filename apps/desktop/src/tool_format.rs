@@ -259,6 +259,9 @@ pub fn tool_phrase(tool: &str, input: &str, status: Status) -> String {
     let name = path.rsplit('/').next().filter(|n| !n.is_empty()).map(String::from).unwrap_or(path.clone());
     let or_file = if name.is_empty() { "file".to_string() } else { name };
     let pick = |running: &str, done: &str| if active { running.to_string() } else { done.to_string() };
+    if tool == "ExitPlanMode" {
+        return pick("Waiting for you to approve the plan", "Proposed a plan");
+    }
     match tool_kind(tool) {
         ToolKind::Screenshot => pick("Taking screenshot", "Took screenshot"),
         ToolKind::Bash => {

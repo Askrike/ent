@@ -2146,6 +2146,7 @@ impl Render for Workspace {
                         .id("modal-overlay")
                         .absolute()
                         .inset_0()
+                        .occlude()
                         .bg(theme.overlay)
                         .flex()
                         .flex_col()

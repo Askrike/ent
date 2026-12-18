@@ -377,6 +377,11 @@ impl NewSession {
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
+        if !self.store.read(cx).loaded && !self.store.read(cx).has_cached_data() {
+            self.error = Some("Your sandboxes are still loading.".into());
+            cx.notify();
+            return;
+        }
         let Some((target, _)) = self.target(cx) else {
             self.error = Some("Start a sandbox first.".into());
             cx.notify();
@@ -410,13 +415,16 @@ impl NewSession {
         let theme = *cx.theme();
         let choices = self.choices(pick, cx);
         let current = self.current(pick, cx);
-        let label = if pick == Pick::Folder && self.custom_folder {
+        let loading = pick != Pick::Model && !self.store.read(cx).loaded && !self.store.read(cx).has_cached_data();
+        let label = if loading {
+            if pick == Pick::Sandbox { "Sandbox".to_string() } else { "Folder".to_string() }
+        } else if pick == Pick::Folder && self.custom_folder {
             let typed = self.folder_input.read(cx).text().trim().to_string();
             if typed.is_empty() { "Other folder…".to_string() } else { typed }
         } else {
             choices.iter().find(|c| c.0 == current).map(|c| c.1.clone()).unwrap_or_else(|| if pick == Pick::Sandbox { "Choose a sandbox".into() } else { current.clone() })
         };
-        let choosable = choices.len() > 1;
+        let choosable = !loading && choices.len() > 1;
         let open = self.menu.filter(|(p, _)| *p == pick).map(|(_, i)| i);
         let title: SharedString = format!("{} ({})", match pick {
             Pick::Sandbox => "Sandbox",

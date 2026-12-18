@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::api::SessionPrompt;
+use crate::api::{SessionEvent, SessionPrompt};
 
 pub const MAX_QUESTION_OPTIONS: usize = 9;
 pub const CONNECT_APP_TOOL: &str = "mcp__apps__connect_app";
@@ -255,6 +255,41 @@ pub fn login_outcome(text: &str, is_error: bool) -> LoginOutcome {
     LoginOutcome::Failed
 }
 
+pub const PLAN_TOOL: &str = "ExitPlanMode";
+
+fn is_plan_file(path: &str) -> bool {
+    let Some((dir, file)) = path.rsplit_once('/') else { return false };
+    dir.ends_with("/.claude/plans") && file.len() > 3 && file.ends_with(".md")
+}
+
+pub fn proposed_plan(tool: &SessionEvent, events: &[SessionEvent]) -> String {
+    if tool.tool != PLAN_TOOL {
+        return String::new();
+    }
+    let given = input_field(&tool.input, "plan");
+    if !given.is_empty() {
+        return given;
+    }
+    let mut plan: Option<String> = None;
+    for event in events {
+        if event.kind != "tool_use" || (event.tool != "Write" && event.tool != "Edit") {
+            continue;
+        }
+        let fields = parse(&event.input);
+        if !fields.get("file_path").and_then(Value::as_str).is_some_and(is_plan_file) {
+            continue;
+        }
+        if event.tool == "Write" {
+            plan = fields.get("content").and_then(Value::as_str).map(String::from);
+            continue;
+        }
+        let (Some(known), Some(old), Some(new)) = (plan.as_ref(), fields.get("old_string").and_then(Value::as_str), fields.get("new_string").and_then(Value::as_str)) else { continue };
+        let every = fields.get("replace_all").and_then(Value::as_bool).unwrap_or(false);
+        plan = Some(if every { known.replace(old, new) } else { known.replacen(old, new, 1) });
+    }
+    plan.map(|p| p.trim().to_string()).unwrap_or_default()
+}
+
 pub fn input_field(input: &str, key: &str) -> String {
     text_of(&parse(input), key).trim().to_string()
 }
@@ -273,6 +308,24 @@ pub fn secret_name_problem(name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tool_use(tool: &str, input: serde_json::Value) -> SessionEvent {
+        SessionEvent { kind: "tool_use".into(), tool: tool.into(), input: input.to_string(), ..Default::default() }
+    }
+
+    #[test]
+    fn reads_the_plan_claude_wrote_and_edited_like_the_web() {
+        let file = "/home/user/.claude/plans/daily-weather.md";
+        let events = vec![
+            tool_use("Write", serde_json::json!({"file_path": "/home/user/notes.md", "content": "not a plan"})),
+            tool_use("Write", serde_json::json!({"file_path": file, "content": "# Plan\n\n1. Fetch\n2. Log\n"})),
+            tool_use("Edit", serde_json::json!({"file_path": file, "old_string": "2. Log", "new_string": "2. Log daily"})),
+        ];
+        assert_eq!(proposed_plan(&tool_use(PLAN_TOOL, serde_json::json!({})), &events), "# Plan\n\n1. Fetch\n2. Log daily");
+        assert_eq!(proposed_plan(&tool_use(PLAN_TOOL, serde_json::json!({"plan": " Given "})), &events), "Given");
+        assert_eq!(proposed_plan(&tool_use("Bash", serde_json::json!({})), &events), "");
+        assert_eq!(proposed_plan(&tool_use(PLAN_TOOL, serde_json::json!({})), &events[..1]), "");
+    }
 
     fn single() -> Question {
         Question {
