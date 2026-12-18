@@ -374,6 +374,15 @@ export function draftProblem(draft: RoutineDraft) {
   return null
 }
 
+export function pastOnceProblem(draft: RoutineDraft, zone: string, now: number) {
+  let onceTimes = draft.repeat === 'once' ? [draft.onceAt] : draft.repeat === 'several' ? draft.triggers.filter((trigger) => trigger.kind === 'once').map((trigger) => trigger.at) : []
+  for (let wall of onceTimes) {
+    let at = zonedWallTimeToISO(wall, zone)
+    if (at && Date.parse(at) <= now) return 'That time has already passed. Pick a time in the future.'
+  }
+  return null
+}
+
 export function draftToInput(draft: RoutineDraft, zone: string): RoutineInput {
   let input: RoutineInput = {
     title: draftTitle(draft),

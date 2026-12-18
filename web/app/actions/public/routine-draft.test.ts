@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { cronProblem, customTime, draftFromRoutine, draftTriggers, emptyDraft, githubProblem, intervalProblem } from './routine-draft.ts'
+import { cronProblem, customTime, draftFromRoutine, draftTriggers, emptyDraft, githubProblem, intervalProblem, pastOnceProblem } from './routine-draft.ts'
 import { describeGitHub } from './routine-format.ts'
 import type { Routine } from './types.ts'
 
@@ -61,5 +61,24 @@ describe('GitHub triggers', () => {
   it('describes them like the server does', () => {
     assert.equal(describeGitHub('acme/web', ['push', 'pull_request', 'tag'], 'main'), 'On a push to main, a pull request into main or a new tag in acme/web')
     assert.equal(describeGitHub('acme/web', ['push'], ''), 'On a push in acme/web')
+  })
+})
+
+describe('pastOnceProblem', () => {
+  let now = Date.parse('2026-12-18T02:00:00Z')
+
+  it('rejects a one-time run at a passed wall time in the zone', () => {
+    let draft = { ...emptyDraft(now, 'Europe/Stockholm'), repeat: 'once' as const, onceAt: '2026-12-18T02:59' }
+    assert.match(pastOnceProblem(draft, 'Europe/Stockholm', now) ?? '', /already passed/)
+  })
+
+  it('accepts a one-time run later in the zone', () => {
+    let draft = { ...emptyDraft(now, 'Europe/Stockholm'), repeat: 'once' as const, onceAt: '2026-12-18T03:01' }
+    assert.equal(pastOnceProblem(draft, 'Europe/Stockholm', now), null)
+  })
+
+  it('ignores schedules that are not one-time', () => {
+    let draft = { ...emptyDraft(now, 'Europe/Stockholm'), repeat: 'daily' as const, onceAt: '2020-01-01T00:00' }
+    assert.equal(pastOnceProblem(draft, 'Europe/Stockholm', now), null)
   })
 })

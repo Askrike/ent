@@ -10,6 +10,7 @@ import {
   intervalProblem,
   customTime,
   draftProblem,
+  pastOnceProblem,
   draftTriggers,
   eachRun,
   eachRunLabels,
@@ -1099,7 +1100,7 @@ export function NewRoutineDialog(
 
   async function submit() {
     if (pending) return
-    let problem = draftProblem(draft)
+    let problem = draftProblem(draft) ?? pastOnceProblem(draft, handle.props.zone, Date.now())
     if (problem) {
       error = problem
       handle.update()
@@ -1118,6 +1119,9 @@ export function NewRoutineDialog(
     }
     pending = false
     handle.update()
+    handle.queueTask(() => {
+      if (document.activeElement === document.body || !document.activeElement) document.querySelector<HTMLButtonElement>(`button[form="${formId}"]`)?.focus()
+    })
   }
 
   return () => {
