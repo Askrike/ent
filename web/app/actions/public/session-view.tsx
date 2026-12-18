@@ -919,7 +919,7 @@ export const SessionView = clientEntry(
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
       if (state === 'working' && backlogLoaded && !log.state.turnOpen && endsWithCommandOutput(log.events)) state = 'ready'
       if (state === 'working' && !session.working && onlyHeldByTerminalDraft(messages)) state = 'ready'
-      if (state === 'ready' && backlogLoaded && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
+      if (state === 'ready' && session.running && backlogLoaded && log.state.turnOpen && recentlyActive(log.events) && Date.now() - stoppedAt > stopSettleMs) state = 'working'
       if (!sandboxRunning) state = 'ready'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving
