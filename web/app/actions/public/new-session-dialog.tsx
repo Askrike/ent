@@ -777,7 +777,7 @@ export function NewSessionComposer(
             <span class="ns-hint">
               <kbd>↵</kbd>
             </span>
-            <button type="submit" class="btn btn-primary btn-sm ns-start" disabled={!ready}>
+            <button type="submit" class="btn btn-primary btn-sm ns-start" disabled={!ready && !slow} aria-disabled={slow ? 'true' : undefined}>
               {slow ? <Spinner /> : <Icon name="arrowUp" size={14} />}
               {slow ? 'Starting…' : 'Start'}
             </button>
