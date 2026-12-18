@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import EntKit
 
 extension PageTone {
@@ -471,8 +472,14 @@ struct PageLinkHandling: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.openURL, OpenURLAction { url in
-                guard let ref = PageRef.link(url, on: account.client.baseURL) else { return .systemAction }
-                shown = ref
+                if let ref = PageRef.link(url, on: account.client.baseURL) {
+                    shown = ref
+                    return .handled
+                }
+                guard account.isDashboardURL(url) else { return .systemAction }
+                Task {
+                    _ = await UIApplication.shared.open(await account.signedInURL(url))
+                }
                 return .handled
             })
             .sheet(item: $shown) { ref in

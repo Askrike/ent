@@ -428,8 +428,12 @@ public final class Account {
         client.dashboardURL("/sandboxes/\(APIClient.segment(session.sandboxName))/sessions/\(APIClient.segment(session.id))")
     }
 
+    public func isDashboardURL(_ url: URL) -> Bool {
+        (url.scheme == "https" || url.scheme == "http") && url.host?.lowercased() == client.baseURL.host?.lowercased() && url.port == client.baseURL.port
+    }
+
     public func signedInURL(_ url: URL) async -> URL {
-        guard url.host?.lowercased() == client.baseURL.host?.lowercased(), url.port == client.baseURL.port else { return url }
+        guard isDashboardURL(url) else { return url }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         var next = components?.percentEncodedPath ?? ""
         if next.isEmpty { next = "/" }

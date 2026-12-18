@@ -275,6 +275,18 @@ import FoundationNetworking
         #expect(transport.requests("POST", "/api/v1/auth/login-link").count == 1)
     }
 
+    @Test func opensConnectCardsAndOtherServerLinksSignedIn() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/auth/login-link", status: 201, json: #"{"url":"https://ent.example.com/auth/link?code=c","next":"/api/v1/apps/linear/authorize?request=r1","expiresAt":"2099-01-01T00:00:00Z"}"#)
+        let account = account(transport)
+        let connect = try #require(URL(string: "https://ent.example.com/api/v1/apps/linear/authorize?request=r1"))
+        #expect(account.isDashboardURL(connect))
+        #expect(await account.signedInURL(connect).absoluteString == "https://ent.example.com/auth/link?code=c")
+        for other in ["https://box-8080.ent.example.com/", "https://ent.example.com:8443/x", "mailto:team@ent.example.com", "https://linear.app/oauth"] {
+            #expect(!account.isDashboardURL(URL(string: other)!), "\(other)")
+        }
+    }
+
     @Test func warnsWhenClaudeIsNotSignedInAndLinksItsSettings() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")
