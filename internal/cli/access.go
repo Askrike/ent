@@ -712,7 +712,8 @@ func sshConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "ssh-config <sandbox>",
 		GroupID:           "access",
-		Short:             "Install your SSH public key in a sandbox and print an OpenSSH config entry for it (VS Code / Cursor Remote-SSH)",
+		Short:             "Set a sandbox up for SSH from VS Code, Cursor or ssh",
+		Long:              "Installs your SSH public key in the sandbox and prints an OpenSSH config entry for it, for VS Code or Cursor Remote-SSH and plain ssh.",
 		Example:           "  ent ssh-config mossy-oak >> ~/.ssh/config\n  code --remote ssh-remote+ent-mossy-oak /home/user",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandbox,

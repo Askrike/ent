@@ -33,7 +33,7 @@ func Execute() int {
 	root := &cobra.Command{
 		Use:           "ent",
 		Short:         "ent: self-hosted cloud sandboxes for coding agents",
-		Long:          "ent runs persistent Linux sandboxes on your own servers, with GitHub and Claude Code ready inside.",
+		Long:          "ent runs persistent Linux sandboxes with GitHub and Claude Code ready inside.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Version,
