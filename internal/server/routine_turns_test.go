@@ -249,3 +249,18 @@ func TestReportedSummaryOutlivesTheFinalReply(t *testing.T) {
 		}
 	}
 }
+
+func TestConsultRunThatAsksStaysUnread(t *testing.T) {
+	for _, consult := range []bool{true, false} {
+		s, rec, sess, _ := confirmSetup(t)
+		ctx := t.Context()
+		run := startedRun(t, s, consultRoutine(t, s, sess.UserID, rec.ID, consult), sess)
+		sess.Origin = "routine"
+		s.runAnswered(ctx, run.ID, "Shall I merge?")
+		s.quietPassedRun(ctx, sess, run.ID)
+		reads, _ := s.store.SessionReads(ctx, sess.UserID)
+		if _, read := reads[store.SessionKey{SandboxID: sess.SandboxID, SessionID: sess.ClaudeID}]; read == consult {
+			t.Fatalf("consult %v: read %v", consult, read)
+		}
+	}
+}

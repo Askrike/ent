@@ -836,6 +836,9 @@ func (s *Server) quietPassedRun(ctx context.Context, sess store.SessionRecord, r
 	if err != nil || run.Status != api.RunSucceeded {
 		return
 	}
+	if rec, err := s.store.Routine(ctx, run.RoutineID); err != nil || rec.Consult {
+		return
+	}
 	if err := s.store.MarkSessionRead(ctx, sess.UserID, store.SessionKey{SandboxID: sess.SandboxID, SessionID: sess.ClaudeID}, time.Now()); err == nil {
 		s.sessionsChanged(sess.SandboxID)
 	}
