@@ -49,6 +49,7 @@ pub struct SandboxUi {
     pub setup_log_open: bool,
     pub port_input: Option<Entity<TextInput>>,
     pub port_public: bool,
+    pub port_tcp: bool,
     pub port_busy: HashSet<u16>,
     pub port_flipping: HashSet<u16>,
     pub port_pending: bool,

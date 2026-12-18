@@ -112,6 +112,8 @@ fn delete_target(memory: &Memory) -> Option<(String, String)> {
     (!file.contains('/') && file.ends_with(".md")).then(|| (project.to_string(), file.to_string()))
 }
 
+const TCP_WARNING: &str = "Anyone with this address can connect, so protect the service itself, for example with a whitelist.";
+
 fn base_url(port: &Port) -> String {
     port.url.split('?').next().unwrap_or_default().trim_end_matches('/').to_string()
 }
@@ -218,9 +220,9 @@ impl Workspace {
         });
     }
 
-    fn host_port(&mut self, sandbox_id: String, port: u16, public: bool, done: impl FnOnce(&mut Workspace, Result<Port, String>, &mut Context<Workspace>) + 'static, cx: &mut Context<Self>) {
+    fn host_port(&mut self, sandbox_id: String, port: u16, public: bool, tcp: bool, done: impl FnOnce(&mut Workspace, Result<Port, String>, &mut Context<Workspace>) + 'static, cx: &mut Context<Self>) {
         let path = format!("{}/ports", api::sandbox_path(&sandbox_id));
-        let task = parts::request(&self.store, cx, move |c| c.post::<Port>(&path, json!({ "port": port, "public": public })));
+        let task = parts::request(&self.store, cx, move |c| c.post::<Port>(&path, json!({ "port": port, "public": public, "tcp": tcp })));
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
@@ -288,7 +290,9 @@ impl Workspace {
         let detected: Vec<api::ListeningPort> = listening.iter().flatten().filter(|l| !ports.iter().any(|p| p.port == l.port)).cloned().collect();
         let suggested = detected.first().map(|l| l.port);
         let example = suggested.or_else(|| ports.last().map(|p| p.port)).unwrap_or(3000);
+        let tcp_host = self.store.read(cx).tcp_host.clone();
         let public_flag = if self.sandbox_ui.port_public { " --public" } else { "" };
+        let tcp_flag = if self.sandbox_ui.port_tcp && !tcp_host.is_empty() { " --tcp" } else { "" };
         let stopped = sandbox.state != "running";
         let copied = self.sandbox_ui.copied.clone().unwrap_or_default();
         let mut card = ui::grouped(&theme).child(
@@ -301,7 +305,13 @@ impl Workspace {
                 .border_b_1()
                 .border_color(theme.border)
                 .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Hosted ports"))
-                .child(parts::hint("Serve a port from inside the sandbox on its own URL. Private links carry a signed token that works for 7 days; public URLs are open to anyone.", &theme)),
+                .child(parts::hint(
+                    format!(
+                        "Serve a port from inside the sandbox on its own URL. Private links carry a signed token that works for 7 days; public URLs are open to anyone.{}",
+                        if tcp_host.is_empty() { "" } else { " A TCP address gives game servers, databases and other non-HTTP services a host:port that anyone who has it can connect to." }
+                    ),
+                    &theme,
+                )),
         );
         if ports.is_empty() {
             let text = if stopped {
@@ -339,6 +349,10 @@ impl Workspace {
                 let id = sandbox.id.clone();
                 let (toggle_id, copy_id, open_id, remove_id) = (id.clone(), id.clone(), id.clone(), id.clone());
                 let (copy_port, open_port) = (port.clone(), port.clone());
+                let (tcp_id, tcp_public) = (id.clone(), port.public);
+                let tcp_address = port.tcp_address.clone();
+                let offer_tcp = !tcp_host.is_empty() && tcp_address.is_empty();
+                let busy = self.sandbox_ui.port_busy.contains(&number);
                 let public = port.public != self.sandbox_ui.port_flipping.contains(&number);
                 let copy_key = format!("port-{number}");
                 let is_copied = copied == copy_key;
@@ -384,6 +398,7 @@ impl Workspace {
                                         toggle_id.clone(),
                                         number,
                                         !public,
+                                        false,
                                         move |this, result, cx| {
                                             this.sandbox_ui.port_busy.remove(&number);
                                             this.sandbox_ui.port_flipping.remove(&number);
@@ -410,6 +425,35 @@ impl Workspace {
                                 .child(base_url(port))
                                 .when_some(link.clone(), |d, link| d.on_click(move |_, _, cx| cx.open_url(&link))),
                         )
+                        .when(offer_tcp, |d| {
+                            d.child(div().id(("port-tcp-tip", i)).tooltip(crate::transcript_items::tip("Give this port a public host:port address for services that do not speak HTTP, such as game servers")).child(
+                                button(("port-tcp", i), "TCP address")
+                                    .icon(Icon::Plus)
+                                    .small()
+                                    .disabled(busy)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.sandbox_ui.port_busy.contains(&number) {
+                                            return;
+                                        }
+                                        this.sandbox_ui.port_busy.insert(number);
+                                        this.host_port(
+                                            tcp_id.clone(),
+                                            number,
+                                            tcp_public,
+                                            true,
+                                            move |this, result, cx| {
+                                                this.sandbox_ui.port_busy.remove(&number);
+                                                this.store.update(cx, |store, cx| match result {
+                                                    Ok(hosted) => store.toast(format!("Port {number} is at {}", hosted.tcp_address), Some(TCP_WARNING.into()), false, cx),
+                                                    Err(error) => store.toast(format!("Could not give port {number} a TCP address"), Some(error), true, cx),
+                                                });
+                                            },
+                                            cx,
+                                        );
+                                        cx.notify();
+                                    })),
+                            ))
+                        })
                         .child(button(("port-copy", i), if is_copied { "Copied" } else { "Copy link" }).icon(if is_copied { Icon::Check } else { Icon::Copy }).small().on_click(cx.listener(move |this, _, _, cx| {
                             let key = format!("port-{number}");
                             let private = !copy_port.public;
@@ -432,7 +476,13 @@ impl Workspace {
                         })))
                         .child(
                             ui::icon_button(("port-remove", i), Icon::Trash, &theme)
-                                .tooltip(move |_, cx| cx.new(|_| crate::workspace::Tip(if public { "Stop hosting" } else { "Stop hosting and revoke its links" })).into())
+                                .tooltip(crate::transcript_items::tip(if !tcp_address.is_empty() {
+                                    format!("Stop hosting and free {tcp_address}")
+                                } else if public {
+                                    "Stop hosting".to_string()
+                                } else {
+                                    "Stop hosting and revoke its links".to_string()
+                                }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.sandbox_ui.port_busy.contains(&number) {
                                         return;
@@ -463,6 +513,34 @@ impl Workspace {
                                 })),
                         ),
                 );
+                if !tcp_address.is_empty() {
+                    let copy_address = tcp_address.clone();
+                    card = card.child(
+                        div()
+                            .px_4()
+                            .pb_2()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id(("port-tcp-badge", i))
+                                    .tooltip(crate::transcript_items::tip("Anyone who has this address can connect, whatever the port's access"))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_size(px(12.))
+                                    .text_color(theme.link)
+                                    .child(ui::icon(Icon::Globe, 11., theme.link))
+                                    .child("Public TCP"),
+                            )
+                            .child(div().id(("port-tcp-copy-tip", i)).tooltip(crate::transcript_items::tip("Copy the TCP address")).child(button(("port-tcp-copy", i), tcp_address.clone()).icon(Icon::Copy).small().on_click(cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy_address.clone()));
+                                let copied = format!("Copied {copy_address}");
+                                this.store.update(cx, |store, cx| store.toast(copied, None, false, cx));
+                            })))),
+                    );
+                }
             }
         }
         if !detected.is_empty() {
@@ -486,6 +564,7 @@ impl Workspace {
                             this.host_port(
                                 id.clone(),
                                 number,
+                                false,
                                 false,
                                 move |this, result, cx| {
                                     this.sandbox_ui.port_busy.remove(&number);
@@ -547,6 +626,22 @@ impl Workspace {
                         })))
                         .child(div().text_size(px(13.)).text_color(theme.text).child("Public")),
                 )
+                .when(!tcp_host.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .id("port-make-tcp-row")
+                            .tooltip(crate::transcript_items::tip("Also give it a public host:port address for game servers, databases and anything else that does not speak HTTP"))
+                            .h(px(38.))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(parts::switch("port-make-tcp", self.sandbox_ui.port_tcp, false, &theme).on_click(cx.listener(|this, _, _, cx| {
+                                this.sandbox_ui.port_tcp = !this.sandbox_ui.port_tcp;
+                                cx.notify();
+                            })))
+                            .child(div().text_size(px(13.)).text_color(theme.text).child("TCP address")),
+                    )
+                })
                 .child(div().h(px(38.)).flex().items_center().child(button("port-host", "Host port").icon(Icon::Plus).primary().disabled(self.sandbox_ui.port_pending).on_click(cx.listener(move |this, _, _, cx| this.submit_port(submit_id.clone(), cx))))),
         );
         let mut column = div().flex().flex_col().gap_4().child(card);
@@ -560,8 +655,8 @@ impl Workspace {
                         .p_4()
                         .flex()
                         .gap_4()
-                        .child(div().flex_1().min_w_0().flex().flex_col().gap_1p5().child(parts::label("From your machine", &theme)).child(self.copy_block("ports-host-cli", format!("ent host {} {example}{public_flag}", sandbox.name), &copied, cx)))
-                        .child(div().flex_1().min_w_0().flex().flex_col().gap_1p5().child(parts::label("Inside the sandbox", &theme)).child(self.copy_block("ports-expose", format!("expose {example}{public_flag}"), &copied, cx))),
+                        .child(div().flex_1().min_w_0().flex().flex_col().gap_1p5().child(parts::label("From your machine", &theme)).child(self.copy_block("ports-host-cli", format!("ent host {} {example}{public_flag}{tcp_flag}", sandbox.name), &copied, cx)))
+                        .child(div().flex_1().min_w_0().flex().flex_col().gap_1p5().child(parts::label("Inside the sandbox", &theme)).child(self.copy_block("ports-expose", format!("expose {example}{public_flag}{tcp_flag}"), &copied, cx))),
                 ),
             )
             .into_any_element()
@@ -583,21 +678,30 @@ impl Workspace {
             return;
         };
         let public = self.sandbox_ui.port_public;
+        let tcp = self.sandbox_ui.port_tcp && !self.store.read(cx).tcp_host.is_empty();
         self.sandbox_ui.port_pending = true;
         self.sandbox_ui.port_error = None;
         self.host_port(
             sandbox_id,
             port,
             public,
+            tcp,
             move |this, result, cx| {
                 this.sandbox_ui.port_pending = false;
                 match result {
-                    Ok(_) => {
+                    Ok(hosted) => {
                         this.sandbox_ui.port_public = false;
+                        this.sandbox_ui.port_tcp = false;
                         if let Some(input) = this.sandbox_ui.port_input.clone() {
                             input.update(cx, |input, cx| input.set_text("", cx));
                         }
-                        this.store.update(cx, |store, cx| store.toast(format!("Hosting port {port}"), Some(if public { "Anyone with the URL can open it.".into() } else { "Only people with the signed link can open it.".into() }), false, cx));
+                        this.store.update(cx, |store, cx| {
+                            if hosted.tcp_address.is_empty() {
+                                store.toast(format!("Hosting port {port}"), Some(if public { "Anyone with the URL can open it.".into() } else { "Only people with the signed link can open it.".into() }), false, cx)
+                            } else {
+                                store.toast(format!("Port {port} is at {}", hosted.tcp_address), Some(TCP_WARNING.into()), false, cx)
+                            }
+                        });
                     }
                     Err(error) => this.sandbox_ui.port_error = Some(error),
                 }

@@ -144,6 +144,7 @@ pub struct Store {
     pub routines_loaded: bool,
     pub load_error: Option<String>,
     pub fixed_sizes: bool,
+    pub tcp_host: String,
     pub link: Link,
     pub toast: Option<Toast>,
     pub revision: u64,
@@ -207,6 +208,7 @@ impl Store {
             routines_loaded: false,
             load_error: None,
             fixed_sizes: false,
+            tcp_host: String::new(),
             link: Link::Idle,
             toast: None,
             revision: 0,
@@ -565,6 +567,7 @@ impl Store {
         self.settings_links = status.settings_links.into_iter().filter(api::ServerLink::web).collect();
         self.ext_pages = api::settings_pages(status.pages);
         self.fixed_sizes = status.fixed_sizes;
+        self.tcp_host = status.tcp_host;
     }
 
     pub fn load_status(&mut self, cx: &mut Context<Self>) {

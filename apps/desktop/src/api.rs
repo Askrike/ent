@@ -41,6 +41,7 @@ pub struct SignedInStatus {
     pub settings_links: Vec<ServerLink>,
     pub pages: Vec<PageRef>,
     pub fixed_sizes: bool,
+    pub tcp_host: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -741,6 +742,8 @@ pub struct Port {
     pub port: u16,
     pub public: bool,
     pub url: String,
+    pub tcp_port: u16,
+    pub tcp_address: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
