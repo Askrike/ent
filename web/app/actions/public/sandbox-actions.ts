@@ -30,6 +30,16 @@ export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
   }
 }
 
+const deletedFromItsPage = new Set<string>()
+
+export function leaveWhileDeleting(sandbox: Sandbox) {
+  if (!sandbox.workerOffline) deletedFromItsPage.add(sandbox.id)
+}
+
+export function stillListed(sandbox: Sandbox) {
+  return sandbox.state !== 'deleting' || !deletedFromItsPage.has(sandbox.id) || Boolean(sandbox.workerOffline)
+}
+
 export async function deleteSandbox(sandbox: Sandbox) {
   try {
     await api(`/api/v1/sandboxes/${sandbox.id}`, { method: 'DELETE' })

@@ -7,7 +7,7 @@ import { formatMemory, since, sizeSummary, transitionalStates } from './format.t
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
-import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox } from './sandbox-actions.ts'
+import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, stillListed } from './sandbox-actions.ts'
 import { listUsageSeconds, pollSandboxStats, type LiveStats } from './sandbox-stats.ts'
 import { Sparkline } from './usage-chart.tsx'
 import { quotaRoom } from './capacity.ts'
@@ -166,6 +166,7 @@ export const SandboxesView = clientEntry(
 
     return () => {
       let { integrations, sizes, user } = handle.props
+      sandboxes = sandboxes.filter(stillListed)
       let admin = !user || user.admin
       function sandboxRow(sandbox: Sandbox) {
         let running = reachable(sandbox)

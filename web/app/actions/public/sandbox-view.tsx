@@ -9,7 +9,7 @@ import { ConsolePane, prefetchConsole } from './console-pane.tsx'
 import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
-import { canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
+import { canStart, canStop, deleteSandbox, leaveWhileDeleting, powerSandbox, reachable, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
 import { defaultGroup, forkRoomProblem } from './capacity.ts'
 import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
@@ -556,6 +556,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             deletingHere = true
             if (await deleteSandbox(sandbox)) {
               confirmDelete = false
+              leaveWhileDeleting(sandbox)
               navigate('/sandboxes')
             } else {
               deletingHere = false

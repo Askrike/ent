@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { powerSandbox } from './sandbox-actions.ts'
+import { leaveWhileDeleting, powerSandbox, stillListed } from './sandbox-actions.ts'
 import { watchToasts, type Toast } from './toast.ts'
 import type { Sandbox } from './types.ts'
 
@@ -21,5 +21,18 @@ describe('powerSandbox toasts', () => {
       shown.map((toast) => toast.title),
       ['Starting api…', 'Starting web…'],
     )
+  })
+})
+
+describe('stillListed', () => {
+  it('drops a sandbox deleted from its own page while it is still deleting, unless its worker is offline', () => {
+    let web = { id: 'sb3', name: 'web', state: 'running' } as Sandbox
+    let offline = { id: 'sb4', name: 'old', state: 'running', workerOffline: true } as Sandbox
+    assert.equal(stillListed({ ...web, state: 'deleting' }), true)
+    leaveWhileDeleting(web)
+    leaveWhileDeleting(offline)
+    assert.equal(stillListed({ ...web, state: 'deleting' }), false)
+    assert.equal(stillListed({ ...offline, state: 'deleting' }), true)
+    assert.equal(stillListed({ id: 'sb5', name: 'api', state: 'deleting' } as Sandbox), true)
   })
 })
