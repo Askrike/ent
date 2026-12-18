@@ -65,6 +65,15 @@ fn wall_to_iso(wall: &str, zone: &str) -> Option<String> {
     Some(zoned.timestamp().to_string())
 }
 
+fn past_once_problem(triggers: &[Value], now: i64) -> Option<String> {
+    triggers
+        .iter()
+        .filter(|t| t["kind"] == "once")
+        .filter_map(|t| t["at"].as_str().and_then(crate::time::parse_rfc3339))
+        .any(|at| at <= now)
+        .then(|| "That time has already passed. Pick a time in the future.".to_string())
+}
+
 fn soon(zone: &str) -> String {
     let now = jiff::Timestamp::now().as_second();
     let at = ((now + 3600 + 899) / 900) * 900;
@@ -430,7 +439,7 @@ impl RoutineForm {
         if self.pending {
             return;
         }
-        if let Some(problem) = self.problem(cx) {
+        if let Some(problem) = self.problem(cx).or_else(|| if self.mode == Mode::Edit { None } else { past_once_problem(&self.triggers(cx), crate::time::now()) }) {
             self.error = Some(problem);
             cx.notify();
             return;
@@ -687,6 +696,14 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_a_one_time_run_in_the_past() {
+        let at = crate::time::parse_rfc3339("2026-12-18T10:00:00Z").unwrap();
+        let triggers = vec![json!({ "kind": "once", "at": "2026-12-18T10:00:00Z" }), json!({ "kind": "cron", "cron": "0 9 * * *" })];
+        assert_eq!(past_once_problem(&triggers, at).as_deref(), Some("That time has already passed. Pick a time in the future."));
+        assert_eq!(past_once_problem(&triggers, at - 60), None);
+    }
 
     #[test]
     fn checks_schedules_like_the_web() {
