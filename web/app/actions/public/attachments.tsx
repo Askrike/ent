@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError } from './api.ts'
+import { ApiError, failureMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { type SentFile } from './session-format.ts'
 import { currentSessionSandbox, formatBytes, Lightbox } from './session-images.tsx'
@@ -124,7 +124,7 @@ export class AttachmentList {
       (error: unknown) => {
         if (item.request === request) {
           item.status = 'failed'
-          item.error = error instanceof Error ? error.message : String(error)
+          item.error = failureMessage('Upload failed', error)
           this.changed()
         }
         throw error
