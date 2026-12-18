@@ -773,6 +773,7 @@ export interface SessionPrompt {
   screen?: string[]
   draft?: string
   problem?: string
+  plan?: string
 }
 
 export interface SlashCommand {

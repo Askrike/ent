@@ -7434,6 +7434,15 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   background: var(--bg);
   color: var(--text);
   font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.prompt-banner-plan pre {
+  overflow-wrap: normal;
+}
+
+.prompt-banner.has-plan .prompt-banner-text {
+  width: 100%;
 }
 
 .prompt-banner-detail {

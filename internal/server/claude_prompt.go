@@ -27,16 +27,17 @@ const (
 )
 
 var (
-	promptOptionPattern  = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
-	promptChoicePattern  = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
-	promptClosesPattern  = regexp.MustCompile(`Closes in (\d+)s`)
-	promptFooterPattern  = regexp.MustCompile(`\b(Enter|Esc) to [a-z]|\besc to (cancel|close)\b`)
-	promptFieldPattern   = regexp.MustCompile(`^\s*>(\s|$)`)
-	promptLinkPattern    = regexp.MustCompile(`https?://\S+`)
-	promptProblemPattern = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)
-	promptKeyHintPattern = regexp.MustCompile(`^(?:[↑↓] \d+ more lines?|shift\+tab to .*)$`)
-	promptRuleRunes      = "─╌━-═▔ "
-	promptTabRunes       = "←☐☒✔"
+	promptOptionPattern   = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
+	promptChoicePattern   = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
+	promptClosesPattern   = regexp.MustCompile(`Closes in (\d+)s`)
+	promptFooterPattern   = regexp.MustCompile(`\b(Enter|Esc) to [a-z]|\besc to (cancel|close)\b`)
+	promptFieldPattern    = regexp.MustCompile(`^\s*>(\s|$)`)
+	promptLinkPattern     = regexp.MustCompile(`https?://\S+`)
+	promptProblemPattern  = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)
+	promptKeyHintPattern  = regexp.MustCompile(`^(?:[↑↓] \d+ more lines?|shift\+tab to .*)$`)
+	promptPlanFilePattern = regexp.MustCompile(`\.claude/plans/([A-Za-z0-9_-]+)\.md\b`)
+	promptRuleRunes       = "─╌━-═▔ "
+	promptTabRunes        = "←☐☒✔"
 )
 
 func parsePrompt(pane string) api.SessionPrompt {
@@ -607,7 +608,32 @@ func (s *Server) handleSessionPrompt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, colourScreenPrompt(screen))
+	prompt := colourScreenPrompt(screen)
+	if name := planFileOnScreen(screen, prompt); name != "" {
+		if plan, err := s.sandboxOutput(ctx, rec.ID, planFileScript(name), planFileLimit); err == nil {
+			prompt.Plan = strings.TrimSpace(plan)
+		}
+	}
+	writeJSON(w, http.StatusOK, prompt)
+}
+
+const planFileLimit = 1 << 16
+
+func planFileOnScreen(screen string, prompt api.SessionPrompt) string {
+	if len(prompt.Options) == 0 {
+		return ""
+	}
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
+	for index := len(lines) - 1; index >= 0 && index >= len(lines)-8; index-- {
+		if match := promptPlanFilePattern.FindStringSubmatch(lines[index]); match != nil {
+			return match[1]
+		}
+	}
+	return ""
+}
+
+func planFileScript(name string) string {
+	return fmt.Sprintf(`cat "$HOME/.claude/plans/%s.md"`, name)
 }
 
 const paneScreenLimit = 1 << 18

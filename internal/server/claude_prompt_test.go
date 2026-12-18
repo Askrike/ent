@@ -454,3 +454,24 @@ func TestPlanApprovalDropsTerminalKeyHintsFromItsOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanApprovalNamesThePlanFileOnItsFooter(t *testing.T) {
+	screen, err := os.ReadFile("testdata/plan-approval.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := planFileOnScreen(string(screen), colourScreenPrompt(string(screen))); got != "plan-how-to-create-glimmering-rabbit" {
+		t.Fatalf("plan file %q", got)
+	}
+	if got := planFileScript("quiet-fox"); got != `cat "$HOME/.claude/plans/quiet-fox.md"` {
+		t.Fatalf("script %q", got)
+	}
+	unsafe := "Plan\n ❯ 1. Yes\n   2. No\n ctrl+g to edit in Vim · .claude/plans/x;rm -rf ~.md · esc to cancel\n"
+	if got := planFileOnScreen(unsafe, parsePrompt(unsafe)); got != "" {
+		t.Fatalf("read a plan file from an unsafe name %q", got)
+	}
+	idle := "some output mentioning .claude/plans/quiet-fox.md\n> \n"
+	if got := planFileOnScreen(idle, api.SessionPrompt{}); got != "" {
+		t.Fatalf("read a plan file with no prompt open: %q", got)
+	}
+}

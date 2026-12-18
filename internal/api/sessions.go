@@ -128,6 +128,7 @@ type SessionPrompt struct {
 	Screen   []string              `json:"screen,omitempty"`
 	Draft    string                `json:"draft,omitempty"`
 	Problem  string                `json:"problem,omitempty"`
+	Plan     string                `json:"plan,omitempty"`
 }
 
 type NewSession struct {
