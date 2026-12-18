@@ -266,6 +266,9 @@ impl SettingsPage {
             if window.is_window_active() && this.tab == SettingsTab::Apps {
                 this.load_apps(window, cx);
             }
+            if window.is_window_active() && this.tab == SettingsTab::General {
+                this.reload_env_and_tokens(window, cx);
+            }
         }));
         let mut page = Self {
             workspace,
@@ -450,6 +453,35 @@ impl SettingsPage {
         if self.tab == SettingsTab::Apps {
             self.load_apps(window, cx);
         }
+    }
+
+    fn reload_env_and_tokens(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.contains("env") || self.busy.contains("tokens") || self.busy.contains("load") {
+            return;
+        }
+        self.run(
+            None,
+            window,
+            cx,
+            |c| {
+                Ok(std::thread::scope(|scope| {
+                    let env = scope.spawn(|| fetch::<Vec<EnvVar>>(c, "/api/v1/env").ok());
+                    let tokens = scope.spawn(|| fetch::<Vec<ApiToken>>(c, "/api/v1/tokens").ok());
+                    (env.join().ok().flatten(), tokens.join().ok().flatten())
+                }))
+            },
+            |this, (env, tokens), _, _| {
+                if this.busy.contains("env") || this.busy.contains("tokens") {
+                    return;
+                }
+                if let Some(env) = env {
+                    this.env = env;
+                }
+                if let Some(tokens) = tokens {
+                    this.tokens = tokens;
+                }
+            },
+        );
     }
 
     fn update_placeholders(&mut self, cx: &mut Context<Self>) {
