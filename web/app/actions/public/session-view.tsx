@@ -537,7 +537,7 @@ export const SessionView = clientEntry(
             if (!log.add(event)) return
             if (chosenModel && keptModel(event, chosenModel.at)) chosenModel = null
             let switchedTo = switchedModel(event)
-            if (switchedTo && switchedTo !== modelFamily(session.model)) chosenModel = { sessionId: session.id, model: switchedTo, from: session.model ?? '', at: Date.parse(event.time) || Date.now() }
+            if (switchedTo) chosenModel = switchedTo === modelFamily(session.model) ? null : { sessionId: session.id, model: switchedTo, from: session.model ?? '', at: Date.parse(event.time) || Date.now() }
             if (event.kind === 'tool_use' && appTool(event.tool)) loadAppNames(() => api<AppsList>('/api/v1/apps').then((list) => list.apps)).then(scheduleRender)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
