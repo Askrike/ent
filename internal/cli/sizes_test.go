@@ -1,12 +1,18 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func TestSizesShowAPriceColumnOnlyWhenTheServerPricesSizes(t *testing.T) {
@@ -37,4 +43,30 @@ func captureStdout(t *testing.T, print func()) string {
 	os.Stdout = stdout
 	out, _ := io.ReadAll(r)
 	return string(out)
+}
+
+func TestCtrlCWhileWaitingForANewSandboxSaysItKeepsStarting(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "mossy-oak", State: api.SandboxCreating})
+	}))
+	defer srv.Close()
+	c, err := client.New(client.Config{URL: srv.URL, Token: "ent_test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	err = waitUntilRunning(ctx, c, api.Sandbox{ID: "sb1", Name: "mossy-oak"}, false)
+	w.Close()
+	os.Stderr = stderr
+	out, _ := io.ReadAll(r)
+	if err == nil || !strings.Contains(string(out), "mossy-oak keeps starting") || !strings.Contains(string(out), "ent rm mossy-oak") {
+		t.Fatalf("err = %v, stderr:\n%s", err, out)
+	}
 }
