@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorLink, errorMessage, type ServerLink } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, failureMessage, type ServerLink } from './api.ts'
 import {
   customSizeProblem,
   defaultGroup,
@@ -282,7 +282,7 @@ export function NewSandboxDialog(
       handle.props.onCreated(created)
       handle.props.onClose()
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not create the sandbox', caught)
       errorHref = errorLink(caught)
       if (caught instanceof ApiError && caught.fits) {
         let fits = caught.fits

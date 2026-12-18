@@ -50,6 +50,11 @@ function appSettingsUrl(github: GitHubIntegration) {
 
 type Confirm = { title: string; body: string; label: string; action: () => Promise<void> }
 
+function failedConfirmTitle(question: string) {
+  let asked = question.trim().replace(/\?$/, '')
+  return `Could not ${asked.charAt(0).toLowerCase()}${asked.slice(1)}`
+}
+
 export const SettingsView = clientEntry(
   import.meta.url,
   function SettingsView(
@@ -1758,11 +1763,12 @@ export const SettingsView = clientEntry(
             }}
             onConfirm={async () => {
               if (!confirm) return
+              let asked = confirm.title
               try {
                 await confirm.action()
                 confirm = null
               } catch (error) {
-                toast.error('Something went wrong', errorMessage(error))
+                toast.error(failedConfirmTitle(asked), errorMessage(error))
               }
               handle.update()
             }}

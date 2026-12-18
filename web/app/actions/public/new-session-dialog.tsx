@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorLink, errorMessage, mySandboxesPath, type ServerLink } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, failureMessage, mySandboxesPath, type ServerLink } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
@@ -503,7 +503,7 @@ export function NewSessionComposer(
       return
     } catch (caught) {
       if (handle.signal.aborted) return
-      error = errorMessage(caught)
+      error = failureMessage('Could not start the session', caught)
       errorHref = errorLink(caught)
     }
     clearTimeout(slowTimer)

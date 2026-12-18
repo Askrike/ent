@@ -97,6 +97,13 @@ export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
+export function failureMessage(action: string, error: unknown) {
+  let message = errorMessage(error).trim()
+  if (error instanceof ApiError && error.status === 0) return message
+  if (!message) return `${action}.`
+  return /^[a-z]/.test(message) ? `${action}: ${message}` : message
+}
+
 export const mySandboxesPath = '/api/v1/sandboxes?scope=mine'
 export const mySessionsPath = '/api/v1/sessions?scope=mine'
 export const sharedSandboxesPath = '/api/v1/sandboxes?scope=shared'

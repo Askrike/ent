@@ -1,4 +1,4 @@
-import { api } from './api.ts'
+import { api, failureMessage } from './api.ts'
 import { sessionTitle } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
@@ -84,7 +84,7 @@ export function createClaudeSearch(onChange: () => void) {
       settle('done', result.matches ?? [])
     } catch (caught) {
       if (controller.signal.aborted) return
-      settle('failed', [], caught instanceof Error ? caught.message : 'Claude could not search right now')
+      settle('failed', [], failureMessage('Claude could not search right now', caught))
     }
   }
 
