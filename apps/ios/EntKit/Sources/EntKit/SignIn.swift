@@ -57,7 +57,7 @@ public final class SignInModel {
                 if status.setupRequired {
                     throw APIError(status: 0, message: "This server isn't set up yet. Open it in a browser first to finish setup.")
                 }
-                if let base = ServerURL.normalize(status.baseUrl), base.host == candidate.host { return base }
+                if let base = ServerURL.normalize(status.baseUrl), Self.isDashboard(base, of: candidate) { return base }
                 return candidate
             } catch let error as APIError where error.status == 0 {
                 throw error
@@ -72,6 +72,12 @@ public final class SignInModel {
     }
 
     public static let hostedServer = "ent.garden"
+
+    static func isDashboard(_ base: URL, of typed: URL) -> Bool {
+        guard let host = base.host?.lowercased(), let typedHost = typed.host?.lowercased() else { return false }
+        if host == typedHost { return true }
+        return host.hasSuffix("." + typedHost) && (base.scheme == "https" || base.scheme == typed.scheme)
+    }
 
     public static func prefersOwnServer(_ lastServer: String) -> Bool {
         guard let host = ServerURL.normalize(lastServer)?.host?.lowercased() else { return false }

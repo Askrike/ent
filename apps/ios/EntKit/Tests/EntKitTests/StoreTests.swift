@@ -72,7 +72,7 @@ import Testing
         }
     }
 
-    @Test func signsInToEntGardenWhoseDashboardLivesOnTheAppHost() async throws {
+    @Test func signsInToEntGardenOnItsDashboardHostSoItsLinksOpenInTheApp() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/status", json: #"{"version":"60667971","setupRequired":false,"passwordLogin":false,"authenticated":false,"baseUrl":"https://app.ent.garden","previewDomain":"ent.garden","publicPages":[{"extension":"billing","id":"help","title":"Help","place":"public","path":"/pages/help"}],"signup":"open","fixedSizes":true,"signInNote":"New here? Sign in with GitHub to get started."}"#)
         transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://app.ent.garden/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
@@ -87,9 +87,29 @@ import Testing
         #expect(verify?.absoluteString == "https://app.ent.garden/device")
         #expect(model.signInPageHost == "app.ent.garden")
         await until { signedIn != nil }
-        #expect(signedIn?.server.absoluteString == "https://ent.garden")
+        let server = try #require(signedIn?.server)
+        #expect(server.absoluteString == "https://app.ent.garden")
         #expect(signedIn?.token == "ent_new")
-        #expect(transport.requests("GET", "/api/v1/me").first?.url?.host == "ent.garden")
+        #expect(transport.requests("GET", "/api/v1/me").first?.url?.host == "app.ent.garden")
+        let billing = try #require(URL(string: "https://app.ent.garden/settings/x/billing/billing"))
+        #expect(PageRef.link(billing, on: server)?.page == "billing")
+        #expect(PageRef.link(URL(string: "https://my-app.ent.garden/settings/x/billing/billing")!, on: server) == nil)
+    }
+
+    @Test func staysOnTheTypedServerWhenItNamesAnUnrelatedOrDowngradedAddress() async throws {
+        for (typed, base, expected) in [
+            ("ent.example.com", "https://elsewhere.example.net", "https://ent.example.com"),
+            ("ent.example.com", "http://app.ent.example.com", "https://ent.example.com"),
+            ("ent.example.com", "https://notent.example.com", "https://ent.example.com"),
+            ("ent.example.com", "https://ENT.example.com", "https://ent.example.com"),
+            ("ent.example.com", "https://app.ent.example.com", "https://app.ent.example.com"),
+        ] {
+            let transport = MockTransport()
+            transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"\#(base)"}"#)
+            let model = SignInModel(server: typed, transport: transport, deviceName: "x")
+            let resolved = try await model.resolveServer()
+            #expect(resolved.absoluteString.lowercased() == expected, "\(base)")
+        }
     }
 
     @Test func switchingBetweenTheHostedAndYourOwnServerClearsTheLastError() async {

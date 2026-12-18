@@ -334,7 +334,8 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         for typed in [raw, "  \(expected.host ?? raw)/sandboxes  ", expected.absoluteString + "/"] {
             let model = SignInModel(server: typed, transport: Live.transport, deviceName: "ent for iOS tests")
             let resolved = try await model.resolveServer()
-            #expect(resolved.host == expected.host)
+            let host = try #require(resolved.host)
+            #expect(host == expected.host || host.hasSuffix("." + (expected.host ?? "")))
             #expect(resolved.scheme == "https")
         }
     }
