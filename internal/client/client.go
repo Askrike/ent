@@ -93,8 +93,17 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Token == "" {
 		return nil, signedOutOf(cfg.URL)
 	}
-	return &Client{URL: cfg.URL, Token: cfg.Token, HTTP: &http.Client{Timeout: 0}}, nil
+	return &Client{URL: cfg.URL, Token: cfg.Token, HTTP: &http.Client{Transport: transport}}, nil
 }
+
+const connectTimeout = 10 * time.Second
+
+var transport = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	t.TLSHandshakeTimeout = connectTimeout
+	return t
+}()
 
 func FromEnv() (*Client, error) {
 	cfg, err := LoadConfig()
@@ -246,7 +255,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 }
 
 func Public(ctx context.Context, baseURL, method, path string, body, out any) error {
-	c := &Client{URL: strings.TrimRight(baseURL, "/"), HTTP: &http.Client{Timeout: 30 * time.Second}}
+	c := &Client{URL: strings.TrimRight(baseURL, "/"), HTTP: &http.Client{Transport: transport, Timeout: 30 * time.Second}}
 	return c.Do(ctx, method, path, body, out)
 }
 
