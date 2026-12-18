@@ -83,4 +83,4 @@ A token that can run commands in a sandbox can read what the sandbox holds, incl
 
 ## Cost
 
-ent has no billing. The servers are the user's or their organization's own, so a running sandbox costs a share of that server's capacity and a stopped one costs only disk. Claude usage counts against the connected Claude plan.
+On a server with a Billing tab in Settings, such as ent.cloud, a sandbox is charged by the second while it runs and nothing while stopped, as described at the top of this file; ent.cloud also stops idle sandboxes after 1 hour by default (Settings → Auto-stop, or the sandbox's page). Without a Billing tab, ent has no billing: the servers are the user's or their organization's own, so a running sandbox costs a share of that server's capacity and a stopped one costs only disk. Either way, Claude usage counts against the connected Claude plan.
