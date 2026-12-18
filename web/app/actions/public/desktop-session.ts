@@ -19,6 +19,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   pasteTarget.tabIndex = -1
   pasteTarget.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;resize:none;border:0;padding:0'
   let actualSize = false
+  let wentOffline = false
 
   function applySize(client: RFB) {
     client.scaleViewport = !actualSize
@@ -63,6 +64,11 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     client.addEventListener('disconnect', (event) => {
       if (disposed || rfb !== client) return
       let clean = (event as CustomEvent<{ clean: boolean }>).detail?.clean
+      if (!rejected && !navigator.onLine) {
+        wentOffline = true
+        onState({ kind: 'closed', reason: 'You are offline. The desktop reconnects when you are back online.' })
+        return
+      }
       if (!rejected && !(connected && clean) && reconnectSilently()) return
       onState({
         kind: 'closed',
@@ -219,7 +225,6 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   window.addEventListener('pointerdown', flushUnsentCopy, { capture: true })
   window.addEventListener('keydown', flushUnsentCopy, { capture: true })
 
-  let wentOffline = false
   let noteOffline = () => {
     wentOffline = true
   }
