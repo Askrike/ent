@@ -185,8 +185,38 @@ public struct TranscriptLog: Sendable {
         for event in events.reversed() {
             if event.kind == .toolUse, !event.toolUseId.isEmpty, results[event.toolUseId] == nil { return event }
             if event.kind == .user || event.kind == .assistant { return nil }
+            if event.kind == .notice, event.text == "Interrupted" { return nil }
         }
         return nil
+    }
+
+    public static let planTool = "ExitPlanMode"
+
+    static func isPlanFile(_ path: String) -> Bool {
+        guard let slash = path.lastIndex(of: "/") else { return false }
+        let file = path[path.index(after: slash)...]
+        return path[..<slash].hasSuffix("/.claude/plans") && file.count > 3 && file.hasSuffix(".md")
+    }
+
+    public func proposedPlan(for tool: SessionEvent) -> String {
+        guard tool.tool == Self.planTool else { return "" }
+        let given = ToolInput.string(tool.input, "plan").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !given.isEmpty { return given }
+        var plan: String?
+        for event in events where event.kind == .toolUse && (event.tool == "Write" || event.tool == "Edit") {
+            guard let fields = ToolInput.object(event.input), let path = fields["file_path"] as? String, Self.isPlanFile(path) else { continue }
+            if event.tool == "Write" {
+                plan = fields["content"] as? String
+                continue
+            }
+            guard let known = plan, let old = fields["old_string"] as? String, let new = fields["new_string"] as? String, !old.isEmpty else { continue }
+            if fields["replace_all"] as? Bool == true {
+                plan = known.replacingOccurrences(of: old, with: new)
+            } else if let range = known.range(of: old) {
+                plan = known.replacingCharacters(in: range, with: new)
+            }
+        }
+        return plan?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     public func pendingQuestion(working: Bool) -> (event: SessionEvent, questions: [Question])? {

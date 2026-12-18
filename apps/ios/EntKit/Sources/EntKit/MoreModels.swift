@@ -721,11 +721,14 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     public var state: State
     public var connectUrl: String
     public var error: String
+    public var createdAt: Date?
     public var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, payReason, sandboxId, claudeId, toolUseId, appId, appName, account, appDomain, authKind, reason, state, connectUrl, error, updatedAt
+        case id, kind, payReason, sandboxId, claudeId, toolUseId, appId, appName, account, appDomain, authKind, reason, state, connectUrl, error, createdAt, updatedAt
     }
+
+    public static let claudeWaitLimit: TimeInterval = 10 * 60
 
     public init(id: String, sandboxId: String, appName: String, state: State, kind: String = "", claudeId: String = "", toolUseId: String = "", connectUrl: String = "") {
         self.id = id
@@ -762,6 +765,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         state = State(rawValue: c.value(.state, or: "")) ?? .unknown
         connectUrl = c.value(.connectUrl, or: "")
         error = c.value(.error, or: "")
+        createdAt = c.optional(.createdAt)
         updatedAt = c.optional(.updatedAt)
     }
 
@@ -784,10 +788,16 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         isPayment ? "Open Payment Page" : "Connect \(appName.isEmpty ? "App" : appLabel)"
     }
 
-    public var hint: String {
-        isPayment
-            ? "Pay in your browser, then tap I've Paid and Claude runs the step again."
-            : "Opens in your browser. Sign in there and Claude continues on its own."
+    public func claudeStillWaiting(at now: Date) -> Bool {
+        guard let createdAt else { return true }
+        return now.timeIntervalSince(createdAt) < Self.claudeWaitLimit
+    }
+
+    public func hint(at now: Date) -> String {
+        if isPayment { return "Pay in your browser, then tap I've Paid and Claude runs the step again." }
+        return claudeStillWaiting(at: now)
+            ? "Opens in your browser. Sign in there and Claude continues on its own."
+            : "Opens in your browser. Claude has stopped waiting, so tell it once it’s connected."
     }
 
     public var settledText: String {

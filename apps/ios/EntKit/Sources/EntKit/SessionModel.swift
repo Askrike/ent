@@ -49,6 +49,7 @@ public final class SessionModel {
     public private(set) var answering = false
     public private(set) var outgoing: [OutgoingMessage] = []
     public private(set) var serverQueue: [Message] = []
+    private var inTranscript: Set<String> = []
     public private(set) var savedLogins: [SavedLogin] = []
     public private(set) var lastFailure: ShownError?
     @ObservationIgnored public private(set) lazy var attachments = AttachmentTray(client: account.client, sandboxId: key.sandboxId)
@@ -187,6 +188,11 @@ public final class SessionModel {
         }
     }
 
+    public var planToApprove: String? {
+        guard let event = log.currentActivity, event.tool == TranscriptLog.planTool else { return nil }
+        return log.proposedPlan(for: event)
+    }
+
     public var shownPrompt: SessionPrompt? {
         guard waiting, pendingQuestion == nil, let prompt, !prompt.isEmpty else { return nil }
         if let answeredSignature, answeredSignature == prompt.signature { return nil }
@@ -314,7 +320,7 @@ public final class SessionModel {
                 case .assistant, .notice, .user, .toolResult: shouldRefresh = true
                 default: break
                 }
-                if event.kind == .user { settleOutgoing(matching: event.text) }
+                if event.kind == .user { settleOutgoing(matching: event.text, at: event.time) }
             }
             guard changed else { return }
             loadAppToolNames(for: events)
@@ -431,17 +437,28 @@ public final class SessionModel {
 
     public func messagesDidChange() {
         let mine = account.messages.values.filter { $0.claudeId == key.sessionId && $0.sandboxId == key.sandboxId }
-        serverQueue = mine.filter { $0.status == .pending || $0.status == .delivering }.sorted { $0.seq < $1.seq }
+        serverQueue = mine.filter { ($0.status == .pending || $0.status == .delivering) && !inTranscript.contains($0.id) }.sorted { $0.seq < $1.seq }
         for message in mine where message.status != .pending {
             outgoing.removeAll { $0.messageId == message.id && message.status != .failed }
         }
     }
 
-    private func settleOutgoing(matching text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let index = outgoing.firstIndex(where: { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed }) {
-            let sent = outgoing.remove(at: index)
-            serverQueue.removeAll { $0.id == sent.messageId }
+    static func bubbleParts(_ text: String) -> [String] {
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return parts.count > 1 ? [whole] + parts : [whole]
+    }
+
+    private func settleOutgoing(matching text: String, at time: Date) {
+        for part in Self.bubbleParts(text) {
+            if let index = outgoing.firstIndex(where: { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == part }) {
+                let sent = outgoing.remove(at: index)
+                if let id = sent.messageId { inTranscript.insert(id) }
+                serverQueue.removeAll { $0.id == sent.messageId }
+            } else if let message = serverQueue.first(where: { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == part && ($0.createdAt ?? .distantFuture) <= time.addingTimeInterval(1) }) {
+                inTranscript.insert(message.id)
+                serverQueue.removeAll { $0.id == message.id }
+            }
         }
     }
 

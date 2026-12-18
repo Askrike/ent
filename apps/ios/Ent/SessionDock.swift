@@ -132,7 +132,7 @@ struct AppRequestCard: View {
                 .buttonStyle(.ink)
                 .disabled(model.answering)
             }
-            Text(request.hint)
+            Text(request.hint(at: .now))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -435,8 +435,18 @@ struct PromptCard: View {
     @State private var chosen = 0
 
     var body: some View {
-        CardContainer(title: prompt.title.isEmpty ? "Claude is waiting for you" : prompt.title, systemImage: "hand.raised.fill") {
-            if !prompt.body.isEmpty {
+        let plan = model.planToApprove
+        CardContainer(title: plan != nil ? "Approve Claude’s plan?" : prompt.title.isEmpty ? "Claude is waiting for you" : prompt.title, systemImage: "hand.raised.fill") {
+            if let plan, !plan.isEmpty {
+                ScrollView {
+                    PageMarkdown(source: plan)
+                        .font(.subheadline)
+                        .textSelection(.enabled)
+                        .padding(10)
+                }
+                .frame(maxHeight: 320)
+                .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else if !prompt.body.isEmpty {
                 Text(prompt.body.prefix(8).joined(separator: "\n"))
                     .font(.system(.footnote, design: .monospaced))
                     .lineLimit(8)
@@ -445,7 +455,7 @@ struct PromptCard: View {
                     .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .textSelection(.enabled)
             }
-            if !prompt.question.isEmpty {
+            if plan == nil, !prompt.question.isEmpty {
                 Text(prompt.question).font(.body.weight(.medium))
             }
             if let note = model.confirmingModelNote {

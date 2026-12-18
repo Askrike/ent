@@ -122,6 +122,7 @@ public enum ToolLabel {
     }
 
     public static func phrase(tool: String, input: String, running: Bool) -> String {
+        if tool == TranscriptLog.planTool { return running ? "Waiting for you to approve the plan" : "Proposed a plan" }
         let path = ToolInput.path(input)
         let file = path.split(separator: "/").last.map(String.init) ?? path
         switch ToolKind(tool: tool) {

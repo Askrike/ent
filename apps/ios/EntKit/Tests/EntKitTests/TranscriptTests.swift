@@ -23,6 +23,21 @@ import Testing
         #expect(log.items(working: false)[1].tools[1].status == .idle)
     }
 
+    @Test func readsThePlanClaudeWroteAndEditedForTheApprovalCard() {
+        var log = TranscriptLog()
+        log.add(event("a", .toolUse, tool: "Write", input: #"{"file_path":"/home/user/notes.md","content":"not a plan"}"#, toolUseId: "w0"))
+        log.add(event("b", .toolUse, tool: "Write", input: ##"{"file_path":"/home/user/.claude/plans/daily-weather.md","content":"# Plan\n\n1. Fetch\n2. Log\n"}"##, toolUseId: "w1"))
+        log.add(event("c", .toolUse, tool: "Edit", input: #"{"file_path":"/home/user/.claude/plans/daily-weather.md","old_string":"2. Log","new_string":"2. Log daily"}"#, toolUseId: "e1"))
+        let approve = event("d", .toolUse, tool: "ExitPlanMode", input: "{}", toolUseId: "p")
+        log.add(approve)
+        #expect(log.proposedPlan(for: approve) == "# Plan\n\n1. Fetch\n2. Log daily")
+        #expect(log.currentActivity?.id == "d")
+        #expect(log.proposedPlan(for: event("e", .toolUse, tool: "ExitPlanMode", input: #"{"plan":" Given "}"#)) == "Given")
+        #expect(ToolLabel.phrase(tool: "ExitPlanMode", input: "{}", running: true) == "Waiting for you to approve the plan")
+        log.add(event("f", .notice, text: "Interrupted"))
+        #expect(log.currentActivity == nil)
+    }
+
     @Test func marksErrors() {
         var log = TranscriptLog()
         log.add(event("t:0", .toolUse, tool: "Read", toolUseId: "a"))

@@ -168,6 +168,27 @@ import FoundationNetworking
         #expect(transport.requests("DELETE", "/api/v1/sandboxes/sb2/membership").count == 1)
     }
 
+    @Test func aBatchLeavesUpNextTogetherWhenItsJoinedBubbleLands() throws {
+        let account = account(MockTransport())
+        func message(_ json: String) throws -> Message {
+            try JSON.decoder().decode(Message.self, from: Data(json.utf8))
+        }
+        let first = try message(#"{"id":"d3","sandboxId":"sb1","claudeId":"s1","seq":3,"kind":"person","text":"D3","status":"pending","createdAt":"2027-01-15T07:59:50Z"}"#)
+        let second = try message(#"{"id":"d4","sandboxId":"sb1","claudeId":"s1","seq":4,"kind":"person","text":"D4","status":"pending","createdAt":"2027-01-15T07:59:51Z"}"#)
+        let later = try message(#"{"id":"d5","sandboxId":"sb1","claudeId":"s1","seq":5,"kind":"person","text":"D4","status":"pending","createdAt":"2027-01-15T08:00:30Z"}"#)
+        for item in [first, second, later] { account.record(item) }
+        let model = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        model.messagesDidChange()
+        #expect(model.upNext.count == 3)
+        model.handle(.live([event("u", .user, text: "D3\n\nD4", at: 0)]))
+        #expect(model.upNext.map(\.id) == ["remote:d5"])
+        var delivered = first
+        delivered.status = .delivered
+        account.record(delivered)
+        model.messagesDidChange()
+        #expect(model.upNext.map(\.id) == ["remote:d5"])
+    }
+
     @Test func listsUpNextInDeliveryOrderWithTagsAndProblems() throws {
         let account = account(MockTransport())
         func message(_ json: String) throws -> Message {

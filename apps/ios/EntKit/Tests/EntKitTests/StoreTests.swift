@@ -391,6 +391,22 @@ import Testing
         #expect(model.appRequest?.id == "ar4")
     }
 
+    @Test func showsASubagentsConnectRequestWithNoToolCallInTheTranscript() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/apps/requests", json: #"[{"id":"ar7","sandboxId":"sb1","claudeId":"s1","toolUseId":"sub-tool","appName":"Linear","authKind":"oauth","state":"asking","connectUrl":"https://ent.example.com/c","createdAt":"2026-12-18T03:00:00Z"}]"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: true))
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .user, text: "file it"), event("2", .toolUse, tool: "Agent", input: #"{"prompt":"file the bug"}"#, toolUseId: "agent")], earlier: false))
+        #expect(model.pendingAppEvent == nil)
+        await model.loadAppRequests()
+        #expect(model.appRequest?.id == "ar7")
+        let created = try #require(model.appRequest?.createdAt)
+        #expect(model.appRequest?.hint(at: created.addingTimeInterval(60)).contains("continues on its own") == true)
+        #expect(model.appRequest?.hint(at: created.addingTimeInterval(11 * 60)).contains("stopped waiting") == true)
+    }
+
     @Test func showsSavesAndDeclinesSecretRequests() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
