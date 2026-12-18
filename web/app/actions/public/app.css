@@ -3332,6 +3332,15 @@ html[data-console-maximized] body {
   flex-wrap: wrap;
 }
 
+.table tbody tr.has-tcp td {
+  border-bottom: 0;
+}
+
+.table tbody tr.port-tcp-row td {
+  height: auto;
+  padding-top: 0;
+}
+
 .port-cell .badge {
   height: auto;
   min-height: 20px;

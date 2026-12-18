@@ -244,11 +244,11 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                 </tr>
               </thead>
               <tbody>
-                {ports.map((port) => {
+                {ports.flatMap((port) => {
                   let listener = listeners.get(port.port)
                   let link = linkFor(port)
-                  return (
-                    <tr key={port.port}>
+                  return [
+                    <tr key={port.port} class={port.tcpAddress ? 'has-tcp' : undefined}>
                       <td>
                         <div class="port-cell">
                           {listening && (
@@ -261,18 +261,6 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                           {listener?.process && <span class="muted small">{listener.process}</span>}
                           {listener?.servesHome && <HomeWarning />}
                         </div>
-                        {port.tcpAddress && (
-                          <div class="port-cell" style={{ marginTop: '4px' }}>
-                            <span class="badge accent" title="Public TCP address: anyone who has it can connect">
-                              <Icon name="globe" size={11} />
-                              TCP
-                            </span>
-                            <button type="button" class="btn btn-sm mono" title="Copy the TCP address" aria-label={`Copy the TCP address of port ${port.port}`} mix={on('click', () => copyTcp(port))}>
-                              {port.tcpAddress}
-                              <Icon name="copy" size={12} />
-                            </button>
-                          </div>
-                        )}
                       </td>
                       <td>
                         <div class="row">
@@ -340,6 +328,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                           </button>
                           <a
                             class="btn btn-sm"
+                            aria-label={`Open port ${port.port}`}
                             href={link ?? port.url}
                             target="_blank"
                             rel="noopener"
@@ -350,7 +339,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                             })}
                           >
                             <Icon name="external" size={13} />
-                            Open
+                            <span class="hide-sm">Open</span>
                           </a>
                           <button
                             type="button"
@@ -383,8 +372,24 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                           </button>
                         </div>
                       </td>
-                    </tr>
-                  )
+                    </tr>,
+                    port.tcpAddress && (
+                      <tr key={`${port.port}-tcp`} class="port-tcp-row">
+                        <td colSpan={4}>
+                          <div class="port-cell">
+                            <span class="badge accent" title="Anyone who has this address can connect, whatever the port's access">
+                              <Icon name="globe" size={11} />
+                              Public TCP
+                            </span>
+                            <button type="button" class="btn btn-sm mono" title="Copy the TCP address" aria-label={`Copy the TCP address of port ${port.port}`} mix={on('click', () => copyTcp(port))}>
+                              {port.tcpAddress}
+                              <Icon name="copy" size={12} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ),
+                  ]
                 })}
               </tbody>
             </table>
