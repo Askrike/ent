@@ -75,6 +75,8 @@ export function findAppRequest(requests: AppRequest[], toolUseId: string | undef
   return requests.find((request) => request.toolUseId === toolUseId)
 }
 
+export const strayCardDelayMs = 4000
+
 export function strayConnectEvents(requests: Iterable<AppRequest>, sessionId: string, events: SessionEvent[]): SessionEvent[] {
   let shown = new Set(events.filter((event) => event.kind === 'tool_use' && event.toolUseId).map((event) => event.toolUseId))
   let stray: SessionEvent[] = []

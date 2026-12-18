@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
-import { appTool, loadAppNames, reloadAppNames, strayConnectEvents } from './app-catalog.ts'
+import { appTool, loadAppNames, reloadAppNames, strayCardDelayMs, strayConnectEvents } from './app-catalog.ts'
 import { SecretCard } from './secret-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
@@ -112,6 +112,7 @@ export const SessionView = clientEntry(
     let log = new EventLog()
     let expanded = new Set<string>()
     let appRequests = new Map<string, AppRequest>()
+    let appRequestSeen = new Map<string, number>()
     let locals: LocalSend[] = []
     let messages: Message[] = []
     let dismissed = new Set<string>()
@@ -824,14 +825,12 @@ export const SessionView = clientEntry(
       )
       api<AppRequest[]>('/api/v1/apps/requests', { signal: handle.signal })
         .then((requests) => {
-          for (let request of requests ?? []) if (request.state === 'asking' && !appRequests.has(request.id)) appRequests.set(request.id, request)
-          scheduleRender()
+          for (let request of requests ?? []) if (request.state === 'asking' && !appRequests.has(request.id)) noteAppRequest(request)
         })
         .catch(() => {})
       subscribe((event) => {
         if (event.type === 'app_request' && (event.appRequest.state === 'asking' || appRequests.has(event.appRequest.id))) {
-          appRequests.set(event.appRequest.id, event.appRequest)
-          scheduleRender()
+          noteAppRequest(event.appRequest)
         }
         if (event.type === 'message' && ownsMessage(event.message)) {
           messages = mergeMessage(messages, event.message)
@@ -851,6 +850,20 @@ export const SessionView = clientEntry(
       }, handle.signal)
       connect()
     })
+
+    function noteAppRequest(request: AppRequest) {
+      appRequests.set(request.id, request)
+      if (!appRequestSeen.has(request.id)) {
+        appRequestSeen.set(request.id, Date.now())
+        setTimeout(() => handle.signal.aborted || scheduleRender(), strayCardDelayMs + 50)
+      }
+      scheduleRender()
+    }
+
+    function strayRequests() {
+      let now = Date.now()
+      return [...appRequests.values()].filter((request) => now - (appRequestSeen.get(request.id) ?? now) >= strayCardDelayMs)
+    }
 
     function toggle(id: string) {
       if (expanded.has(id)) expanded.delete(id)
@@ -1236,7 +1249,7 @@ export const SessionView = clientEntry(
                 return <TranscriptEvent key={event.id} event={event} />
               })]
             )}
-            {!loadingTranscript && strayConnectEvents(appRequests.values(), session.id, log.events).map((event) => (
+            {!loadingTranscript && strayConnectEvents(strayRequests(), session.id, log.events).map((event) => (
               <ConnectAppCard key={event.id} event={event} />
             ))}
             {outgoing.map((message) => (
