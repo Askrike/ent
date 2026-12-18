@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -79,5 +80,18 @@ func TestAdminTakesConsoleSubcommandsAndSandboxToggle(t *testing.T) {
 	root.SetArgs([]string{"admin", "userz", "list"})
 	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), `unknown command "userz"`) {
 		t.Errorf("typo gave %v", err)
+	}
+}
+
+func TestAFlagValueOfTheWrongTypeIsExplainedWithoutGoParserWords(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`invalid argument "two" for "--cpus" flag: strconv.ParseInt: parsing "two": invalid syntax`, `--cpus takes a whole number, not "two"`},
+		{`invalid argument "x" for "-n, --lines" flag: strconv.ParseInt: parsing "x": invalid syntax`, `--lines takes a whole number, not "x"`},
+		{`invalid argument "soon" for "--wait" flag: time: invalid duration "soon"`, `--wait takes a duration such as 30s, 10m or 2h, not "soon"`},
+		{`unknown flag: --jsn`, `unknown flag: --jsn`},
+	} {
+		if got := plainFlagError(errors.New(tc.in)).Error(); got != tc.want {
+			t.Errorf("plainFlagError(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

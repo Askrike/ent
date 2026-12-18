@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -40,6 +41,7 @@ func Execute() int {
 		},
 	}
 	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON")
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return plainFlagError(err) })
 	root.AddGroup(
 		&cobra.Group{ID: "sandbox", Title: "Sandboxes:"},
 		&cobra.Group{ID: "access", Title: "Working inside a sandbox:"},
@@ -107,4 +109,26 @@ func unknownSubcommand(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%s; did you mean %s?", msg, strings.Join(suggestions, " or "))
 	}
 	return fmt.Errorf("%s; see '%s --help'", msg, cmd.CommandPath())
+}
+
+var badFlagValue = regexp.MustCompile(`^invalid argument "(.*)" for "(.+)" flag: (strconv\.Parse(Int|Uint|Float|Bool)|time: )`)
+
+func plainFlagError(err error) error {
+	m := badFlagValue.FindStringSubmatch(err.Error())
+	if m == nil {
+		return err
+	}
+	value, flag := m[1], m[2]
+	if i := strings.LastIndex(flag, "--"); i >= 0 {
+		flag = flag[i:]
+	}
+	switch {
+	case strings.HasPrefix(m[3], "time: "):
+		return fmt.Errorf("%s takes a duration such as 30s, 10m or 2h, not %q", flag, value)
+	case m[4] == "Float":
+		return fmt.Errorf("%s takes a number, not %q", flag, value)
+	case m[4] == "Bool":
+		return fmt.Errorf("%s takes true or false, not %q", flag, value)
+	}
+	return fmt.Errorf("%s takes a whole number, not %q", flag, value)
 }
