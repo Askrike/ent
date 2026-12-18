@@ -115,3 +115,12 @@ func TestPortsOutsideOneTo65535AreRefusedInPlainWords(t *testing.T) {
 		t.Errorf("parsePort(3000) = %d, %v", port, err)
 	}
 }
+
+func TestHelpForAnUnknownCommandIsAnErrorWithSuggestions(t *testing.T) {
+	root := &cobra.Command{Use: "ent"}
+	root.AddCommand(&cobra.Command{Use: "ls", Run: func(*cobra.Command, []string) {}})
+	err := helpCmd(root).RunE(root, []string{"lss"})
+	if err == nil || !strings.Contains(err.Error(), "did you mean ls") {
+		t.Fatalf("err = %v", err)
+	}
+}
