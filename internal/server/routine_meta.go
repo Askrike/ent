@@ -146,7 +146,7 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	case !zoneKnown:
 		zone = "UTC"
 	}
-	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in ent under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
+	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in ent under Routines, where the user can change or cancel it without telling you, so check list_routines before you mention it again.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
 	if !zoneKnown {
 		text += unknownZoneNote
 	}
@@ -415,7 +415,7 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	case req.Confirmed:
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in ent.", view.ID, label, view.Describe, where)
 	default:
-		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on ent's Routines page. The card has a Create routine button, so ask the user to press it or reply yes; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on ent's Routines page. The card has Create routine and Dismiss buttons, so ask the user to press one or reply yes; when they reply yes, call create_routine again with confirmed: true. The buttons do not tell you, so check list_routines before you mention the routine again.", view.ID, label, view.Describe, where)
 	}
 	if req.Webhook && !honored {
 		text += " If the user clicks Create routine on the card instead of replying, its link is made with Make a new link on the routine's page."
