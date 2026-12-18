@@ -1,4 +1,4 @@
-import type { App, AppAuthKind, AppConnection, AppRequest } from './types.ts'
+import type { App, AppAuthKind, AppConnection, AppRequest, SessionEvent } from './types.ts'
 
 export const connectAppTool = 'mcp__apps__connect_app'
 
@@ -73,6 +73,23 @@ export function connectInput(input: string | undefined): { app: string; reason: 
 export function findAppRequest(requests: AppRequest[], toolUseId: string | undefined) {
   if (!toolUseId) return undefined
   return requests.find((request) => request.toolUseId === toolUseId)
+}
+
+export function strayConnectEvents(requests: Iterable<AppRequest>, sessionId: string, events: SessionEvent[]): SessionEvent[] {
+  let shown = new Set(events.filter((event) => event.kind === 'tool_use' && event.toolUseId).map((event) => event.toolUseId))
+  let stray: SessionEvent[] = []
+  for (let request of requests) {
+    if (request.kind === 'pay' || !request.toolUseId || request.claudeId !== sessionId || shown.has(request.toolUseId)) continue
+    stray.push({
+      id: `app-request-${request.id}`,
+      time: request.createdAt,
+      kind: 'tool_use',
+      tool: connectAppTool,
+      toolUseId: request.toolUseId,
+      input: JSON.stringify({ app: request.appName, account: request.account, reason: request.reason }),
+    })
+  }
+  return stray.sort((a, b) => a.time.localeCompare(b.time))
 }
 
 export type AppTone = 'success' | 'warn' | 'muted' | 'accent'
@@ -358,9 +375,12 @@ export function hostOf(url: string | undefined) {
   }
 }
 
-export function connectHint(authKind: AppAuthKind, name: string) {
-  if (authKind === 'slack') return 'Each step happens here. Slack opens in a new tab when it needs you, and Claude carries on by itself once Slack is connected.'
-  if (authKind === 'key') return `Paste your ${name} key here. Claude carries on by itself once it’s connected.`
-  if (authKind === 'custom') return `Add ${name} here, then connect it. Claude carries on by itself once it’s connected.`
-  return `${name}’s sign-in opens in a new tab. Claude carries on by itself once you’re connected.`
+export const connectWaitLimitMs = 10 * 60_000
+
+export function connectHint(authKind: AppAuthKind, name: string, claudeWaiting = true) {
+  let after = claudeWaiting ? 'Claude carries on by itself once it’s connected.' : 'Claude has stopped waiting, so tell it once it’s connected.'
+  if (authKind === 'slack') return `Each step happens here. Slack opens in a new tab when it needs you. ${after}`
+  if (authKind === 'key') return `Paste your ${name} key here. ${after}`
+  if (authKind === 'custom') return `Add ${name} here, then connect it. ${after}`
+  return `${name}’s sign-in opens in a new tab. ${after}`
 }

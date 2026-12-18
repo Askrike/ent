@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage, mySandboxesPath } from './api.ts'
-import { accountLabel, appHue, appInitial, appLogo, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
+import { accountLabel, appHue, appInitial, appLogo, connectHint, connectInput, connectWaitLimitMs, findAppRequest } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -132,7 +132,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
           {request.authKind === 'slack' ? <SlackSteps /> : <AppSetup request={request} />}
           <ErrorText message={request.error || error} />
           <div class="app-connect-foot">
-            <span class="hint">{connectHint(request.authKind, request.appName)}</span>
+            <span class="hint">{connectHint(request.authKind, request.appName, !result && Date.now() - Date.parse(request.createdAt) < connectWaitLimitMs)}</span>
             <div class="login-actions">
               <button type="button" class="btn btn-ghost" disabled={declining} mix={on('click', () => decline(request!))}>
                 {declining && <Spinner />}

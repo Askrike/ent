@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
-import { appTool, loadAppNames, reloadAppNames } from './app-catalog.ts'
+import { appTool, loadAppNames, reloadAppNames, strayConnectEvents } from './app-catalog.ts'
 import { SecretCard } from './secret-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
@@ -53,7 +53,7 @@ import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import type { AppsList, ClaudeSession, Message, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
+import type { AppRequest, AppsList, ClaudeSession, Message, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
 import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
@@ -111,6 +111,7 @@ export const SessionView = clientEntry(
     let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
     let expanded = new Set<string>()
+    let appRequests = new Map<string, AppRequest>()
     let locals: LocalSend[] = []
     let messages: Message[] = []
     let dismissed = new Set<string>()
@@ -821,7 +822,17 @@ export const SessionView = clientEntry(
         },
         { signal: handle.signal, capture: true },
       )
+      api<AppRequest[]>('/api/v1/apps/requests', { signal: handle.signal })
+        .then((requests) => {
+          for (let request of requests ?? []) if (request.state === 'asking' && !appRequests.has(request.id)) appRequests.set(request.id, request)
+          scheduleRender()
+        })
+        .catch(() => {})
       subscribe((event) => {
+        if (event.type === 'app_request' && (event.appRequest.state === 'asking' || appRequests.has(event.appRequest.id))) {
+          appRequests.set(event.appRequest.id, event.appRequest)
+          scheduleRender()
+        }
         if (event.type === 'message' && ownsMessage(event.message)) {
           messages = mergeMessage(messages, event.message)
           scheduleRender()
@@ -1225,6 +1236,9 @@ export const SessionView = clientEntry(
                 return <TranscriptEvent key={event.id} event={event} />
               })]
             )}
+            {!loadingTranscript && strayConnectEvents(appRequests.values(), session.id, log.events).map((event) => (
+              <ConnectAppCard key={event.id} event={event} />
+            ))}
             {outgoing.map((message) => (
               <div key={message.key} class="msg-user outgoing" data-state={message.failed ? 'failed' : 'sending'}>
                 <div class="msg-user-stack">

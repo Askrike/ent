@@ -12,10 +12,12 @@ import {
   appStatus,
   appToolLabel,
   authorizeHref,
+  connectHint,
   connectInput,
   connectionActions,
   customAppBody,
   findAppRequest,
+  strayConnectEvents,
   groupApps,
   isConnected,
   listsAccounts,
@@ -23,7 +25,7 @@ import {
   validAccountName,
 } from './app-catalog.ts'
 import { groupTranscript, toolKind, toolLabel, toolPhrase } from './session-format.ts'
-import type { App, AppRequest } from './types.ts'
+import type { App, AppRequest, SessionEvent } from './types.ts'
 
 function app(overrides: Partial<App> = {}): App {
   return {
@@ -215,5 +217,32 @@ describe('admin forms', () => {
     }
     assert.equal(appLogo('acme-crm'), undefined)
     assert.equal(appLogo('constructor'), undefined)
+  })
+})
+
+describe('strayConnectEvents', () => {
+  let request = (id: string, extra: Record<string, unknown> = {}) =>
+    ({ id, sandboxId: 's', sandboxName: 'box', claudeId: 'c1', toolUseId: `tu-${id}`, appId: 'linear', appName: 'Linear', authKind: 'oauth', state: 'asking', connectUrl: '', createdAt: `2026-12-18T01:0${id}:00Z`, updatedAt: '', ...extra }) as AppRequest
+
+  it('shows a request from this session whose tool call is not in the transcript, such as one a subagent made', () => {
+    let events = [{ id: 'e1', time: '', kind: 'tool_use', tool: 'mcp__apps__connect_app', toolUseId: 'tu-1' }] as SessionEvent[]
+    let stray = strayConnectEvents([request('2', { reason: 'to file bugs', account: 'work' }), request('1')], 'c1', events)
+    assert.equal(stray.length, 1)
+    assert.equal(stray[0].toolUseId, 'tu-2')
+    assert.equal(stray[0].tool, 'mcp__apps__connect_app')
+    assert.deepEqual(JSON.parse(stray[0].input ?? ''), { app: 'Linear', account: 'work', reason: 'to file bugs' })
+  })
+
+  it('leaves out other sessions, pay requests and requests without a tool call', () => {
+    let requests = [request('1', { claudeId: 'c2' }), request('2', { kind: 'pay' }), request('3', { toolUseId: undefined })]
+    assert.equal(strayConnectEvents(requests, 'c1', []).length, 0)
+  })
+})
+
+describe('connectHint', () => {
+  it('promises Claude carries on only while it still waits', () => {
+    assert.match(connectHint('oauth', 'Linear'), /Claude carries on by itself/)
+    assert.match(connectHint('oauth', 'Linear', false), /Claude has stopped waiting, so tell it/)
+    assert.match(connectHint('slack', 'Slack', false), /^Each step happens here\. .*stopped waiting/)
   })
 })
