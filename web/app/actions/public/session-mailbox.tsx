@@ -37,6 +37,8 @@ import { parseMarkdown } from './markdown.ts'
 import { Markdown } from './session-markdown.tsx'
 import { every } from './poll.ts'
 
+const focusOwedMs = 10_000
+
 export function UpNext(
   handle: Handle<{
     heading: string
@@ -53,9 +55,24 @@ export function UpNext(
   let busy = new Set<string>()
   let interrupting = false
   let open = new Set<string>()
+  let focusOwedUntil = 0
+
+  function oweFocus() {
+    let active = document.activeElement
+    if (active instanceof HTMLElement && active.closest('.mailbox') && prefersAutofocus()) focusOwedUntil = Date.now() + focusOwedMs
+  }
+
+  function payFocus() {
+    if (Date.now() > focusOwedUntil) return
+    let active = document.activeElement
+    if (active !== null && active !== document.body) return
+    focusOwedUntil = 0
+    document.querySelector<HTMLTextAreaElement>('.transcript-dock textarea')?.focus({ preventScroll: true })
+  }
 
   async function act(item: TrayItem, work: (item: TrayItem) => Promise<void>) {
     if (busy.has(item.key)) return
+    oweFocus()
     busy.add(item.key)
     handle.update()
     try {
@@ -68,6 +85,7 @@ export function UpNext(
 
   async function interrupt() {
     if (interrupting) return
+    oweFocus()
     interrupting = true
     handle.update()
     try {
@@ -86,6 +104,7 @@ export function UpNext(
 
   return () => {
     let { items, heading, canInterrupt, interruptLabel, stale, onEdit, onRemove, onRetry } = handle.props
+    if (focusOwedUntil) handle.queueTask(payFocus)
     if (items.length === 0) return null
     return (
       <section class="mailbox" aria-label="Up next" data-stale={stale ? '' : undefined} inert={stale}>
