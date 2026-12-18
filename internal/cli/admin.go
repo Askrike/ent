@@ -166,12 +166,15 @@ func logoutCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
-			revokeLoginToken(cmd.Context(), cfg)
+			kept := revokeLoginToken(cmd.Context(), cfg)
 			cfg.Token = ""
 			if err := client.SaveConfig(cfg); err != nil {
 				return err
 			}
 			success("logged out")
+			if kept.ID != "" {
+				fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("  the API token %q you logged in with still works: ent tokens revoke %s revokes it", kept.Name, kept.ID)))
+			}
 			if os.Getenv("ENT_SANDBOX_TOKEN") != "" {
 				fmt.Fprintln(os.Stderr, dim("  ent keeps working here with this sandbox's own access."))
 			}
@@ -182,26 +185,31 @@ func logoutCmd() *cobra.Command {
 
 const loginTokenNamePrefix = "CLI on "
 
-func revokeLoginToken(ctx context.Context, cfg client.Config) {
+func revokeLoginToken(ctx context.Context, cfg client.Config) api.APIToken {
 	if cfg.URL == "" || len(cfg.Token) < 10 {
-		return
+		return api.APIToken{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	c, err := client.New(cfg)
 	if err != nil {
-		return
+		return api.APIToken{}
 	}
 	tokens, err := c.ListAPITokens(ctx)
 	if err != nil {
-		return
+		return api.APIToken{}
 	}
 	for _, t := range tokens {
-		if t.Prefix == cfg.Token[:10] && strings.HasPrefix(t.Name, loginTokenNamePrefix) {
-			c.DeleteAPIToken(ctx, t.ID)
-			return
+		if t.Prefix != cfg.Token[:10] {
+			continue
 		}
+		if strings.HasPrefix(t.Name, loginTokenNamePrefix) {
+			c.DeleteAPIToken(ctx, t.ID)
+			return api.APIToken{}
+		}
+		return t
 	}
+	return api.APIToken{}
 }
 
 func statusCmd() *cobra.Command {

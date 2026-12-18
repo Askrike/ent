@@ -36,7 +36,10 @@ func TestLogoutRevokesOnlyItsOwnLoginToken(t *testing.T) {
 	}
 
 	deleted = nil
-	revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "ent_script0123456789"})
+	kept := revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "ent_script0123456789"})
+	if kept.ID != "script" || kept.Name != "deploy script" {
+		t.Fatalf("kept = %+v, want the hand-made token's name so logout can say it still works", kept)
+	}
 	if len(deleted) != 0 {
 		t.Fatalf("a token made by hand was revoked: %v", deleted)
 	}
