@@ -198,3 +198,34 @@ func TestLastRunIgnoresSkippedRunsWhileThereAreOthers(t *testing.T) {
 		t.Fatalf("last run %+v, %v", last, err)
 	}
 }
+
+func TestDeliveredFirstMessageClearsTheStartingDetail(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	if err := st.CreateUser(ctx, api.User{ID: "u1", Login: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateSandbox(ctx, SandboxRecord{Sandbox: api.Sandbox{ID: "sb1", Name: "work", State: api.SandboxRunning, CreatedAt: time.Now(), UserID: "u1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnsureSession(ctx, SessionRecord{ID: "sess1", ClaudeID: "c1", UserID: "u1", SandboxID: "sb1"}); err != nil {
+		t.Fatal(err)
+	}
+	testRoutine(t, st, "rt", "skip", 0)
+	run, _, err := st.AdmitRun(ctx, Admission{Run: RunRecord{ID: "run1", RoutineID: "rt", TriggerID: "manual", DedupKey: "manual:1", Prompt: "p"}, Manual: true, Now: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetRunDetail(ctx, run.ID, "starting Claude in work"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	m := MessageRecord{Message: api.Message{ID: "msg1", SessionKey: "sess1", ClaudeID: "c1", Source: "routine", Kind: api.KindRoutine, Text: "p", Mode: api.DeliverQueue, RunID: run.ID, Status: api.MessageDelivered, CreatedAt: now, DeliveredAt: &now}, UserID: "u1"}
+	if _, err := st.InsertMessageForRun(ctx, run.ID, m); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := st.Run(ctx, run.ID)
+	if saved.Status != api.RunRunning || saved.StateDetail != "" || saved.SessionID != "sess1" {
+		t.Fatalf("status %s detail %q session %q", saved.Status, saved.StateDetail, saved.SessionID)
+	}
+}

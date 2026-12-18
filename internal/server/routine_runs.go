@@ -236,7 +236,7 @@ func (s *Server) runDelivered(ctx context.Context, runID string) {
 		}
 		s.jobs.enqueue(ctx, jobRunTimeout, jobRunTimeout+":"+runID, runPayload{Run: runID}, time.Now().Add(timeout))
 	}
-	if ok {
+	if ok || run.Status == api.RunRunning {
 		s.publishRun(ctx, runID)
 	}
 }

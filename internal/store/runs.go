@@ -610,7 +610,7 @@ func (s *Store) InsertMessageForRun(ctx context.Context, runID string, m Message
 	if m.Status == api.MessageDelivered {
 		next = "running"
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE runs SET message_id = ?, session_id = ?, status = CASE WHEN status = 'starting' THEN ? ELSE status END WHERE id = ?`, id, m.SessionKey, next, runID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET message_id = ?, session_id = ?, state_detail = CASE WHEN status = 'starting' AND ? = 'running' THEN '' ELSE state_detail END, status = CASE WHEN status = 'starting' THEN ? ELSE status END WHERE id = ?`, id, m.SessionKey, next, next, runID); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
