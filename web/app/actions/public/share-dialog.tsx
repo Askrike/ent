@@ -16,6 +16,7 @@ export const roleDescriptions: Record<SandboxRole, string> = {
 
 export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void; onMembers?: (members: SandboxMember[]) => void }>) {
   let members: SandboxMember[] | null = null
+  let membersUnknown = false
   let error: string | null = null
   let pending = false
   let role: SandboxRole = 'view'
@@ -28,9 +29,11 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
     handle.update()
     try {
       members = (await api<SandboxMember[]>(`/api/v1/sandboxes/${handle.props.sandbox.id}/members`, { signal: handle.signal })) ?? []
+      membersUnknown = false
       handle.props.onMembers?.(members)
     } catch (caught) {
       members = []
+      membersUnknown = true
       error = failureMessage('Could not load who can use this sandbox', caught)
     }
     handle.update()
@@ -41,6 +44,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
     handle.update()
     try {
       members = (await api<SandboxMember[]>(`/api/v1/sandboxes/${handle.props.sandbox.id}/members`, { method: 'PUT', body: { login, role: next } })) ?? []
+      membersUnknown = false
       handle.props.onMembers?.(members)
       return true
     } catch (caught) {
@@ -155,7 +159,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
             <h3 class="section-label">People with access</h3>
             {members === null ? (
               <Spinner />
-            ) : members.length === 0 ? (
+            ) : members.length === 0 && membersUnknown ? null : members.length === 0 ? (
               <p class="faint">Not shared with anyone yet: only {sandbox.owner ?? 'its owner'} and the server's admins can open it.</p>
             ) : (
               <ul class="row-list share-members">
