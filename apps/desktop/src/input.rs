@@ -119,9 +119,39 @@ pub struct TextInput {
     masked: bool,
     takes_files: bool,
     takes_tab: bool,
+    _option_characters: Option<gpui::Subscription>,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
+
+pub fn option_typed_character(keystroke: &gpui::Keystroke) -> Option<String> {
+    let modifiers = &keystroke.modifiers;
+    if !modifiers.alt || modifiers.control || modifiers.platform || modifiers.function {
+        return None;
+    }
+    let text = keystroke.key_char.as_ref()?;
+    let mut chars = text.chars();
+    let character = chars.next()?;
+    (chars.next().is_none() && ('!'..='~').contains(&character) && !character.is_ascii_alphanumeric()).then(|| text.clone())
+}
+
+fn watch_option_characters(cx: &mut Context<TextInput>) -> Option<gpui::Subscription> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let input = cx.weak_entity();
+    Some(cx.intercept_keystrokes(move |event, window, cx| {
+        let Some(text) = option_typed_character(&event.keystroke) else { return };
+        input
+            .update(cx, |input, cx| {
+                if input.marked_range.is_none() && input.focus_handle.is_focused(window) {
+                    input.replace_text_in_range(None, &text, window, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .ok();
+    }))
+}
 
 impl TextInput {
     pub fn new(cx: &mut Context<Self>, placeholder: impl Into<SharedString>) -> Self {
@@ -141,6 +171,7 @@ impl TextInput {
             masked: false,
             takes_files: false,
             takes_tab: false,
+            _option_characters: watch_option_characters(cx),
         }
     }
 
@@ -999,4 +1030,27 @@ fn percent_decode(text: &str) -> String {
         at += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod option_character_tests {
+    use super::option_typed_character;
+
+    #[test]
+    fn option_types_layout_characters_but_not_letters_or_digits() {
+        fn typed(text: &'static str) -> Option<String> {
+            option_typed_character(&gpui::Keystroke::parse(text).unwrap())
+        }
+        fn with_char(text: &'static str, key_char: &str) -> Option<String> {
+            let mut keystroke = gpui::Keystroke::parse(text).unwrap();
+            keystroke.key_char = Some(key_char.into());
+            option_typed_character(&keystroke)
+        }
+        assert_eq!(with_char("alt-2", "@").as_deref(), Some("@"));
+        assert_eq!(with_char("alt-8", "[").as_deref(), Some("["));
+        assert_eq!(with_char("alt-j", "j"), None);
+        assert_eq!(with_char("alt-1", "¡"), None);
+        assert_eq!(with_char("cmd-alt-2", "@"), None);
+        assert_eq!(typed("2"), None);
+    }
 }
