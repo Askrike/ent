@@ -84,7 +84,7 @@ func TestDiskCountsWhatExistingSandboxesMayStillWrite(t *testing.T) {
 		t.Fatalf("42 GB fits in (100 - 5) x 2 - 148: %s", problem)
 	}
 	problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 43})
-	if problem != "home has 100 GB disk free, and its sandboxes can still grow by 148 GB" {
+	if problem != "home has 100 GB disk free, and its running sandboxes can still grow by 148 GB" {
 		t.Fatalf("shortfall = %q", problem)
 	}
 }

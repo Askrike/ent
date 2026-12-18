@@ -235,10 +235,11 @@ describe('disk room', () => {
     assert.equal(fitProblem(4096, [full], 30), 'Needs 30 GB disk, 11 GB free')
     assert.equal(fitProblem(4096, [full], 10), null)
     assert.equal(fitProblem(4096, [full, roomy], 30), null)
-    assert.equal(fitAdvice(4096, [full], 30), "There isn't 30 GB of disk free right now (11 GB at most). Delete a sandbox you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [full], 30), "There isn't 30 GB of disk free right now (11 GB at most). Stop a sandbox you are not using or delete one you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [{ ...roomy, stats: { diskFreeGB: 20 } as never }], 30), "There isn't 30 GB of disk free right now (15 GB at most). Delete a sandbox you no longer need to make room.")
     assert.deepEqual(fittingCustomSize([{ ...full, diskGrowthMB: 60000 }], null, { cpus: 4, memoryMB: 8192, diskGB: 50 }), { cpus: 4, memoryMB: 8192, diskGB: 31 })
     assert.deepEqual(fittingCustomSize([full], null, { cpus: 2, memoryMB: 4096, diskGB: 30 }).diskGB, 20)
-    assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room.")
   })
 })
 
@@ -247,7 +248,7 @@ describe('forkRoomProblem and disk', () => {
     let worker = { id: 'w2', group: 'default', schedulable: true, info: { memoryMB: 32088 } as never, allocMemoryMB: 12288, reservedMemoryMB: 4813, stats: { diskFreeGB: 50 } as never, diskGrowthMB: 80817 }
     assert.equal(
       forkRoomProblem({ name: 'web', state: 'running', nodeId: 'w2', group: 'default', memoryMB: 4096, diskGB: 30 }, [worker]),
-      'A copy needs 30 GB of disk and there is only 11 GB free for it right now. Delete a sandbox you no longer need to make room.',
+      'A copy needs 30 GB of disk and there is only 11 GB free for it right now. Stop a sandbox you are not using or delete one you no longer need to make room.',
     )
     assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'w2', group: 'default', memoryMB: 4096, diskGB: 30 }, [{ ...worker, diskGrowthMB: 0 }]), null)
   })

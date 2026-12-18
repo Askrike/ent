@@ -68,7 +68,7 @@ func TestPlacementRefusesAWorkerWhoseThinDisksCouldFillIt(t *testing.T) {
 	reportDisk(t, s, "a", 70, map[string]int{first.ID: 100, second.ID: 100})
 
 	_, err := s.schedule(t.Context(), api.Sizes[1], inGroup(""))
-	if err == nil || !strings.Contains(err.Error(), "worker-a has 70 GB disk free, and its sandboxes can still grow by 100 GB") {
+	if err == nil || !strings.Contains(err.Error(), "worker-a has 70 GB disk free, and its running sandboxes can still grow by 100 GB") {
 		t.Fatalf("a 50 GB sandbox went onto 70 GB that two 50 GB sandboxes may still fill past twice over: %v", err)
 	}
 	small := api.Size{Name: "custom", CPUs: 2, MemoryMB: 4096, DiskGB: 15}
@@ -162,7 +162,7 @@ func TestAMoveCountsTheWholeDiskOnTheNewWorker(t *testing.T) {
 	reportDisk(t, s, "to", 70, map[string]int{there.ID: 10 * 1024})
 
 	_, err := s.elsewhere(t.Context(), moving, sizeOf(moving), "")
-	if err == nil || !strings.Contains(err.Error(), "worker-to has 70 GB disk free, and its sandboxes can still grow by 90 GB") {
+	if err == nil || !strings.Contains(err.Error(), "worker-to has 70 GB disk free, and its running sandboxes can still grow by 90 GB") {
 		t.Fatalf("a 50 GB disk moved onto 70 GB that already holds 90 GB of growth: %v", err)
 	}
 	reportDisk(t, s, "to", 80, map[string]int{there.ID: 10 * 1024})

@@ -475,7 +475,7 @@ func (n Node) DiskShortfall(wantGB int) string {
 	if n.DiskGrowthMB == 0 {
 		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)
 	}
-	return fmt.Sprintf("%s has %d GB disk free, and its sandboxes can still grow by %d GB", n.Name, n.Stats.DiskFreeGB, ceilGB(n.DiskGrowthMB))
+	return fmt.Sprintf("%s has %d GB disk free, and its running sandboxes can still grow by %d GB", n.Name, n.Stats.DiskFreeGB, ceilGB(n.DiskGrowthMB))
 }
 
 func (n Node) LargestDiskGB() int {

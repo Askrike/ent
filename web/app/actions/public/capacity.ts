@@ -79,6 +79,15 @@ function diskShortOn(memoryMB: number, diskGB: number, workers: Capacity[]) {
   return roomy
 }
 
+function diskRoomAdvice(short: Capacity[]) {
+  let growthHeld = short.some((worker) => (worker.diskGrowthMB ?? 0) > 0)
+  return growthHeld ? 'stop a sandbox you are not using or delete one you no longer need to make room.' : 'delete a sandbox you no longer need to make room.'
+}
+
+function capitalized(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function fitProblem(memoryMB: number, workers: Capacity[], diskGB = 0) {
   if (workers.length === 0) return null
   let free = mostFreeMemoryMB(workers)
@@ -92,8 +101,8 @@ export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0) {
   let short = diskShortOn(memoryMB, diskGB, workers)
   if (short) {
     let most = mostFreeDiskGB(short)
-    let next = most >= minimumSize.diskGB ? 'Pick a smaller disk, or delete' : 'Delete'
-    return `There isn't ${diskGB} GB of disk free right now (${most} GB at most). ${next} a sandbox you no longer need to make room.`
+    let next = most >= minimumSize.diskGB ? 'Pick a smaller disk, or ' : ''
+    return `There isn't ${diskGB} GB of disk free right now (${most} GB at most). ${capitalized(next + diskRoomAdvice(short))}`
   }
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
 }
@@ -178,7 +187,7 @@ export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeI
   if (mostFreeMemoryMB(pool) >= sandbox.memoryMB) {
     let short = diskShortOn(sandbox.memoryMB, sandbox.diskGB ?? 0, pool)
     if (!short) return null
-    return `A copy needs ${sandbox.diskGB} GB of disk and there is only ${mostFreeDiskGB(short)} GB free for it right now. Delete a sandbox you no longer need to make room.`
+    return `A copy needs ${sandbox.diskGB} GB of disk and there is only ${mostFreeDiskGB(short)} GB free for it right now. ${capitalized(diskRoomAdvice(short))}`
   }
   let most = formatFreeMemory(mostFreeMemoryMB(pool))
   if (sandbox.state === 'running') {

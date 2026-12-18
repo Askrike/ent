@@ -19,7 +19,7 @@ import { Meter, StatTile } from './ui.tsx'
 const refreshMs = 30_000
 
 const roomWarnings: Record<Exclude<NewSandboxRoom, 'room'>, string> = {
-  disk: 'No worker has the disk for a new sandbox, so creating one fails. Deleting sandboxes frees disk; stopping them does not.',
+  disk: 'No worker has the disk for a new sandbox, so creating one fails. Stopping a running sandbox frees the disk it may still grow into; deleting one frees what it uses.',
   memory: 'No worker has the memory for a new sandbox, so creating one fails until someone stops a sandbox.',
   both: 'No worker has room for a new sandbox, so creating one fails: some are short of memory, others of disk.',
   'no workers': 'No worker is online, so no sandbox can be created or started.',

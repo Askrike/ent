@@ -61,12 +61,18 @@ func errorHint(err error) string {
 			return "stop a sandbox you are not using (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
 		}
 		if onlyDiskShort(err.Error()) {
+			if growthHeld(err.Error()) {
+				return "running sandboxes hold the disk they may still grow into: stop one you are not using, or delete one you no longer need (ent ls, ent stop NAME, ent rm NAME)"
+			}
 			return "the workers are short of disk, which stopping does not free: delete a sandbox you no longer need (ent ls, ent rm NAME)"
 		}
 		if noSizeFits(err.Error()) {
 			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (ent ls, ent stop NAME)"
 		}
 		if noSizeFitsMemoryOrDisk(err.Error()) {
+			if growthHeld(err.Error()) {
+				return "no size fits on any worker right now: stop a sandbox you are not using, which frees its memory and the disk it may grow into, or delete one you no longer need (ent ls, ent stop NAME, ent rm NAME)"
+			}
 			return "no size fits on any worker right now: stop a sandbox you are not using to free memory, or delete one you no longer need to free disk (ent ls, ent stop NAME, ent rm NAME)"
 		}
 		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
@@ -190,6 +196,10 @@ func noSizeFitsMemoryOrDisk(message string) bool {
 		}
 	}
 	return true
+}
+
+func growthHeld(msg string) bool {
+	return strings.Contains(msg, " can still grow by ")
 }
 
 func onlyDiskShort(msg string) bool {
