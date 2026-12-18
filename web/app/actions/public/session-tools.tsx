@@ -607,7 +607,7 @@ function focusComposer() {
 }
 
 export function PromptBanner(
-  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
+  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
 ) {
   let sending = false
   let loaded = false
@@ -898,16 +898,24 @@ export function PromptBanner(
     if (!tool && prompt?.input) return renderInput(prompt)
     if (!tool && prompt && prompt.options.length === 0 && prompt.screen?.length) return renderScreen(prompt.screen)
     let options = (prompt?.options ?? []).filter((option) => optionKeys(option).length > 0)
-    let command = tool ? toolCommand(tool.input) : ''
-    let heading = tool ? `Approve: ${toolPhrase(tool, 'running').toLowerCase()}?` : prompt?.title || prompt?.question || 'Claude is waiting for you'
-    let paragraphs = tool ? [] : [...(prompt?.body ?? []), ...(prompt?.title && prompt.question ? [prompt.question] : [])]
+    let planTool = tool?.tool === 'ExitPlanMode'
+    let plan = planTool ? (handle.props.plan ?? '') : ''
+    let permission = planTool ? undefined : tool
+    let command = permission ? toolCommand(permission.input) : ''
+    let heading = planTool ? 'Approve Claude’s plan?' : permission ? `Approve: ${toolPhrase(permission, 'running').toLowerCase()}?` : prompt?.title || prompt?.question || 'Claude is waiting for you'
+    let paragraphs = permission || plan ? [] : [...(prompt?.body ?? []), ...(prompt?.title && prompt.question && !planTool ? [prompt.question] : [])]
     let secondsLeft = closesAt ? Math.max(0, Math.ceil((closesAt - Date.now()) / 1000)) : 0
     return (
       <div class="prompt-banner" role="status">
         <div class="prompt-banner-text">
           <Icon name="help" size={15} />
-          <div>
+          <div class="prompt-banner-main">
             <div class="prompt-banner-title">{heading}</div>
+            {plan && (
+              <div class="prompt-banner-plan">
+                <Markdown blocks={parseMarkdown(plan)} />
+              </div>
+            )}
             {command && <code class="prompt-banner-command">{command}</code>}
             {paragraphs.map((text, index) => (
               <p key={index} class="prompt-banner-body">

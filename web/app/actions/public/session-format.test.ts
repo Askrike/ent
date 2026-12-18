@@ -28,6 +28,7 @@ import {
   splitAttachments,
   toolLabel,
   toolPhrase,
+  proposedPlan,
   toolStatus,
   toolSummary,
   timeBucket,
@@ -495,5 +496,32 @@ describe('model choices', () => {
     assert.equal(subagentLabel('claude-opus-5-5'), 'Opus 5.5 subagents')
     assert.equal(subagentLabel('opus'), 'Opus 5.5 subagents')
     assert.equal(modelVersion('claude-fable-5-2'), 'Fable 5.2')
+  })
+})
+
+describe('proposedPlan', () => {
+  it('reads the plan Claude asks the user to approve', () => {
+    let plan = { kind: 'tool_use', tool: 'ExitPlanMode', input: JSON.stringify({ plan: '# Plan\n\n1. Edit weather.py\n' }) } as SessionEvent
+    assert.equal(proposedPlan(plan), '# Plan\n\n1. Edit weather.py')
+    assert.equal(toolPhrase(plan, 'running'), 'Waiting for you to approve the plan')
+    assert.equal(toolPhrase(plan, 'done'), 'Proposed a plan')
+  })
+
+  it('reads the plan file Claude wrote and then edited when the tool input has no plan', () => {
+    let approval = { kind: 'tool_use', tool: 'ExitPlanMode', input: '{}' } as SessionEvent
+    let events = [
+      { kind: 'tool_use', tool: 'Write', input: JSON.stringify({ file_path: '/home/user/notes.md', content: 'not a plan' }) },
+      { kind: 'tool_use', tool: 'Write', input: JSON.stringify({ file_path: '/home/user/.claude/plans/quiet-fox.md', content: '# Plan\n\n1. Log as CSV\n' }) },
+      { kind: 'tool_use', tool: 'Edit', input: JSON.stringify({ file_path: '/home/user/.claude/plans/quiet-fox.md', old_string: 'CSV', new_string: 'JSON Lines' }) },
+      approval,
+    ] as SessionEvent[]
+    assert.equal(proposedPlan(approval, events), '# Plan\n\n1. Log as JSON Lines')
+    assert.equal(proposedPlan(approval, events.slice(2)), '')
+  })
+
+  it('is empty for other tools and unreadable input', () => {
+    assert.equal(proposedPlan({ kind: 'tool_use', tool: 'Bash', input: '{"command":"ls"}' } as SessionEvent), '')
+    assert.equal(proposedPlan({ kind: 'tool_use', tool: 'ExitPlanMode', input: 'not json' } as SessionEvent), '')
+    assert.equal(proposedPlan(undefined), '')
   })
 })

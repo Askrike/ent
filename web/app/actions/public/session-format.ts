@@ -124,6 +124,31 @@ export function parseToolInput(input: string | undefined): unknown {
   }
 }
 
+const planFilePattern = /\/\.claude\/plans\/[^/]+\.md$/
+
+function inputFields(event: SessionEvent) {
+  let input = parseToolInput(event.input)
+  return input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+}
+
+export function proposedPlan(tool: SessionEvent | undefined, events: readonly SessionEvent[] = []) {
+  if (tool?.tool !== 'ExitPlanMode') return ''
+  let given = inputFields(tool).plan
+  if (typeof given === 'string' && given.trim()) return given.trim()
+  let plan: string | undefined
+  for (let event of events) {
+    if (event.kind !== 'tool_use' || (event.tool !== 'Write' && event.tool !== 'Edit')) continue
+    let fields = inputFields(event)
+    if (typeof fields.file_path !== 'string' || !planFilePattern.test(fields.file_path)) continue
+    if (event.tool === 'Write') {
+      plan = typeof fields.content === 'string' ? fields.content : undefined
+    } else if (plan !== undefined && typeof fields.old_string === 'string' && typeof fields.new_string === 'string') {
+      plan = fields.replace_all ? plan.split(fields.old_string).join(fields.new_string) : plan.replace(fields.old_string, () => fields.new_string as string)
+    }
+  }
+  return plan?.trim() ?? ''
+}
+
 export function toolSummary(input: string | undefined) {
   let parsed = parseToolInput(input)
   if (parsed === undefined || parsed === null) return ''
@@ -447,6 +472,7 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
   let active = status === 'running'
   let path = toolPath(event.input)
   let name = path.split('/').pop() || path
+  if (event.tool === 'ExitPlanMode') return active ? 'Waiting for you to approve the plan' : 'Proposed a plan'
   switch (toolKind(event.tool)) {
     case 'screenshot':
       return active ? 'Taking screenshot' : 'Took screenshot'

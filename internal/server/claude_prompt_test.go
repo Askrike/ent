@@ -430,7 +430,7 @@ func TestPlanApprovalShowsThePlanAndItsOptions(t *testing.T) {
 	if prompt.Question != "Would you like to proceed?" || !strings.HasPrefix(prompt.Title, "Ready to code?") || len(prompt.Body) != 1 || !strings.Contains(prompt.Body[0], "1. Write hello to /home/user/plan-test.txt") {
 		t.Fatalf("the plan is missing from the card: %+v", prompt)
 	}
-	if len(prompt.Options) != 3 || prompt.Options[2].Label != "Tell Claude what to change" || prompt.Options[2].Detail != "shift+tab to approve with this feedback" {
+	if len(prompt.Options) != 3 || prompt.Options[2].Label != "Tell Claude what to change" || prompt.Options[2].Detail != "" {
 		t.Fatalf("options %+v", prompt.Options)
 	}
 }
@@ -439,5 +439,18 @@ func TestQuestionTabsReadAsOneHeading(t *testing.T) {
 	pane := "────────────────────────────────────────\n  Ask  Color ✔   Pet   Submit\n\n  Cat or dog?\n\n  ❯ 1. Cat\n    2. Dog\n    3. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel\n"
 	if got := parsePrompt(pane).Title; got != "Ask · Color ✔ · Pet · Submit" {
 		t.Fatalf("title %q", got)
+	}
+}
+
+func TestPlanApprovalDropsTerminalKeyHintsFromItsOptions(t *testing.T) {
+	pane := "────────────────────────────────────────\n Would you like to proceed?\n\n ❯ 1. Yes, and use auto mode\n   2. Yes, manually approve edits\n   3. Tell Claude what to change\n      shift+tab to approve with this feedback\n ↑ 1 more line\n ctrl+g to edit in Vim · ~/.claude/plans/a.md · esc to cancel\n"
+	prompt := parsePrompt(pane)
+	if prompt.Question != "Would you like to proceed?" || len(prompt.Options) != 3 {
+		t.Fatalf("prompt %+v", prompt)
+	}
+	for _, option := range prompt.Options {
+		if option.Detail != "" {
+			t.Fatalf("a terminal key hint reached the card: %+v", option)
+		}
 	}
 }

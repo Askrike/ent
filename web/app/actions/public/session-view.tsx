@@ -28,6 +28,7 @@ import {
   shortenPath,
   toolKind,
   toolPhrase,
+  proposedPlan,
   withEarlierEvents,
 } from './session-format.ts'
 import { cancelMessage, changeModel, fetchPrompt, listMessages, markOpened, markRead, newIdempotencyKey, resendMessage, sendMessage, sendWaitingNow } from './session-input.ts'
@@ -1295,6 +1296,7 @@ export const SessionView = clientEntry(
                 target={target}
                 detail={session.waitingFor}
                 tool={activity}
+                plan={proposedPlan(activity, log.events)}
                 concealed={loadingTranscript}
                 onSettled={() => {
                   refreshSoon(250)

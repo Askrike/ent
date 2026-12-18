@@ -7418,6 +7418,24 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   font-size: 12px;
 }
 
+.prompt-banner-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.prompt-banner-plan {
+  margin: 6px 0 2px;
+  padding: 2px 12px;
+  max-height: min(40vh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
 .prompt-banner-detail {
   font-size: 12.5px;
   color: var(--text-2);
@@ -7610,7 +7628,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 .prompt-screen {
   display: flex;
   flex-direction: column;
-  max-height: min(50vh, 420px);
+  max-height: min(40vh, 420px);
   margin: 0;
   padding: 10px 0;
   overflow: auto;

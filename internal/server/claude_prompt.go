@@ -34,6 +34,7 @@ var (
 	promptFieldPattern   = regexp.MustCompile(`^\s*>(\s|$)`)
 	promptLinkPattern    = regexp.MustCompile(`https?://\S+`)
 	promptProblemPattern = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)
+	promptKeyHintPattern = regexp.MustCompile(`^(?:[↑↓] \d+ more lines?|shift\+tab to .*)$`)
 	promptRuleRunes      = "─╌━-═▔ "
 	promptTabRunes       = "←☐☒✔"
 )
@@ -371,6 +372,9 @@ func numberedOptions(lines []string, described map[int]bool) ([]api.SessionPromp
 				if index > end {
 					break
 				}
+				continue
+			}
+			if promptKeyHintPattern.MatchString(text) {
 				continue
 			}
 			last := len(options) - 1
