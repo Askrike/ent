@@ -75,6 +75,12 @@ func errorHint(err error) string {
 			}
 			return "no size fits on any worker right now: stop a sandbox you are not using to free memory, or delete one you no longer need to free disk (ent ls, ent stop NAME, ent rm NAME)"
 		}
+		if errors.As(err, &refusal) && refusal.Code == api.ErrorNoRoom {
+			if growthHeld(err.Error()) {
+				return "no size fits on any worker right now: stop a sandbox you are not using, which frees its memory and the disk it may grow into, or delete one you no longer need (ent ls, ent stop NAME, ent rm NAME)"
+			}
+			return "no size fits on any worker right now: stop a sandbox you are not using (ent ls, ent stop NAME)"
+		}
 		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
 	}
 	var ae *client.APIError
