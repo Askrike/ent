@@ -171,6 +171,7 @@ export const SettingsView = clientEntry(
     }
 
     async function loadClaudeAccounts(refresh: boolean) {
+      let opener = refresh ? focusedElement() : null
       startBusy('claude-usage')
       handle.update()
       try {
@@ -186,6 +187,7 @@ export const SettingsView = clientEntry(
       }
       endBusy('claude-usage')
       handle.update()
+      if (opener) refocusIfLost(opener)
     }
 
     function mergeClaudeAccounts(next: ClaudeAccount[]) {
@@ -532,8 +534,22 @@ export const SettingsView = clientEntry(
       handle.update()
     }
 
+    function focusedElement() {
+      let active = document.activeElement
+      return active instanceof HTMLElement && active !== document.body ? active : null
+    }
+
+    function refocusIfLost(opener: HTMLElement | null) {
+      handle.queueTask(() => {
+        let active = document.activeElement
+        let lost = !active || active === document.body || !active.isConnected || active.matches(':disabled')
+        if (lost && opener?.isConnected && !opener.matches(':disabled')) opener.focus({ preventScroll: true })
+      })
+    }
+
     async function task(key: string, work: () => Promise<void>, exclusive = true) {
       if (exclusive && busy.has(key)) return
+      let opener = focusedElement()
       startBusy(key)
       errors[key] = null
       handle.update()
@@ -544,6 +560,7 @@ export const SettingsView = clientEntry(
       }
       endBusy(key)
       handle.update()
+      refocusIfLost(opener)
     }
 
     async function refreshIntegrations() {
