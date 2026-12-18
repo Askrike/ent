@@ -26,6 +26,7 @@ ent new [name] --clean                   # none of the user's credentials, envir
 ent template save <sandbox> <name> [--setup '...']   # freeze a sandbox's disk as a template (again = next version)
 ent template ls | ent template rm <name>
 ent ls                                   # list sandboxes
+ent sizes                                # the sizes --size takes, with vCPUs, memory, disk and price
 ent info <sandbox>
 ent exec <sandbox> [--cwd dir] -- <command...>   # streams output, returns the exit code
 ent ssh <sandbox>                        # interactive shell

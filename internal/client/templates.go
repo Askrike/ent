@@ -49,3 +49,8 @@ func (c *Client) WaitForTemplate(ctx context.Context, tpl api.Template, interval
 	}
 	return tpl, nil
 }
+
+func (c *Client) ListSizes(ctx context.Context) ([]api.Size, error) {
+	var out []api.Size
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sizes", nil, &out)
+}

@@ -27,6 +27,9 @@ func errorHint(err error) string {
 	if unknownTopCommand.MatchString(err.Error()) {
 		return "ent --help lists every command"
 	}
+	if strings.HasPrefix(err.Error(), "unknown size ") {
+		return "ent sizes lists them with what each one has and costs"
+	}
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
 		return "start it with: ent start " + m[1]
 	}

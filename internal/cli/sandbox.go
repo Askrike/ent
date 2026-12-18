@@ -2,10 +2,12 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +38,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), backupCmd(), restoreCmd(), useCmd(), rmCmd(), renameCmd(), toolsCmd(), autoStopCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), sizesCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), backupCmd(), restoreCmd(), useCmd(), rmCmd(), renameCmd(), toolsCmd(), autoStopCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -48,7 +50,7 @@ func newCmd() *cobra.Command {
 		Aliases: []string{"create"},
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
-		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, ent waits for it and shows its result.",
+		Long:    "Creates a sandbox and makes it this terminal's current one. Pick its size with --size (ent sizes lists them) or set --cpus, --memory and --disk yourself.\nWith --from it starts as a copy of a saved template's disk, the same size unless you pass one, and when the template has a setup command ent waits for it and shows its result.\nent places it on the worker with the most free memory in the default group; --group or --worker pick another, and a template's copy goes to its template's group.",
 		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42\n  ent new agent-1 --clean --size medium --auto-stop 30m",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -85,7 +87,7 @@ func newCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&req.Size, "size", "s", "", "small (2 vCPU/4 GB), medium (4/8) or large (8/16); default set by the server, usually "+api.DefaultSize)
+	f.StringVarP(&req.Size, "size", "s", "", "small, medium or large; ent sizes shows what each one has and costs")
 	f.IntVar(&req.CPUs, "cpus", 0, "override vCPUs")
 	f.IntVar(&req.MemoryMB, "memory", 0, "override memory in MB")
 	f.IntVar(&req.DiskGB, "disk", 0, "override disk size in GB")
@@ -161,6 +163,47 @@ func listCmd() *cobra.Command {
 			})
 		},
 	}
+}
+
+func sizesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "sizes",
+		GroupID: "sandbox",
+		Short:   "List sandbox sizes and what they cost",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sizes, err := c.ListSizes(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(sizes, func() { printSizes(sizes) })
+		},
+	}
+}
+
+func printSizes(sizes []api.Size) {
+	priced := slices.ContainsFunc(sizes, func(s api.Size) bool { return s.Price != "" })
+	header := []string{"size", "vcpu", "memory", "disk"}
+	if priced {
+		header = append(header, "price")
+	}
+	rows := [][]string{}
+	for _, s := range sizes {
+		name := bold(s.Name)
+		if s.Default {
+			name += dim(" (default)")
+		}
+		row := []string{name, fmt.Sprint(s.CPUs), gb(s.MemoryMB) + " GB", fmt.Sprintf("%d GB", s.DiskGB)}
+		if priced {
+			row = append(row, cmp.Or(s.Price, "-"))
+		}
+		rows = append(rows, row)
+	}
+	table(header, rows)
 }
 
 func infoCmd() *cobra.Command {

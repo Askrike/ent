@@ -93,3 +93,10 @@ func TestErrorHintForANoRoomRefusalToSomeoneWithNothingRunningAddsNothing(t *tes
 		t.Errorf("hint = %q, want none: there is nothing to stop", got)
 	}
 }
+
+func TestErrorHintForAnUnknownSizePointsAtEntSizes(t *testing.T) {
+	got := errorHint(&client.APIError{Status: 400, Message: `unknown size "tiny"; choose small, medium or large`})
+	if !strings.Contains(got, "ent sizes") {
+		t.Errorf("hint = %q", got)
+	}
+}
