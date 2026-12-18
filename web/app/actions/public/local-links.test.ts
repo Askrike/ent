@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { linkWithoutPreviewToken, localPortLink } from './local-links.ts'
+import { inAppDestination, linkWithoutPreviewToken, localPortLink } from './local-links.ts'
 
 describe('localPortLink', () => {
   it('opens loopback ports of the session sandbox through the dashboard', () => {
@@ -25,5 +25,27 @@ describe('linkWithoutPreviewToken', () => {
   it('leaves links without a token alone', () => {
     assert.equal(linkWithoutPreviewToken('https://sb1-8000.ent.example/'), null)
     assert.equal(linkWithoutPreviewToken('not a url'), null)
+  })
+})
+
+describe('inAppDestination', () => {
+  let plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+  let link = (href: string) => ({ href, target: '', download: false, documentLoad: false })
+  it('returns the path of a plain click on a link to another page of this server', () => {
+    assert.equal(inAppDestination(plain, link('https://ent.example/settings/x/billing/billing?ok=1#plans'), 'https://ent.example/sandboxes'), '/settings/x/billing/billing?ok=1#plans')
+    assert.equal(inAppDestination(plain, link('/settings'), 'https://ent.example/sandboxes?from=web'), '/settings')
+  })
+  it('leaves other origins, the same page, new tabs, downloads and document links to the browser', () => {
+    assert.equal(inAppDestination(plain, link('https://github.com/apps/ent'), 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination(plain, link('https://ent.example/sandboxes#help'), 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination(plain, { ...link('/settings'), target: '_blank' }, 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination(plain, { ...link('/files/a.txt'), download: true }, 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination(plain, { ...link('/logout'), documentLoad: true }, 'https://ent.example/sandboxes'), null)
+  })
+  it('leaves modified and middle clicks to the browser', () => {
+    assert.equal(inAppDestination({ ...plain, metaKey: true }, link('/settings'), 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination({ ...plain, ctrlKey: true }, link('/settings'), 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination({ ...plain, shiftKey: true }, link('/settings'), 'https://ent.example/sandboxes'), null)
+    assert.equal(inAppDestination({ ...plain, button: 1 }, link('/settings'), 'https://ent.example/sandboxes'), null)
   })
 })

@@ -1,10 +1,11 @@
-import { on, ref } from 'remix/component'
+import { navigate, on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { errorMessage, type ServerLink } from './api.ts'
 import { asSentence, percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
+import { inAppDestination } from './local-links.ts'
 import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
 import { sameOriginPath } from './page-format.ts'
 
@@ -120,6 +121,19 @@ export function Dialog(
     }
   }
 
+  function leaveThroughLink(event: MouseEvent) {
+    if (event.defaultPrevented || !pushedHistoryEntry || !ownsHistoryEntry()) return
+    let link = event.target instanceof Element ? event.target.closest('a[href]') : null
+    if (!(link instanceof HTMLAnchorElement)) return
+    let destination = inAppDestination(event, { href: link.href, target: link.target, download: link.hasAttribute('download'), documentLoad: link.hasAttribute('data-rmx-document') }, location.href)
+    if (!destination) return
+    event.preventDefault()
+    pushedHistoryEntry = false
+    quietBack()
+    whenQuietBacksSettle(() => setTimeout(() => navigate(destination).catch(() => {})))
+    handle.props.onClose()
+  }
+
   handle.queueTask(() => {
     window.addEventListener(
       'popstate',
@@ -159,6 +173,7 @@ export function Dialog(
               },
               { capture: true, signal: handle.signal },
             )
+            node.addEventListener('click', leaveThroughLink, { signal: handle.signal })
             node.addEventListener(
               'keydown',
               (event) => {
