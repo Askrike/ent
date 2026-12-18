@@ -92,9 +92,13 @@ case "$(uname -m)" in
   *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
 esac
 
+DONE="✓"
+if [ -t 1 ]; then DONE="$(printf '\033[32m✓\033[0m')"; fi
+
 DIR="${ENT_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$DIR"
 TMP="$(mktemp)"
+echo "downloading ent for $OS/$ARCH from $ENT_URL"
 curl -fsSL "$ENT_URL/download/ent-$OS-$ARCH$EXE" -o "$TMP"
 chmod +x "$TMP"
 if [ "$OS" = windows ]; then
@@ -106,7 +110,7 @@ if [ "$OS" = windows ]; then
   fi
 fi
 mv -f "$TMP" "$DIR/ent$EXE"
-printf '\033[32m✓\033[0m installed ent to %s\n' "$DIR/ent$EXE"
+printf '%s installed ent to %s\n' "$DONE" "$DIR/ent$EXE"
 
 if [ "$OS" = windows ] && command -v powershell.exe >/dev/null 2>&1; then
   WINDIR_ENT="$(cygpath -w "$DIR")"
@@ -126,7 +130,7 @@ case ":$PATH:" in
     if ! grep -qsF "$LINE" "$RC"; then
       printf '\n%s\n' "$LINE" >> "$RC"
     fi
-    printf '\033[32m✓\033[0m added %s to your PATH in %s\n' "$DIR" "$RC"
+    printf '%s added %s to your PATH in %s\n' "$DONE" "$DIR" "$RC"
     ENT_NEW_PATH="$DIR"
     export ENT_NEW_PATH
     ;;
