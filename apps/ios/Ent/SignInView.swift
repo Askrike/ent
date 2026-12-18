@@ -99,6 +99,7 @@ struct SignInView: View {
                     Spacer()
                     Image(systemName: "chevron.right")
                         .foregroundStyle(Color.primary)
+                        .accessibilityHidden(true)
                 }
             }
             .font(.subheadline)

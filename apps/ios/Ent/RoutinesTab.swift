@@ -414,6 +414,7 @@ struct RunRow: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 4)
+                        .accessibilityHidden(true)
                 }
             }
         }
