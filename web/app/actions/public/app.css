@@ -5554,8 +5554,12 @@ html[data-terminal-docked] {
   .integration-head > .spacer {
     min-width: 180px;
   }
-  .integration-head > .select {
+  .integration-head > .select,
+  .integration-head > .btn {
     margin-left: 50px;
+  }
+  .integration-head > .btn-sm.btn-ghost {
+    margin: -6px 0 -6px 43px;
   }
   .size-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
