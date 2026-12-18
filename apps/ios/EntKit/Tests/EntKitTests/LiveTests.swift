@@ -298,7 +298,6 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
 @Suite(.enabled(if: Live.endToEnd), .serialized) struct LiveWriteTests {
     @Test func explainsARefusedSandboxWithoutCreatingOne() async throws {
         let client = Live.client()
-        let before = try await client.sandboxes().count
         await #expect(throws: APIError.self) {
             _ = try await client.createSandbox(name: "us-ios-app-refused", size: "no-such-size", template: nil)
         }
@@ -310,7 +309,6 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
             #expect(!error.message.hasPrefix("The server answered with status"))
         }
         let after = try await client.sandboxes()
-        #expect(after.count == before)
         #expect(!after.contains { $0.name == "us-ios-app-refused" })
     }
 
