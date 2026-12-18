@@ -597,6 +597,11 @@ function optionKeys(option: SessionPromptOption) {
   return option.keys ?? (option.key && option.key.length === 1 ? [option.key] : [])
 }
 
+function typedOptionKeys(prompt: SessionPrompt | undefined) {
+  let option = prompt?.options.find(isTypedOption)
+  return option ? optionKeys(option) : []
+}
+
 export function isTypedOption(option: SessionPromptOption) {
   return /^(type something|tell claude what to change)\b/i.test(option.label.trim())
 }
@@ -730,7 +735,11 @@ export function PromptBanner(
     let text = typed.trim()
     if (!text) return
     let shown = shownQuestion()
-    answer(text, () => sendText(handle.props.target, text, shown))
+    let keys = typedOptionKeys(prompt)
+    answer(text, async () => {
+      if (keys.length) await sendKeys(handle.props.target, keys, shown)
+      await sendText(handle.props.target, text, keys.length ? undefined : shown)
+    })
   }
 
   function renderInput(current: SessionPrompt) {
