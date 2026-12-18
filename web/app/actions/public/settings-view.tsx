@@ -167,13 +167,18 @@ export const SettingsView = clientEntry(
         if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
       })
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') reloadEnvAndTokens()
+        if (document.visibilityState === 'visible') reloadAfterReturn()
       }, { signal: handle.signal })
-      window.addEventListener('focus', reloadEnvAndTokens, { signal: handle.signal })
+      window.addEventListener('focus', reloadAfterReturn, { signal: handle.signal })
       handle.update()
     })
 
     let reloadingEnvAndTokens = false
+
+    function reloadAfterReturn() {
+      reloadEnvAndTokens()
+      if (reposError && integrations.github.installed) loadRepos()
+    }
 
     async function reloadEnvAndTokens() {
       if (reloadingEnvAndTokens || busy.has('env') || busy.has('tokens')) return
@@ -568,7 +573,7 @@ export const SettingsView = clientEntry(
         } catch {}
       } catch (error) {
         if (handle.signal.aborted) return
-        reposError = errorMessage(error)
+        if (repos === null) reposError = `${failureMessage('Could not load your repositories', error).replace(/\.?$/, '.')} Press Refresh to try again.`
       }
       handle.update()
     }
