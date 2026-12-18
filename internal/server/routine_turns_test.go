@@ -229,3 +229,23 @@ func TestRunNowOnAWebhookRoutineReplaysTheLastPayload(t *testing.T) {
 		t.Fatalf("retry: prompt %q", again.Prompt)
 	}
 }
+
+func TestReportedSummaryOutlivesTheFinalReply(t *testing.T) {
+	for _, outcome := range []string{"pass", "fail", ""} {
+		s, rec, sess, _ := confirmSetup(t)
+		ctx := t.Context()
+		run := startedRun(t, s, consultRoutine(t, s, sess.UserID, rec.ID, false), sess)
+		if outcome != "" {
+			metaReport(t, s, rec.ID, outcome, "Checked the deploy.")
+		}
+		s.onTurnStopped(ctx, currentSession(t, s, sess), api.HookEvent{PromptID: "p-" + run.ID, LastAssistantMessage: "Done. I recorded the run as " + outcome + "."})
+		saved, _ := s.store.Run(ctx, run.ID)
+		want := "Checked the deploy."
+		if outcome == "" {
+			want = "Done. I recorded the run as ."
+		}
+		if saved.Summary != want || !saved.Final() {
+			t.Fatalf("%q: status %s summary %q", outcome, saved.Status, saved.Summary)
+		}
+	}
+}

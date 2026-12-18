@@ -246,7 +246,7 @@ func (s *Server) runAnswered(ctx context.Context, runID, reply string) {
 	if err != nil || run.Final() {
 		return
 	}
-	summary := clip(strings.TrimSpace(reply), runSummaryLimit)
+	summary := cmpOr(run.Summary, clip(strings.TrimSpace(reply), runSummaryLimit))
 	if rec, err := s.store.Routine(ctx, run.RoutineID); err == nil && rec.Consult && run.SessionID != "" {
 		s.store.OpenAnswerWindow(ctx, runID, time.Now().Add(consultAnswerWindow))
 	}
