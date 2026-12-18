@@ -190,6 +190,7 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
   }
   switch (message.status) {
     case 'pending': {
+      if (state.turnOpen && joinedTheOpenTurn(state, message, local)) return { kind: 'sent' }
       let reason = upNextReason(state, live, message, ahead)
       if (reason) return { kind: 'up_next', reason }
       if (local && seenIdle(state, live)) return { kind: 'sending' }
@@ -354,6 +355,18 @@ function batchOf(message: Message | undefined) {
 }
 
 const clockSkewMs = 10_000
+
+function joinedTheOpenTurn(state: TranscriptState, message: Message, local: LocalSend | undefined) {
+  if (isSlashCommand(message.text)) return false
+  if (local && textSeen(state, local.text) > local.seenBefore) return true
+  let wanted = message.text.trim()
+  let since = Date.parse(message.createdAt) - clockSkewMs
+  if (!wanted || !Number.isFinite(since)) return false
+  for (let [seen, at] of state.textAt) {
+    if (at >= since && seen !== wanted && seen.split('\n\n').some((part) => part.trim() === wanted)) return true
+  }
+  return false
+}
 
 function arrivedAsText(state: TranscriptState, item: SendingItem) {
   if (!item.typed || item.failed || item.since === undefined || !Number.isFinite(item.since)) return false

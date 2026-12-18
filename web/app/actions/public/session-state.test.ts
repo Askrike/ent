@@ -163,6 +163,23 @@ describe('session page', () => {
     assert.equal(interruptible(page, state, live), false)
   })
 
+  it('drops a message from Up next once Claude has taken it, even before the server marks it delivered', () => {
+    let state = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'run the tests' }))
+    let sent = sessionPage({ state, live, messages: [message({ id: 'a', text: 'run the tests', idempotencyKey: 'k1' })], locals: [{ key: 'k1', text: 'run the tests', seenBefore: 0 }], dismissed: new Set(), now: 0 })
+    assert.equal(sent.tray.length, 0)
+    let again = sessionPage({ state, live, messages: [message({ id: 'b', text: 'run the tests', idempotencyKey: 'k2' })], locals: [{ key: 'k2', text: 'run the tests', seenBefore: 1 }], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      again.tray.map((item) => item.text),
+      ['run the tests'],
+    )
+    let batch = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'first\n\nsecond', time: '2026-12-17T01:00:10Z' }))
+    let joined = sessionPage({ state: batch, live, messages: [message({ id: 'a', text: 'first', seq: 1 }), message({ id: 'b', text: 'second', seq: 2 }), message({ id: 'c', text: 'third', seq: 3 })], locals: [], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      joined.tray.map((item) => item.text),
+      ['third'],
+    )
+  })
+
   it('sends everything held behind a finished turn as one Sending batch, as the server delivers it', () => {
     let state = replay(event('user', { text: 'go' }), event('turn_end'))
     let locals: LocalSend[] = [
