@@ -97,6 +97,7 @@ export function ConsolePane(
   let readingText = false
   let scrolledBack = false
   let phone = typeof window !== 'undefined' && isPhone()
+  let mounted = false
   let repeatTimer = 0
   let hintId = `console-hint-${handle.id}`
   let desktopInput: HTMLTextAreaElement | null = null
@@ -314,6 +315,8 @@ export function ConsolePane(
 
   handle.queueTask(() => {
     phone = isPhone()
+    mounted = true
+    handle.update()
     document.addEventListener(
       'fullscreenchange',
       () => {
@@ -631,7 +634,7 @@ export function ConsolePane(
               </button>
             )}
           </div>
-          {kind === 'terminal' && running && (!phone || maximized) && (
+          {kind === 'terminal' && running && mounted && (!phone || maximized) && (
             <div class="console-keys" role="toolbar" aria-label="Extra keys" aria-disabled={state.kind === 'connected' ? undefined : 'true'}>
               {extraKeys.map((item) => (
                 <button
