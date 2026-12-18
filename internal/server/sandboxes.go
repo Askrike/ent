@@ -1034,6 +1034,7 @@ func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.previewConns.closePort(rec.ID, port)
+	s.tcpConns.closePort(rec.ID, port)
 	s.publishSandbox(rec.ID)
 	w.WriteHeader(http.StatusNoContent)
 }

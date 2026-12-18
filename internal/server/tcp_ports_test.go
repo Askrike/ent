@@ -218,3 +218,45 @@ func TestPublicTCPPortReachesTheSandboxAndClosesWhenUnshared(t *testing.T) {
 		t.Fatal("unsharing should close open TCP connections")
 	}
 }
+
+func TestSwitchingAPreviewToPublicKeepsItsTCPConnectionsOpen(t *testing.T) {
+	ports := freeTCPPorts(t, 1)
+	s := newServerWith(t, Config{TCPPorts: ports, TCPHost: "127.0.0.1"})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.listenTCPPorts(ctx)
+	_, worker, _ := connectWorker(t, s, "node1")
+	echoAgent(t, worker, 25565)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+
+	p, rec := shareTCP(t, s, token, sb.ID, 25565)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("share: %d %s", rec.Code, rec.Body)
+	}
+	c, err := net.DialTimeout("tcp", p.TCPAddress, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	echo := func(msg string) {
+		t.Helper()
+		if _, err := c.Write([]byte(msg)); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(msg))
+		if _, err := io.ReadFull(c, got); err != nil || string(got) != msg {
+			t.Fatalf("echo: %q %v", got, err)
+		}
+	}
+	echo("before")
+
+	req := httptest.NewRequest("POST", "/api/v1/sandboxes/"+sb.ID+"/ports", strings.NewReader(`{"port":25565,"public":true}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	if rec := serve(s, req); rec.Code != http.StatusOK {
+		t.Fatalf("make public: %d %s", rec.Code, rec.Body)
+	}
+	echo("after")
+}

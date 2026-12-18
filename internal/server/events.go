@@ -112,6 +112,7 @@ func (s *Server) publishSandbox(id string) {
 	rec, err := s.store.Sandbox(context.Background(), id)
 	if err != nil {
 		s.previewConns.closeSandbox(id)
+		s.tcpConns.closeSandbox(id)
 		owner, known := s.sandboxOwners.LoadAndDelete(id)
 		if !known {
 			owner = unknownOwner

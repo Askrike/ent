@@ -76,6 +76,7 @@ type Server struct {
 	modelSwitches   sync.Map
 	restarting      sync.Map
 	previewConns    previewConns
+	tcpConns        previewConns
 	tcp             tcpListeners
 	newCertificates certificateBudget
 	slashCommands   commandCache

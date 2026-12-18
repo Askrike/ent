@@ -195,7 +195,7 @@ func (s *Server) serveTCP(ctx context.Context, c net.Conn, tcpPort int) {
 	}
 	connCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer s.previewConns.track(id, port, cancel)()
+	defer s.tcpConns.track(id, port, cancel)()
 	dialCtx, cancelDial := context.WithTimeout(connCtx, tcpDialTimeout)
 	ac, err := s.hub.DialAgent(dialCtx, id, agentproto.Request{Op: agentproto.OpTCP, Port: port, Reattach: true})
 	cancelDial()
