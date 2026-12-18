@@ -2,8 +2,9 @@ import { clientEntry } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { AdminTabs } from './admin-parts.tsx'
+import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
-import { pageHref, withoutQuery, withQuery } from './page-format.ts'
+import { pageApiPath, pageHref, withoutQuery, withQuery } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
 import { replaceUrl } from './replace-url.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
@@ -12,10 +13,40 @@ import type { ExtensionPage, PageRef } from './types.ts'
 export const ExtPageView = clientEntry(
   import.meta.url,
   function ExtPageView(
-    handle: Handle<{ place: 'settings' | 'admin'; extension: string; id: string; title: string; page: ExtensionPage | null; error?: string; pages: PageRef[]; admin: boolean; search: string }>,
+    handle: Handle<{ place: 'settings' | 'admin'; extension: string; id: string; title: string; page: ExtensionPage | null; error?: string; deferred?: boolean; pages: PageRef[]; admin: boolean; search: string }>,
   ) {
+    let requested = ''
+    let fetched: ExtensionPage | null = null
+    let fetchError: string | undefined
+
+    async function load(key: string) {
+      let { place, extension, id, search } = handle.props
+      let page: ExtensionPage | null = null
+      let failed: string | undefined
+      try {
+        page = await api<ExtensionPage>(withQuery(pageApiPath({ extension, id, place }), search), { signal: handle.signal })
+      } catch (caught) {
+        if (handle.signal.aborted) return
+        failed = errorMessage(caught)
+      }
+      if (requested !== key) return
+      fetched = page
+      fetchError = failed
+      handle.update()
+    }
+
     return () => {
-      let { place, extension, id, title, page, error, pages, admin } = handle.props
+      let { place, extension, id, title, deferred, pages, admin } = handle.props
+      let key = `${place} ${extension} ${id} ${handle.props.search}`
+      if (deferred && !handle.props.page && requested !== key) {
+        requested = key
+        fetched = null
+        fetchError = undefined
+        handle.queueTask(() => load(key))
+      }
+      let page = handle.props.page ?? (deferred && requested === key ? fetched : null)
+      let error = handle.props.error ?? fetchError
+      let loading = !page && !error && !!deferred
       let search = withoutQuery(handle.props.search, page?.clearQuery)
       let current = pageHref({ extension, id, place, path: pages.find((ref) => ref.extension === extension && ref.id === id && ref.place === place)?.path })
       if (search !== handle.props.search) {
@@ -37,6 +68,14 @@ export const ExtPageView = clientEntry(
           )}
           {page ? (
             <PageSections page={page} target={{ extension, id, place }} search={search} />
+          ) : loading ? (
+            <section class="card" aria-busy="true" aria-label={`Loading ${title}`}>
+              <div class="card-body stack-sm">
+                <span class="skeleton" style={{ height: '18px', width: '38%' }} />
+                <span class="skeleton" style={{ height: '14px', width: '72%' }} />
+                <span class="skeleton" style={{ height: '14px', width: '56%' }} />
+              </div>
+            </section>
           ) : (
             <div class="callout danger" role="alert">
               <Icon name="alert" />

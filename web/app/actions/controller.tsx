@@ -320,6 +320,20 @@ export async function pageNotFound(context: AppContext) {
   )
 }
 
+const extensionPageBudgetMs = 500
+
+function settleWithin<T>(promise: Promise<T>, ms: number): Promise<{ value: T } | { error: unknown } | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  let outcome = promise.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  )
+  return Promise.race([outcome, late]).finally(() => clearTimeout(timer))
+}
+
 async function extensionPage(context: AppContext, session: Session, place: 'settings' | 'admin', extension: string, id: string) {
   let { api, status } = session
   let ref = (status.pages ?? []).find((entry) => entry.extension === extension && entry.id === id && entry.place === place)
@@ -327,12 +341,14 @@ async function extensionPage(context: AppContext, session: Session, place: 'sett
   if (!ref) return notFound(context, status, section, 'Page', place === 'admin' ? routes.admin.href() : routes.settings.href())
   let loaded: ExtensionPage | null = null
   let error: string | undefined
-  try {
-    loaded = await api<ExtensionPage>(withQuery(pageApiPath({ extension, id, place }), context.url.search))
-  } catch (caught) {
+  let settled = await settleWithin(api<ExtensionPage>(withQuery(pageApiPath({ extension, id, place }), context.url.search)), extensionPageBudgetMs)
+  if (settled && 'error' in settled) {
+    let caught = settled.error
     if (caught instanceof ServerApiError && caught.status === 404) return notFound(context, status, section, 'Page', place === 'admin' ? routes.admin.href() : routes.settings.href())
     if (!(caught instanceof ServerApiError) || caught.status === 401) throw caught
     error = caught.message
+  } else if (settled) {
+    loaded = settled.value
   }
   return page(
     context,
@@ -346,6 +362,7 @@ async function extensionPage(context: AppContext, session: Session, place: 'sett
       title={ref.title}
       page={loaded}
       error={error}
+      deferred={settled === null}
       pages={status.pages ?? []}
       admin={isAdmin(status)}
       search={context.url.search}
