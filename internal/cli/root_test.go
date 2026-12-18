@@ -95,3 +95,12 @@ func TestAFlagValueOfTheWrongTypeIsExplainedWithoutGoParserWords(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONErrorsAreAskedForOnlyBeforeTheCommandSeparator(t *testing.T) {
+	if !asksForJSON([]string{"lss", "--json"}) {
+		t.Error("ent lss --json should get a JSON error")
+	}
+	if asksForJSON([]string{"exec", "mossy-oak", "--", "tool", "--json"}) {
+		t.Error("--json after -- belongs to the command run in the sandbox")
+	}
+}

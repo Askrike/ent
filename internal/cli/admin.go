@@ -283,6 +283,10 @@ func versionCmd() *cobra.Command {
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
+			if jsonOutput {
+				printJSON(map[string]string{"version": version.Version})
+				return
+			}
 			fmt.Println(version.Version)
 		},
 	}

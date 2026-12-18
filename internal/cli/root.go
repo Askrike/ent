@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -64,7 +65,7 @@ func Execute() int {
 			return 1
 		}
 		hint := errorHint(err)
-		if jsonOutput {
+		if jsonOutput || asksForJSON(os.Args[1:]) {
 			out := map[string]string{"error": err.Error()}
 			if hint != "" {
 				out["hint"] = hint
@@ -131,4 +132,11 @@ func plainFlagError(err error) error {
 		return fmt.Errorf("%s takes true or false, not %q", flag, value)
 	}
 	return fmt.Errorf("%s takes a whole number, not %q", flag, value)
+}
+
+func asksForJSON(args []string) bool {
+	if end := slices.Index(args, "--"); end >= 0 {
+		args = args[:end]
+	}
+	return slices.Contains(args, "--json")
 }
