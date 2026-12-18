@@ -3165,6 +3165,10 @@ html[data-console-maximized] body {
   background: rgb(255 255 255 / 0.16);
 }
 
+.console-key:disabled {
+  opacity: 0.4;
+}
+
 .console-key[aria-pressed='true'] {
   border-color: #ededed;
   background: #ededed;

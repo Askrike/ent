@@ -631,8 +631,8 @@ export function ConsolePane(
               </button>
             )}
           </div>
-          {kind === 'terminal' && running && state.kind === 'connected' && (!phone || maximized) && (
-            <div class="console-keys" role="toolbar" aria-label="Extra keys">
+          {kind === 'terminal' && running && (!phone || maximized) && (
+            <div class="console-keys" role="toolbar" aria-label="Extra keys" aria-disabled={state.kind === 'connected' ? undefined : 'true'}>
               {extraKeys.map((item) => (
                 <button
                   key={item.key}
@@ -641,6 +641,7 @@ export function ConsolePane(
                   title={item.title}
                   aria-label={item.icon ? item.label : undefined}
                   aria-pressed={item.key === 'ctrl' ? (ctrl ? 'true' : 'false') : undefined}
+                  disabled={state.kind !== 'connected'}
                   mix={[
                     on('pointerdown', (event) => {
                       event.preventDefault()
