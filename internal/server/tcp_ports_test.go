@@ -125,6 +125,9 @@ func TestTCPSharingPrefersTheSamePortAndKeepsItsAddress(t *testing.T) {
 	if full.Code != http.StatusConflict || !strings.Contains(full.Body.String(), "every public TCP port") {
 		t.Fatalf("a full pool should say so: %d %s", full.Code, full.Body)
 	}
+	if ports, _ := s.store.Ports(t.Context(), second.ID); slices.ContainsFunc(ports, func(p api.Port) bool { return p.Port == 8080 }) {
+		t.Fatal("a refused TCP share should not leave the port shared over HTTP")
+	}
 
 	req := httptest.NewRequest("DELETE", "/api/v1/sandboxes/"+first.ID+"/ports/25565", nil)
 	req.Header.Set("Authorization", "Bearer "+token)

@@ -986,6 +986,7 @@ func (s *Server) hostTCPPort(ctx context.Context, rec store.SandboxRecord, req a
 	if err := s.checkNewSharedPort(ctx, rec, req.Port); err != nil {
 		return api.Port{}, err
 	}
+	alreadyShared := slices.ContainsFunc(rec.Ports, func(p api.Port) bool { return p.Port == req.Port })
 	if req.Public {
 		if err := s.store.SetPort(ctx, rec.ID, req.Port, true, randomHex(16)); err != nil {
 			return api.Port{}, err
@@ -994,6 +995,9 @@ func (s *Server) hostTCPPort(ctx context.Context, rec store.SandboxRecord, req a
 		return api.Port{}, err
 	}
 	if _, err := s.assignTCPPort(ctx, rec, req.Port); err != nil {
+		if !alreadyShared {
+			s.store.DeletePort(context.WithoutCancel(ctx), rec.ID, req.Port)
+		}
 		return api.Port{}, err
 	}
 	s.publishSandbox(rec.ID)
