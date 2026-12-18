@@ -63,7 +63,8 @@ navigationApi?.addEventListener('navigate', () => {
 navigationApi?.addEventListener('navigatesuccess', settleNavigation)
 navigationApi?.addEventListener('navigateerror', (event) => {
   settleNavigation()
-  if ((event as ErrorEvent).error instanceof TypeError) navigationApi.reload({ info: 'remix-document-reload' })
+  let error = (event as ErrorEvent).error
+  if (!(error instanceof DOMException && error.name === 'AbortError')) navigationApi.reload({ info: 'remix-document-reload' })
 })
 
 if ('serviceWorker' in navigator) {
