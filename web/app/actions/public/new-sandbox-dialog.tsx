@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorLink, errorMessage, failureMessage, type ServerLink } from './api.ts'
+import { ApiError, api, errorLink, failureMessage, type ServerLink } from './api.ts'
 import {
   customSizeProblem,
   defaultGroup,
@@ -114,7 +114,7 @@ export function NewSandboxDialog(
       repoList = (await api<Repo[]>('/api/v1/github/repos', { signal: handle.signal })) ?? []
     } catch (caught) {
       if (handle.signal.aborted || retryWhileOpen(caught, attempt, loadRepos)) return
-      repoError = errorMessage(caught)
+      repoError = failureMessage('Could not load your repositories', caught)
     }
     handle.update()
   }
