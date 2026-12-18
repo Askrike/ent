@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage, mySandboxesPath } from './api.ts'
+import { api, errorMessage, failureMessage, mySandboxesPath } from './api.ts'
 import { Icon } from './icons.tsx'
 import {
   advancedSummary,
@@ -1115,7 +1115,7 @@ export function NewRoutineDialog(
       handle.props.onCreated(created)
       return
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not create the routine', caught)
     }
     pending = false
     handle.update()

@@ -1,7 +1,7 @@
 import { clientEntry, navigate, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage, failureMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -346,7 +346,7 @@ export const RoutineView = clientEntry(
         adopt(await api<Routine>(base, { method: 'PATCH', body: draftToInput(draft, ownZone()) }), true)
         toast.success('Routine saved')
       } catch (caught) {
-        saveError = errorMessage(caught)
+        saveError = failureMessage('Could not save the routine', caught)
       }
       clearTimeout(slowTimer)
       saving = false

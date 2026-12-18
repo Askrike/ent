@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, failureMessage } from './api.ts'
 import { defaultGroup, formatFreeMemory, freeMemoryMB, mostFreeMemoryMB } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { toast } from './toast.ts'
@@ -25,7 +25,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
       workers = (await api<Worker[]>('/api/v1/nodes', { signal: handle.signal })) ?? []
     } catch (caught) {
       if (handle.signal.aborted) return
-      error = errorMessage(caught)
+      error = failureMessage('Could not load the workers', caught)
       workers = []
     }
     handle.update()
@@ -72,7 +72,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
       handle.props.onMoved(moved)
       handle.props.onClose()
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not move the sandbox', caught)
     }
     pending = false
     handle.update()

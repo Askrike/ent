@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, failureMessage } from './api.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { toast } from './toast.ts'
 import type { Sandbox, SandboxMember, SandboxRole } from './types.ts'
@@ -31,7 +31,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
       handle.props.onMembers?.(members)
     } catch (caught) {
       members = []
-      error = errorMessage(caught)
+      error = failureMessage('Could not load who can use this sandbox', caught)
     }
     handle.update()
   }
@@ -44,7 +44,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
       handle.props.onMembers?.(members)
       return true
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not share the sandbox', caught)
       return false
     } finally {
       handle.update()
@@ -69,7 +69,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
       handle.props.onMembers?.(members)
       toast.success(`${member.login} no longer has access`)
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not remove access', caught)
     }
     busy.delete(member.userId)
     handle.update()

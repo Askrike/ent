@@ -1,7 +1,7 @@
 import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorLink, errorMessage, type ServerLink } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, failureMessage, type ServerLink } from './api.ts'
 import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
@@ -608,7 +608,7 @@ function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandb
       handle.props.onSandbox(updated)
       toast.success(`${name} turned ${enabled ? 'on' : 'off'}`, 'New Claude Code sessions in this sandbox pick it up.')
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage(`Could not turn ${name} ${enabled ? 'on' : 'off'}`, caught)
     }
     busy.delete(id)
     handle.update()
@@ -665,7 +665,7 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
       handle.props.onSandbox(updated)
       toast.success('Auto-stop saved', autoStopSummary(updated))
     } catch (caught) {
-      error = errorMessage(caught)
+      error = failureMessage('Could not save auto-stop', caught)
     }
     busy = false
     handle.update()
@@ -1233,7 +1233,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
               navigate(sandboxHref(forked))
               return
             } catch (caught) {
-              error = errorMessage(caught)
+              error = failureMessage('Could not fork the sandbox', caught)
               errorHref = errorLink(caught)
             }
             pending = false
