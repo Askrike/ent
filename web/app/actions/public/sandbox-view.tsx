@@ -5,7 +5,7 @@ import { ApiError, api, errorLink, errorMessage, type ServerLink } from './api.t
 import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
-import { ConsolePane } from './console-pane.tsx'
+import { ConsolePane, prefetchConsole } from './console-pane.tsx'
 import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
@@ -86,6 +86,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
 
   handle.queueTask(() => {
     revealSelectedTab(tabList)
+    if (sandbox.state === 'running' && sandbox.access !== 'view') whenIdle(() => prefetchConsole('terminal'), handle.signal)
     now = Date.now()
     every(15_000, handle.signal, () => {
       now = Date.now()
@@ -139,6 +140,20 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     }
     if (history.state?.dialog) window.addEventListener('popstate', () => setTimeout(apply), { once: true, signal: handle.signal })
     else apply()
+  }
+
+  function whenIdle(task: () => void, signal: AbortSignal) {
+    if ('requestIdleCallback' in window) {
+      let id = window.requestIdleCallback(task, { timeout: 3000 })
+      signal.addEventListener('abort', () => window.cancelIdleCallback(id))
+      return
+    }
+    let id = setTimeout(task, 1500)
+    signal.addEventListener('abort', () => clearTimeout(id))
+  }
+
+  function prefetchTab(key: Tab) {
+    if (key === 'terminal' || key === 'desktop') prefetchConsole(key)
   }
 
   function selectTab(next: Tab) {
@@ -381,7 +396,12 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               aria-controls={`sandbox-panel-${item.key}`}
               aria-selected={tab === item.key ? 'true' : 'false'}
               tabIndex={tab === item.key ? 0 : -1}
-              mix={on('click', () => selectTab(item.key))}
+              mix={[
+                on('click', () => selectTab(item.key)),
+                on('pointerenter', () => prefetchTab(item.key)),
+                on('pointerdown', () => prefetchTab(item.key)),
+                on('focus', () => prefetchTab(item.key)),
+              ]}
             >
               <Icon name={item.icon} size={15} />
               {item.label}

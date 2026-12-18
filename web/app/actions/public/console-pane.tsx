@@ -63,6 +63,11 @@ function terminalFontLoaded() {
   return Promise.race([loading, new Promise((resolve) => setTimeout(resolve, 1500))])
 }
 
+export function prefetchConsole(kind: 'terminal' | 'desktop') {
+  let loading = kind === 'terminal' ? Promise.all([import('./terminal-session.ts'), terminalFontLoaded()]) : import('./desktop-session.ts')
+  loading.catch(() => {})
+}
+
 export function isPhone() {
   return window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches
 }
