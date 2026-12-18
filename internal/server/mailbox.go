@@ -79,6 +79,21 @@ func (s *Server) publishMessage(ctx context.Context, id string) {
 	s.events.Publish(api.Event{Type: "message", Message: &view, UserID: m.UserID})
 }
 
+func (s *Server) publishMessages(ctx context.Context, batch []store.MessageRecord) {
+	events := make([]api.Event, 0, len(batch))
+	for _, member := range batch {
+		m, err := s.store.Message(ctx, member.ID)
+		if err != nil {
+			continue
+		}
+		view := s.messageView(ctx, m)
+		events = append(events, api.Event{Type: "message", Message: &view, UserID: m.UserID})
+	}
+	for _, event := range events {
+		s.events.Publish(event)
+	}
+}
+
 func (s *Server) enqueueMessage(ctx context.Context, sess store.SessionRecord, o outgoing) (store.MessageRecord, error) {
 	text := strings.TrimSpace(o.text)
 	if text == "" {
@@ -558,19 +573,20 @@ func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.Se
 
 func (s *Server) onDelivered(ctx context.Context, sess store.SessionRecord, batch []store.MessageRecord, route, promptID string) {
 	now := time.Now()
-	delivered := false
+	var marked []store.MessageRecord
 	for _, m := range batch {
-		if ok, _ := s.store.MarkMessageDelivered(ctx, m.ID, sess.ClaudeID, route, promptID, now); !ok {
-			continue
+		if ok, _ := s.store.MarkMessageDelivered(ctx, m.ID, sess.ClaudeID, route, promptID, now); ok {
+			marked = append(marked, m)
 		}
-		delivered = true
-		s.publishMessage(ctx, m.ID)
+	}
+	if len(marked) == 0 {
+		return
+	}
+	s.publishMessages(ctx, marked)
+	for _, m := range marked {
 		if m.RunID != "" {
 			s.runDelivered(ctx, m.RunID)
 		}
-	}
-	if !delivered {
-		return
 	}
 	head := batch[0]
 	turn := head
