@@ -156,18 +156,25 @@ export const SettingsView = clientEntry(
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reloadEnvAndTokens()
       }, { signal: handle.signal })
+      window.addEventListener('focus', reloadEnvAndTokens, { signal: handle.signal })
       handle.update()
     })
 
+    let reloadingEnvAndTokens = false
+
     async function reloadEnvAndTokens() {
-      if (busy.has('env') || busy.has('tokens')) return
+      if (reloadingEnvAndTokens || busy.has('env') || busy.has('tokens')) return
+      reloadingEnvAndTokens = true
       try {
         let [nextEnv, nextTokens] = await Promise.all([api<EnvVar[]>('/api/v1/env', { signal: handle.signal }), api<ApiToken[]>('/api/v1/tokens', { signal: handle.signal })])
         if (busy.has('env') || busy.has('tokens')) return
         env = nextEnv ?? env
         tokens = nextTokens ?? tokens
         handle.update()
-      } catch {}
+      } catch {
+      } finally {
+        reloadingEnvAndTokens = false
+      }
     }
 
     function startBusy(key: string) {
