@@ -1,7 +1,7 @@
 import { clientEntry, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage, ignoreAlreadyGone } from './api.ts'
+import { api, errorMessage, failureMessage, ignoreAlreadyGone } from './api.ts'
 import type { ServerLink } from './api.ts'
 import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
@@ -49,6 +49,14 @@ function appSettingsUrl(github: GitHubIntegration) {
 }
 
 type Confirm = { title: string; body: string; label: string; action: () => Promise<void> }
+
+const taskFailures: Record<string, string> = {
+  claude: 'Could not connect Claude',
+  'claude-account': 'Could not change the Claude account',
+  github: 'Could not connect GitHub',
+  env: 'Could not save the variable',
+  tokens: 'Could not create the token',
+}
 
 function failedConfirmTitle(question: string) {
   let asked = question.trim().replace(/\?$/, '')
@@ -587,7 +595,7 @@ export const SettingsView = clientEntry(
       try {
         await work()
       } catch (error) {
-        errors[key] = errorMessage(error)
+        errors[key] = failureMessage(taskFailures[key] ?? 'Could not save the setting', error)
       }
       endBusy(key)
       handle.update()
