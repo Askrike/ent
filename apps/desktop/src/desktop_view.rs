@@ -435,7 +435,7 @@ impl DesktopView {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(150.))
                     .flex()
                     .flex_col()
                     .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).truncate().child(name))
@@ -450,7 +450,7 @@ impl DesktopView {
                             .children(detail.into_iter().map(|d| div().flex_none().flex().gap_1().child("·").child(d))),
                     ),
             )
-            .when(!hint.is_empty(), |d| d.child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child(hint)))
+            .when(!hint.is_empty(), |d| d.child(div().min_w_0().truncate().text_size(px(12.)).text_color(theme.faint).child(hint)))
             .child(ui::chip(label, color))
             .when(focused && running, |d| {
                 d.child(

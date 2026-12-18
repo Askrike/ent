@@ -438,6 +438,7 @@ impl Store {
                     let own: HashSet<&str> = sandboxes.iter().map(|s| s.id.as_str()).collect();
                     sessions.retain(|s| own.contains(s.sandbox_id.as_str()));
                     sort_sessions(&mut sessions);
+                    let silent: Vec<String> = sandboxes.iter().filter(|s| s.running() && !sessions.iter().any(|session| session.sandbox_id == s.id)).map(|s| s.id.clone()).collect();
                     this.me = Some(me);
                     this.sandboxes = sandboxes;
                     this.shared_sandboxes = shared;
@@ -445,6 +446,9 @@ impl Store {
                     this.sizes = sizes;
                     this.loaded = true;
                     this.load_error = None;
+                    for id in silent {
+                        this.refresh_sessions(&id, cx);
+                    }
                     this.load_logins(cx);
                     this.load_app_requests(cx);
                     this.load_secret_requests(cx);
@@ -803,6 +807,9 @@ impl Store {
         match event.kind.as_str() {
             "sandbox" => {
                 let Some(sandbox) = event.sandbox else { return false };
+                if self.me.is_none() {
+                    return false;
+                }
                 if let Some(index) = self.shared_sandboxes.iter().position(|s| s.id == sandbox.id) {
                     let access = self.shared_sandboxes[index].access.clone();
                     let updated = Sandbox { access: if sandbox.access.is_empty() { access } else { sandbox.access.clone() }, ..sandbox };
@@ -1084,6 +1091,9 @@ impl Store {
                 this.session_refresh_task = None;
                 let mut changed = false;
                 for (id, result) in results {
+                    if this.any_sandbox(&id).is_none() {
+                        continue;
+                    }
                     if let Ok(fresh) = result {
                         let old: Vec<&Session> = this.sessions.iter().filter(|s| s.sandbox_id == id).collect();
                         let same = old.len() == fresh.len() && old.iter().zip(fresh.iter()).all(|(a, b)| *a == b);
@@ -1165,6 +1175,14 @@ impl Store {
         }
         let path = format!("{}/sessions/{}/read", api::sandbox_path(sandbox_id), api::escape(session_id));
         self.call(cx, move |c| c.post_unit(&path, json!({ "opened": true }))).detach();
+        self.changed(cx);
+    }
+
+    pub fn mark_seen(&mut self, sandbox_id: &str, session_id: &str, cx: &mut Context<Self>) {
+        let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id && s.unread) else { return };
+        session.unread = false;
+        let path = format!("{}/sessions/{}/read", api::sandbox_path(sandbox_id), api::escape(session_id));
+        self.call(cx, move |c| c.post_unit(&path, json!({}))).detach();
         self.changed(cx);
     }
 

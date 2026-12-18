@@ -215,6 +215,7 @@ impl Workspace {
     pub fn new(store: Entity<Store>, settings: Settings, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut subscriptions = vec![
             cx.observe_in(&store, window, |this, _, window, cx| {
+                this.mark_watched_session_seen(window, cx);
                 this.notify_changes(window, cx);
                 this.remember_login(cx);
                 cx.notify();
@@ -224,6 +225,7 @@ impl Workspace {
                 if !window.is_window_active() {
                     this.finish_quick_switch(false, window, cx);
                 }
+                this.mark_watched_session_seen(window, cx);
                 this.reload_ext_page_on_focus(window, cx)
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
@@ -589,6 +591,17 @@ impl Workspace {
                 store.sandboxes.iter().find(|s| s.running()).map(|s| s.id.clone())
             }
         }
+    }
+
+    fn mark_watched_session_seen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !window.is_window_active() {
+            return;
+        }
+        let Some((sandbox_id, session_id)) = self.current_key() else { return };
+        if !self.store.read(cx).sessions.iter().any(|s| s.sandbox_id == sandbox_id && s.id == session_id && s.unread) {
+            return;
+        }
+        self.store.update(cx, |store, cx| store.mark_seen(&sandbox_id, &session_id, cx));
     }
 
     fn current_key(&self) -> Option<crate::inbox::Key> {

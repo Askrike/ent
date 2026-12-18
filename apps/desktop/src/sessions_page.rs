@@ -660,7 +660,7 @@ impl Workspace {
         let search = div()
             .id("session-search")
             .flex_1()
-            .min_w(px(140.))
+            .min_w(px(180.))
             .max_w(px(240.))
             .h(px(30.))
             .px_2p5()
@@ -673,7 +673,7 @@ impl Workspace {
             .cursor_text()
             .on_click(cx.listener(|this, _, window, cx| this.focus_sessions_search(window, cx)))
             .child(ui::icon(Icon::Search, 14., theme.faint))
-            .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(theme.text).child(self.sessions_page.search.clone()))
+            .child(div().flex_1().min_w_0().overflow_hidden().text_size(px(13.)).text_color(theme.text).child(self.sessions_page.search.clone()))
             .child(ui::kbd("/", cx));
         body = body.child(
             div()
