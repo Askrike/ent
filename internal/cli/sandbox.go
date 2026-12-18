@@ -349,7 +349,8 @@ func confirm(yes bool, prompt string) error {
 	if line == "y" || line == "yes" {
 		return nil
 	}
-	return errors.New("aborted")
+	fmt.Fprintln(os.Stderr, dim("nothing changed"))
+	return errPickCancelled
 }
 
 func rmCmd() *cobra.Command {
