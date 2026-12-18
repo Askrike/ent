@@ -1,6 +1,7 @@
 import { clientEntry, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { NewSessionComposer, type ComposerSandbox, type Remembered } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
@@ -13,6 +14,7 @@ import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './un
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 import { traversedWithinPage } from './reading-position.ts'
+import { toast } from './toast.ts'
 
 const pinnedUnreadRows = 3
 
@@ -176,9 +178,19 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let unread = sessions.filter(isUnread)
     if (document.activeElement === button) document.querySelector<HTMLElement>('.session-sort-select, .session-search input')?.focus()
     changeLocally(sessions.map((session) => (isUnread(session) ? { ...session, unread: false } : session)))
+    let failed = new Set<string>()
+    let firstError: unknown = null
     await Promise.all(
-      unread.map((session) => markRead({ sandboxId: session.sandboxId, sessionId: session.id }, session.lastReplyAt).catch(() => {})),
+      unread.map((session) =>
+        markRead({ sandboxId: session.sandboxId, sessionId: session.id }, session.lastReplyAt).catch((error) => {
+          failed.add(sessionKey(session))
+          firstError ??= error
+        }),
+      ),
     )
+    if (failed.size === 0 || handle.signal.aborted) return
+    changeLocally(sessions.map((session) => (failed.has(sessionKey(session)) ? { ...session, unread: true } : session)))
+    toast.error(failed.size === 1 ? 'Could not mark a session read' : `Could not mark ${failed.size} sessions read`, errorMessage(firstError))
   }
 
   function toggleGroup(key: GroupKey) {
