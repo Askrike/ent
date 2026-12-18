@@ -535,11 +535,17 @@ impl SessionView {
                     .flex()
                     .justify_end()
                     .gap_2()
-                    .child(kit::pill_button("secret-decline", None, "Not now", false, &theme).on_click(cx.listener(move |this, _, _, cx| this.decline_secret(declined.clone(), cx))))
+                    .child(kit::pill_button("secret-decline", None, "Not now", false, &theme).on_click(cx.listener(move |this, _, window, cx| {
+                        this.decline_secret(declined.clone(), cx);
+                        this.focus_composer(window, cx);
+                    })))
                     .child(
                         kit::pill_button("secret-save", Some("lock"), "Save", true, &theme)
                             .when(!ready, |d| d.opacity(0.45))
-                            .on_click(cx.listener(|this, _, _, cx| this.save_secret(cx))),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.save_secret(cx);
+                                this.focus_composer(window, cx);
+                            })),
                     ),
             )
             .into_any_element()

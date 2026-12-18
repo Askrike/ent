@@ -280,7 +280,7 @@ impl Workspace {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(160.))
                     .flex()
                     .flex_col()
                     .gap_0p5()
@@ -296,7 +296,8 @@ impl Workspace {
             )
             .child(
                 div()
-                    .flex_none()
+                    .flex_shrink(1.)
+                    .min_w_0()
                     .max_w(px(420.))
                     .flex()
                     .items_center()

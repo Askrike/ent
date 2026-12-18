@@ -182,8 +182,11 @@ impl SessionView {
         });
         let mut subscriptions = vec![cx.subscribe_in(&composer, window, Self::on_composer_event)];
         let mut view_inputs = Self::secret_inputs(cx);
-        subscriptions.push(cx.subscribe(&view_inputs.1, |this, _, event: &InputEvent, cx| match event {
-            InputEvent::Submit => this.save_secret(cx),
+        subscriptions.push(cx.subscribe_in(&view_inputs.1, window, |this, _, event: &InputEvent, window, cx| match event {
+            InputEvent::Submit => {
+                this.save_secret(cx);
+                this.focus_composer(window, cx);
+            }
             InputEvent::Changed => cx.notify(),
             _ => {}
         }));
@@ -1485,13 +1488,19 @@ impl SessionView {
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
             .when_some(from, |d, from| d.child(div().flex_none().max_w(px(180.)).truncate().text_size(px(12.)).text_color(theme.faint).child(from)))
             .when(!busy && send_now, |d| {
-                d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
+                d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, window, cx| {
+                    this.send_now(now_id.clone(), cx);
+                    this.focus_composer(window, cx);
+                })))
             })
             .when(!busy && pending, |d| {
                 d.child(
                     crate::ui::icon_button(("queued-cancel", index), crate::ui::Icon::X, theme)
                         .tooltip(items::tip("Remove"))
-                        .on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.cancel_queued(cancel_id.clone(), cx);
+                            this.focus_composer(window, cx);
+                        })),
                 )
             })
             .when(!problem.is_empty(), |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.warning).child(problem)))
