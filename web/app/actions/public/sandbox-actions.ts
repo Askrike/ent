@@ -1,6 +1,6 @@
 import { api, errorMessage } from './api.ts'
 import { withRoomAdvice } from './capacity.ts'
-import { toast } from './toast.ts'
+import { dismissToast, toast } from './toast.ts'
 import type { Sandbox } from './types.ts'
 
 export type PowerAction = 'start' | 'stop' | 'restart'
@@ -11,13 +11,21 @@ const actionLabels: Record<PowerAction, string> = {
   restart: 'Restarting',
 }
 
+const powerToasts = new Map<string, number>()
+
+function replacePowerToast(sandboxId: string, show: () => number) {
+  let previous = powerToasts.get(sandboxId)
+  if (previous !== undefined) dismissToast(previous)
+  powerToasts.set(sandboxId, show())
+}
+
 export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
   try {
     let updated = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/${action}`, { method: 'POST' })
-    toast.info(`${actionLabels[action]} ${sandbox.name}…`)
+    replacePowerToast(sandbox.id, () => toast.info(`${actionLabels[action]} ${sandbox.name}…`))
     return updated
   } catch (error) {
-    toast.error(`Could not ${action} ${sandbox.name}`, withRoomAdvice(errorMessage(error)))
+    replacePowerToast(sandbox.id, () => toast.error(`Could not ${action} ${sandbox.name}`, withRoomAdvice(errorMessage(error))))
     return null
   }
 }

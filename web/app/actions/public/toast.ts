@@ -32,6 +32,7 @@ export function showToast(tone: ToastTone, title: string, detail?: string, link?
   toasts = [...toasts.slice(-3), toast]
   publish()
   setTimeout(() => dismissToast(toast.id), durationMs ?? (tone === 'error' ? 7000 : 4000))
+  return toast.id
 }
 
 export const toast = {
