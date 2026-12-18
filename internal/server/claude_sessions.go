@@ -44,9 +44,11 @@ const (
 
 var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 
+var planSlugTitle = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)+$`)
+
 const sessionFileLines = `grep -m 4 '"type":"user"' -- "$f"
     grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
-    grep '"type":"ai-title"' -- "$f" | tail -n 1
+    grep '"type":"ai-title"' -- "$f" | grep -Ev '"aiTitle":"[a-z0-9]+(-[a-z0-9]+)+"' | tail -n 1
     grep '"type":"custom-title"' -- "$f" | tail -n 1
     grep '"type":"last-prompt"' -- "$f" | tail -n 1
     grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3`
@@ -373,7 +375,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 				s.FirstPrompt = preview(displayText(prompt))
 			}
 		case "ai-title":
-			if customTitle == "" {
+			if customTitle == "" && !planSlugTitle.MatchString(line.AITitle) {
 				s.Title = line.AITitle
 			}
 		case "custom-title":

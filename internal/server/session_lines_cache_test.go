@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Askrike/ent/internal/api"
 )
 
 func runSessionList(t *testing.T, home string) string {
@@ -76,5 +78,23 @@ func TestSessionListWorksWhenTheCacheCannotBeWritten(t *testing.T) {
 	os.WriteFile(filepath.Join(home, ".cache"), []byte("not a folder"), 0o600)
 	if out := runSessionList(t, home); !strings.Contains(out, "Still listed") {
 		t.Fatalf("listing without a cache:\n%s", out)
+	}
+}
+
+func TestSessionListKeepsTheTitleWhenPlanModeNamesTheSessionAfterItsPlanFile(t *testing.T) {
+	home := t.TempDir()
+	project := filepath.Join(home, ".claude/projects/-home-user-app")
+	os.MkdirAll(project, 0o755)
+	transcript := filepath.Join(project, "11111111-2222-3333-4444-555555555555.jsonl")
+	lines := []string{
+		`{"type":"user","message":{"content":"make a csv"}}`,
+		`{"type":"ai-title","aiTitle":"Sample sales CSV download"}`,
+		`{"type":"ai-title","aiTitle":"daily-jsonl-weather-logging"}`,
+		`{"type":"agent-name","agentName":"daily-jsonl-weather-logging"}`,
+	}
+	os.WriteFile(transcript, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	sessions := parseSessionListing(runSessionList(t, home), api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || sessions[0].Title != "Sample sales CSV download" {
+		t.Fatalf("sessions %+v", sessions)
 	}
 }
