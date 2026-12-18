@@ -79,7 +79,7 @@ func TestAMembersCapacityRefusalNamesNoWorkersAndKeepsTheSizeThatFits(t *testing
 	admin := userToken(t, s, addUser(t, s, "operator", true))
 
 	e := refusal(t, s, member, `{"cpus":4,"memoryMB":8192,"diskGB":40}`)
-	if e.Code != api.ErrorNoRoom || e.Error != noRoomForSize || e.Fits == nil {
+	if e.Code != api.ErrorNoRoom || e.Error != noRoomForSizeWithNothingRunning || e.Fits == nil {
 		t.Fatalf("member refusal = %+v", e)
 	}
 	e = refusal(t, s, admin, `{"cpus":4,"memoryMB":8192,"diskGB":40}`)
@@ -95,8 +95,27 @@ func TestAMemberIsNotToldToPickASmallerSizeWhenNoneFits(t *testing.T) {
 	placedSandbox(t, s, "a", api.SandboxRunning, 6000)
 	member := userToken(t, s, addUser(t, s, "customer", false))
 	e := refusal(t, s, member, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
-	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomForAnySize {
+	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomWithNothingRunning {
 		t.Fatalf("member refusal = %+v", e)
+	}
+}
+
+func TestAMemberIsToldToStopASandboxOnlyWhenOneOfTheirsIsRunning(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "a", "", 8192, allFeatures...)
+	connectWorker(t, s, "a")
+	running := placedSandbox(t, s, "a", api.SandboxRunning, 6000)
+	owner, err := s.store.User(t.Context(), running.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := refusal(t, s, userToken(t, s, owner), `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
+	if e.Error != noRoomForAnySize {
+		t.Fatalf("refusal to the owner of a running sandbox = %q", e.Error)
+	}
+	e = refusal(t, s, userToken(t, s, addUser(t, s, "newcomer", false)), `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
+	if e.Error != noRoomWithNothingRunning || strings.Contains(e.Error, "Stop a sandbox") {
+		t.Fatalf("refusal to someone with nothing running = %q", e.Error)
 	}
 }
 
@@ -173,7 +192,7 @@ func TestAMemberIsNotToldToAddAWorkerWhenThereAreNone(t *testing.T) {
 	member := userToken(t, s, addUser(t, s, "customer", false))
 	admin := userToken(t, s, addUser(t, s, "operator", true))
 	e := refusal(t, s, member, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
-	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomForAnySize {
+	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomWithNothingRunning {
 		t.Fatalf("member refusal = %+v", e)
 	}
 	e = refusal(t, s, admin, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)

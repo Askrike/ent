@@ -86,3 +86,10 @@ func TestErrorHintForAPlainNoRoomRefusalNamesTheCommands(t *testing.T) {
 		t.Errorf("hint = %q", got)
 	}
 }
+
+func TestErrorHintForANoRoomRefusalToSomeoneWithNothingRunningAddsNothing(t *testing.T) {
+	refusal := &client.APIError{Status: 503, Code: api.ErrorNoRoom, Message: "There's no room for a new sandbox right now. Try again in a few minutes."}
+	if got := errorHint(refusal); got != "" {
+		t.Errorf("hint = %q, want none: there is nothing to stop", got)
+	}
+}

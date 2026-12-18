@@ -55,6 +55,9 @@ func errorHint(err error) string {
 			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (ent ls, ent stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
 		}
 		if strings.HasPrefix(err.Error(), "There's no room") {
+			if !strings.Contains(err.Error(), "Stop a sandbox") {
+				return ""
+			}
 			return "ent ls lists your sandboxes; ent stop NAME stops one you are not using"
 		}
 		if strings.Contains(err.Error(), " is offline") {

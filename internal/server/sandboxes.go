@@ -243,6 +243,36 @@ const noRoomForSize = "There's no room for a sandbox this size right now. Stop a
 
 const noRoomForAnySize = "There's no room for a new sandbox right now, whatever its size. Stop a sandbox you aren't using, or try again in a few minutes."
 
+const noRoomForSizeWithNothingRunning = "There's no room for a sandbox this size right now. Pick a smaller size, or try again in a few minutes."
+
+const noRoomWithNothingRunning = "There's no room for a new sandbox right now. Try again in a few minutes."
+
+func (s *Server) runsASandbox(ctx context.Context, userID string) bool {
+	owned, err := s.store.ListUserSandboxes(ctx, userID)
+	if err != nil {
+		return true
+	}
+	for _, rec := range owned {
+		if rec.State == api.SandboxRunning || rec.State == api.SandboxStarting {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) plainNoRoom(ctx context.Context, userID string, fits bool) string {
+	running := s.runsASandbox(ctx, userID)
+	switch {
+	case fits && running:
+		return noRoomForSize
+	case fits:
+		return noRoomForSizeWithNothingRunning
+	case running:
+		return noRoomForAnySize
+	}
+	return noRoomWithNothingRunning
+}
+
 func noRoomToStart(name string) string {
 	return fmt.Sprintf("There's no room to start %s right now. Stop a sandbox you aren't using, or try again in a few minutes.", name)
 }
@@ -347,15 +377,12 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(err.Error(), noRoomPrefix) {
 			refusal.Code = api.ErrorNoRoom
 			if !principalFrom(ctx).admin() {
-				refusal.Error = noRoomForSize
-				if refusal.Fits == nil {
-					refusal.Error = noRoomForAnySize
-				}
+				refusal.Error = s.plainNoRoom(ctx, owner.ID, refusal.Fits != nil)
 			}
 		}
 		if errors.Is(err, errNoWorkers) && !principalFrom(ctx).admin() {
 			refusal.Code = api.ErrorNoRoom
-			refusal.Error = noRoomForAnySize
+			refusal.Error = s.plainNoRoom(ctx, owner.ID, false)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, refusal)
 		return
