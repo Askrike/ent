@@ -64,12 +64,59 @@ import Testing
 
     @Test func opensTheOwnServerFormOnlyForAnotherServer() {
         #expect(SignInModel.hostedServer == "ent.garden")
-        for hosted in ["", "  ", "ent.garden", "https://ent.garden/", "ENT.GARDEN"] {
+        for hosted in ["", "  ", "ent.garden", "https://ent.garden/", "ENT.GARDEN", "app.ent.garden", "https://app.ent.garden/sandboxes"] {
             #expect(!SignInModel.prefersOwnServer(hosted), "\(hosted)")
         }
-        for own in ["ent.example.com", "https://ent.example.com/x", "localhost:8080"] {
+        for own in ["ent.example.com", "https://ent.example.com/x", "localhost:8080", "notent.garden", "ent.garden.example.com"] {
             #expect(SignInModel.prefersOwnServer(own), "\(own)")
         }
+    }
+
+    @Test func signsInToEntGardenWhoseDashboardLivesOnTheAppHost() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"60667971","setupRequired":false,"passwordLogin":false,"authenticated":false,"baseUrl":"https://app.ent.garden","previewDomain":"ent.garden","publicPages":[{"extension":"billing","id":"help","title":"Help","place":"public","path":"/pages/help"}],"signup":"open","fixedSizes":true,"signInNote":"New here? Sign in with GitHub to get started."}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://app.ent.garden/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"pending"}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"approved","token":"ent_new"}"#)
+        transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo","admin":false}"#)
+        let model = SignInModel(transport: transport, deviceName: "ent for iPhone")
+        var signedIn: Credentials?
+        model.onSignedIn = { credentials, _ in signedIn = credentials }
+        #expect(model.signInPageHost == nil)
+        let verify = await model.beginHosted()
+        #expect(verify?.absoluteString == "https://app.ent.garden/device")
+        #expect(model.signInPageHost == "app.ent.garden")
+        await until { signedIn != nil }
+        #expect(signedIn?.server.absoluteString == "https://ent.garden")
+        #expect(signedIn?.token == "ent_new")
+        #expect(transport.requests("GET", "/api/v1/me").first?.url?.host == "ent.garden")
+    }
+
+    @Test func switchingBetweenTheHostedAndYourOwnServerClearsTheLastError() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", status: 404, json: #"{"error":"not found"}"#)
+        let model = SignInModel(server: "example.com", transport: transport, deviceName: "x")
+        #expect(await model.begin() == nil)
+        guard case .failed = model.phase else {
+            Issue.record("expected failure, got \(model.phase)")
+            return
+        }
+        model.dismissFailure()
+        #expect(model.phase == .enterServer)
+        #expect(model.serverText == "example.com")
+    }
+
+    @Test func dismissingAFailureLeavesASignInInProgressAlone() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://ent.example.com/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10000}"#)
+        let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "x")
+        _ = await model.begin()
+        model.dismissFailure()
+        #expect(model.userCode == "BCDF-GHJK-LMNP")
+        #expect(model.signInPageHost == "ent.example.com")
+        model.reset()
+        #expect(model.signInPageHost == nil)
     }
 
     @Test func stopsWaitingWhenTheApprovedAccountIsSuspended() async throws {

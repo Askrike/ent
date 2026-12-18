@@ -90,6 +90,7 @@ struct SignInView: View {
                 .foregroundStyle(.secondary)
             Button {
                 if !SignInModel.prefersOwnServer(model.serverText) { model.serverText = "" }
+                model.dismissFailure()
                 showOwnServer = true
                 serverFocused = true
             } label: {
@@ -159,6 +160,7 @@ struct SignInView: View {
             }
             .font(.subheadline)
             Button("Use \(SignInModel.hostedServer) instead") {
+                model.dismissFailure()
                 showOwnServer = false
                 showToken = false
                 serverFocused = false
@@ -173,7 +175,7 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Approve this iPhone")
                 .font(.title2.bold())
-            Text("Tap the button to copy this code and open your server's sign-in page. Sign in there, paste the code and approve.")
+            Text("Tap the button to copy this code and open the sign-in page on \(model.signInPageHost ?? "your server"). Sign in there, paste the code and approve.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(code)

@@ -75,7 +75,20 @@ public final class SignInModel {
 
     public static func prefersOwnServer(_ lastServer: String) -> Bool {
         guard let host = ServerURL.normalize(lastServer)?.host?.lowercased() else { return false }
-        return host != hostedServer
+        return host != hostedServer && !host.hasSuffix("." + hostedServer)
+    }
+
+    public var signInPageHost: String? {
+        let code: DeviceCode? = switch phase {
+        case .approving(let code): code
+        case .finishing: lastCode
+        default: nil
+        }
+        return code.flatMap { URL(string: $0.verifyURL)?.host }
+    }
+
+    public func dismissFailure() {
+        if case .failed = phase { phase = .enterServer }
     }
 
     public func beginHosted() async -> URL? {
