@@ -212,6 +212,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
               <h2 class="card-title">Hosted ports</h2>
               <p class="hint" style={{ marginTop: '4px' }}>
                 Serve a port from inside the sandbox on its own URL. Private links carry a signed token that works for 7 days; public URLs are open to anyone.
+                {tcpHost && ' A TCP address gives game servers, databases and other non-HTTP services a host:port that anyone who has it can connect to.'}
               </p>
             </div>
           </div>
