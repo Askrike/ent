@@ -1466,7 +1466,8 @@ impl SessionView {
         let pending = message.pending();
         let held = pending && message.state_detail == "waiting for the terminal draft";
         let problem = delivery_problem(&message);
-        let send_now = pending && !message.interrupts() && !held;
+        let claude_running = self.last_session.as_ref().is_some_and(|s| s.running);
+        let send_now = pending && !message.interrupts() && !held && claude_running;
         let detail = queue_detail(&message);
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
         let icon: AnyElement = if message.status == "delivering" || busy {

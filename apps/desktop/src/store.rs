@@ -1025,7 +1025,7 @@ impl Store {
 
     pub fn cancel_message(&mut self, sandbox_id: &str, session_id: &str, message_id: String, cx: &mut Context<Self>) {
         let path = format!("{}/messages/{}", crate::api::session_path(sandbox_id, session_id), crate::api::escape(&message_id));
-        self.message_action(sandbox_id, session_id, message_id, "Could not cancel the message", move |c| c.delete(&path), cx);
+        self.message_action(sandbox_id, session_id, message_id, "Could not cancel the message", move |c| c.delete(&path).or_else(|error| if error.status == 410 { Ok(()) } else { Err(error) }), cx);
     }
 
     fn message_action<F>(&mut self, sandbox_id: &str, session_id: &str, message_id: String, what: &'static str, work: F, cx: &mut Context<Self>)
