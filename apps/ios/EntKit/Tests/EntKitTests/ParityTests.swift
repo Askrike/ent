@@ -73,7 +73,7 @@ import FoundationNetworking
         #expect(draft.problem == nil)
         draft.repeatRule = .once
         draft.onceAt = Date().addingTimeInterval(-60)
-        #expect(draft.problem == "Pick a time in the future.")
+        #expect(draft.problem == "That time has already passed. Pick a time in the future.")
     }
 
     @Test func encodesTheCreateBody() throws {

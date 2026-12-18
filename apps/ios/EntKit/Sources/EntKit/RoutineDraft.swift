@@ -49,7 +49,7 @@ public struct RoutineDraft: Sendable, Equatable {
 
     public var problem: String? {
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Write what Claude should do." }
-        if repeatRule == .once, onceAt < Date() { return "Pick a time in the future." }
+        if repeatRule == .once, onceAt <= Date() { return "That time has already passed. Pick a time in the future." }
         if repeatRule == .interval, !(1...168).contains(everyHours) { return "Pick between 1 and 168 hours." }
         switch target {
         case .sandbox, .fork: return sandboxId.isEmpty ? "Pick a sandbox." : nil
