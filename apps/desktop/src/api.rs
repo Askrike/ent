@@ -1092,6 +1092,7 @@ pub struct SessionPrompt {
     pub draft: String,
     pub problem: String,
     pub links: Vec<String>,
+    pub plan: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]

@@ -189,8 +189,10 @@ public final class SessionModel {
     }
 
     public var planToApprove: String? {
-        guard let event = log.currentActivity, event.tool == TranscriptLog.planTool else { return nil }
-        return log.proposedPlan(for: event)
+        let fromScreen = prompt?.plan.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let event = log.currentActivity, event.tool == TranscriptLog.planTool else { return fromScreen.isEmpty ? nil : fromScreen }
+        let written = log.proposedPlan(for: event)
+        return written.isEmpty ? fromScreen : written
     }
 
     public var shownPrompt: SessionPrompt? {

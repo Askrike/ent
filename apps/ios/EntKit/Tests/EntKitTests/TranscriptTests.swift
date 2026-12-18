@@ -38,6 +38,11 @@ import Testing
         #expect(log.currentActivity == nil)
     }
 
+    @Test func readsThePlanTheServerFoundOnThePromptsFooter() throws {
+        let prompt = try JSON.decoder().decode(SessionPrompt.self, from: Data(##"{"question":"Would you like to proceed?","options":[{"key":"1","label":"Yes"}],"plan":"# Plan\n1. Fetch"}"##.utf8))
+        #expect(prompt.plan == "# Plan\n1. Fetch")
+    }
+
     @Test func marksErrors() {
         var log = TranscriptLog()
         log.add(event("t:0", .toolUse, tool: "Read", toolUseId: "a"))

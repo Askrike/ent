@@ -471,9 +471,10 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
     public var screen: [String]
     public var draft: String
     public var problem: String
+    public var plan: String
 
     enum CodingKeys: String, CodingKey {
-        case title, body, question, closesIn, options, input, links, screen, draft, problem
+        case title, body, question, closesIn, options, input, links, screen, draft, problem, plan
     }
 
     public init(title: String = "", body: [String] = [], question: String = "", options: [SessionPromptOption] = [], input: Bool = false, links: [String] = [], screen: [String] = []) {
@@ -487,6 +488,7 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
         self.screen = screen
         draft = ""
         problem = ""
+        plan = ""
     }
 
     public init(from decoder: any Decoder) throws {
@@ -501,6 +503,7 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
         screen = c.value(.screen, or: [])
         draft = c.value(.draft, or: "")
         problem = c.value(.problem, or: "")
+        plan = c.value(.plan, or: "")
     }
 
     public var signature: String {

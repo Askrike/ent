@@ -451,8 +451,9 @@ impl SessionView {
     fn render_options(&mut self, prompt: &SessionPrompt, tool: Option<&SessionEvent>, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let options = self.banner_options();
         let detail = self.last_session.as_ref().map(|s| s.waiting_for.clone()).unwrap_or_default();
-        let plan_tool = tool.is_some_and(|t| t.tool == format::PLAN_TOOL);
-        let plan = tool.map(|t| format::proposed_plan(t, &self.events)).unwrap_or_default();
+        let written = tool.map(|t| format::proposed_plan(t, &self.events)).unwrap_or_default();
+        let plan = if written.is_empty() { prompt.plan.trim().to_string() } else { written };
+        let plan_tool = tool.is_some_and(|t| t.tool == format::PLAN_TOOL) || !plan.is_empty();
         let tool = tool.filter(|_| !plan_tool);
         let command = tool.map(|t| crate::tool_format::tool_command(&t.input)).unwrap_or_default();
         let heading = match tool {
