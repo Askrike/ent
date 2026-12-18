@@ -613,7 +613,7 @@ func (s *Server) placeName(ctx context.Context, place api.Place) string {
 	return ""
 }
 
-func (s *Server) routineTarget(ctx context.Context, r store.RoutineRecord, ref *api.SessionRef) string {
+func (s *Server) routineTarget(r store.RoutineRecord, ref *api.SessionRef, name string) string {
 	if r.Action == api.ActionMessage {
 		if ref == nil {
 			return "→ a deleted session"
@@ -624,7 +624,6 @@ func (s *Server) routineTarget(ctx context.Context, r store.RoutineRecord, ref *
 		}
 		return "→ " + title + " in " + ref.SandboxName
 	}
-	name := s.placeName(ctx, r.Place)
 	switch r.Place.Kind {
 	case "fork":
 		return "→ new session in a fork of " + name
@@ -653,10 +652,86 @@ func shortID(id string) string {
 	return id
 }
 
+type routineFacts struct {
+	triggers  []store.TriggerRecord
+	lastRun   *store.RunRecord
+	runsToday int
+}
+
+type routineViewCache struct {
+	sessions map[string]*api.SessionRef
+	places   map[api.Place]string
+}
+
+func newRoutineViewCache() *routineViewCache {
+	return &routineViewCache{sessions: map[string]*api.SessionRef{}, places: map[api.Place]string{}}
+}
+
+func (c *routineViewCache) sessionRef(ctx context.Context, s *Server, sessionID string) *api.SessionRef {
+	if ref, ok := c.sessions[sessionID]; ok {
+		return copySessionRef(ref)
+	}
+	ref := s.sessionRef(ctx, sessionID)
+	c.sessions[sessionID] = ref
+	return copySessionRef(ref)
+}
+
+func copySessionRef(ref *api.SessionRef) *api.SessionRef {
+	if ref == nil {
+		return nil
+	}
+	copied := *ref
+	return &copied
+}
+
+func (c *routineViewCache) placeName(ctx context.Context, s *Server, place api.Place) string {
+	if name, ok := c.places[place]; ok {
+		return name
+	}
+	name := s.placeName(ctx, place)
+	c.places[place] = name
+	return name
+}
+
+func (s *Server) loadRoutineFacts(ctx context.Context, r store.RoutineRecord, now time.Time) routineFacts {
+	var facts routineFacts
+	facts.triggers, _ = s.store.RoutineTriggers(ctx, r.ID)
+	if last, err := s.store.LastRun(ctx, r.ID); err == nil {
+		facts.lastRun = &last
+	}
+	facts.runsToday, _ = s.store.RoutineStartedSince(ctx, r.ID, now.Add(-24*time.Hour))
+	return facts
+}
+
 func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens map[string]string) api.Routine {
 	now := time.Now().UTC()
+	return s.buildRoutineView(ctx, r, tokens, s.loadRoutineFacts(ctx, r, now), newRoutineViewCache(), now)
+}
+
+func (s *Server) routineViews(ctx context.Context, userID string, recs []store.RoutineRecord) []api.Routine {
+	now := time.Now().UTC()
+	triggers, errTriggers := s.store.UserRoutineTriggers(ctx, userID)
+	lastRuns, errRuns := s.store.UserLastRuns(ctx, userID)
+	counts, errCounts := s.store.UserRoutinesStartedSince(ctx, userID, now.Add(-24*time.Hour))
+	batched := errTriggers == nil && errRuns == nil && errCounts == nil
+	cache := newRoutineViewCache()
+	out := make([]api.Routine, 0, len(recs))
+	for _, rec := range recs {
+		facts := routineFacts{triggers: triggers[rec.ID], runsToday: counts[rec.ID]}
+		if last, ok := lastRuns[rec.ID]; ok {
+			facts.lastRun = &last
+		}
+		if !batched {
+			facts = s.loadRoutineFacts(ctx, rec, now)
+		}
+		out = append(out, s.buildRoutineView(ctx, rec, nil, facts, cache, now))
+	}
+	return out
+}
+
+func (s *Server) buildRoutineView(ctx context.Context, r store.RoutineRecord, tokens map[string]string, facts routineFacts, cache *routineViewCache, now time.Time) api.Routine {
 	loc := routineLocation(r.Timezone)
-	triggers, _ := s.store.RoutineTriggers(ctx, r.ID)
+	triggers := facts.triggers
 	view := api.Routine{
 		ID: r.ID, Name: r.Name, Title: r.Title, Prompt: r.Prompt, Status: r.Status, StatusReason: r.StatusReason, Action: r.Action,
 		SessionOpts: r.SessionOpts, Consult: r.Consult, Policy: r.Policy, Timezone: r.Timezone, CreatedBy: r.CreatedBy,
@@ -668,13 +743,13 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 	}
 	view.Policy.Tries = max(r.Policy.Tries, 1)
 	view.Policy.RetryAfter = schedule.FormatDuration(retryDelay(r.Policy))
-	view.Session = s.sessionRef(ctx, r.SessionID)
+	view.Session = cache.sessionRef(ctx, s, r.SessionID)
 	if r.Action == api.ActionStart {
 		place := r.Place
-		view.Place, view.PlaceName = &place, s.placeName(ctx, place)
+		view.Place, view.PlaceName = &place, cache.placeName(ctx, s, place)
 	}
-	view.Target = s.routineTarget(ctx, r, view.Session)
-	view.CreatedIn = s.sessionRef(ctx, r.CreatedIn)
+	view.Target = s.routineTarget(r, view.Session, view.PlaceName)
+	view.CreatedIn = cache.sessionRef(ctx, s, r.CreatedIn)
 	var words []string
 	for _, t := range triggers {
 		rt := api.RoutineTrigger{ID: t.ID, Kind: t.Kind, At: t.Spec.At, Cron: t.Spec.Cron, Every: t.Spec.Every, Repo: t.Spec.Repo, Events: t.Spec.Events, Branch: t.Spec.Branch, NextFireAt: t.NextFireAt, LastFireAt: t.LastFireAt, Enabled: t.Enabled}
@@ -700,11 +775,11 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 	if view.Describe == "" {
 		view.Describe = "Only when run by hand"
 	}
-	if last, err := s.store.LastRun(ctx, r.ID); err == nil {
-		run := s.runView(ctx, last)
+	if facts.lastRun != nil {
+		run := s.runView(ctx, *facts.lastRun)
 		view.LastRun = &run
 	}
-	view.RunsToday, _ = s.store.RoutineStartedSince(ctx, r.ID, now.Add(-24*time.Hour))
+	view.RunsToday = facts.runsToday
 	return view
 }
 
@@ -825,13 +900,13 @@ func (s *Server) handleListRoutines(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out := make([]api.Routine, 0, len(recs))
+	reachable := make([]store.RoutineRecord, 0, len(recs))
 	for _, rec := range recs {
 		if s.routineInReach(ctx, p, rec) {
-			out = append(out, s.routineView(ctx, rec, nil))
+			reachable = append(reachable, rec)
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, s.routineViews(ctx, userID, reachable))
 }
 
 func (s *Server) handleGetRoutine(w http.ResponseWriter, r *http.Request) {

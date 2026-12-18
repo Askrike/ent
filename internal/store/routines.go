@@ -353,3 +353,17 @@ func (s *Store) SetAutomationPaused(ctx context.Context, userID string, paused b
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET automation_paused = ? WHERE id = ?`, flag(paused), userID)
 	return err
 }
+
+const userRoutineIDs = `SELECT id FROM routines WHERE ? = '' OR user_id = ?`
+
+func (s *Store) UserRoutineTriggers(ctx context.Context, userID string) (map[string][]TriggerRecord, error) {
+	triggers, err := queryTriggers(ctx, s.db, s.secrets, `WHERE routine_id IN (`+userRoutineIDs+`) ORDER BY rowid`, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	byRoutine := make(map[string][]TriggerRecord)
+	for _, t := range triggers {
+		byRoutine[t.RoutineID] = append(byRoutine[t.RoutineID], t)
+	}
+	return byRoutine, nil
+}

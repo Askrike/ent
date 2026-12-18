@@ -632,3 +632,33 @@ VALUES (?, ?, ?, ?, ?, 'missed', ?, ?, ?, ?) ON CONFLICT(trigger_id, dedup_key) 
 		r.ID, r.RoutineID, r.TriggerID, r.DedupKey, nullableMilli(r.ScheduledFor), r.Reason, r.Prompt, r.CreatedAt.Unix(), r.CreatedAt.Unix())
 	return err
 }
+
+func (s *Store) UserLastRuns(ctx context.Context, userID string) (map[string]RunRecord, error) {
+	runs, err := queryRuns(ctx, s.db, `WHERE r.rowid IN (SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (PARTITION BY routine_id ORDER BY status = 'skipped', created_at DESC, rowid DESC) AS rank FROM runs WHERE routine_id IN (`+userRoutineIDs+`)) WHERE rank = 1)`, userID, userID)
+	if err != nil {
+		return nil, err
+	}
+	byRoutine := make(map[string]RunRecord, len(runs))
+	for _, run := range runs {
+		byRoutine[run.RoutineID] = run
+	}
+	return byRoutine, nil
+}
+
+func (s *Store) UserRoutinesStartedSince(ctx context.Context, userID string, since time.Time) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT routine_id, COUNT(*) FROM runs WHERE routine_id IN (`+userRoutineIDs+`) AND started_at >= ? GROUP BY routine_id`, userID, userID, since.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := make(map[string]int)
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		counts[id] = n
+	}
+	return counts, rows.Err()
+}
