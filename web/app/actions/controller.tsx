@@ -231,7 +231,9 @@ async function quickClaudeAccounts(api: ServerApi, userId: string | undefined) {
     })
     .catch(() => null)
   let earlier = userId ? (lastClaudeAccountsByUser.get(userId) ?? null) : null
-  return Promise.race([listed, new Promise<ClaudeAccount[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
+  let withoutUsage = () => api<ClaudeAccount[]>('/api/v1/integrations/claude/accounts?usage=0').catch(() => null)
+  let fallback = new Promise<void>((resolve) => setTimeout(resolve, reposWaitMs)).then(() => earlier ?? withoutUsage())
+  return Promise.race([listed, fallback])
 }
 
 async function quickSandboxSessions(api: ServerApi, sandboxId: string) {

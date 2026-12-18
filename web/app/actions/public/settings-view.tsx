@@ -23,6 +23,8 @@ import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from '
 
 const slowAfterMs = 300
 
+const usagePlaceholderLabels = ['Current session (5h)', 'Weekly, all models']
+
 function linkSectionId(link: ServerLink) {
   return `link-${link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
 }
@@ -491,7 +493,13 @@ export const SettingsView = clientEntry(
           </div>
           {windows.length > 0 && <div class="claude-usage">{windows.map((window) => renderUsageWindow(window))}</div>}
           {account.usage?.error && <p class="hint claude-usage-error">{account.usage.error}</p>}
-          {!account.usage && <p class="hint">Usage not loaded yet</p>}
+          {!account.usage && (
+            <div class="claude-usage" aria-busy={claudeAccountsError ? undefined : 'true'}>
+              {usagePlaceholderLabels.map((label) => (
+                <Meter label={label} value={0} max={100} display={<span>{claudeAccountsError ? 'Not loaded' : 'Checking…'}</span>} />
+              ))}
+            </div>
+          )}
         </div>
       )
     }
