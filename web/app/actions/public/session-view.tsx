@@ -855,8 +855,10 @@ export const SessionView = clientEntry(
     function noteAppRequest(request: AppRequest) {
       appRequests.set(request.id, request)
       if (!appRequestSeen.has(request.id)) {
-        appRequestSeen.set(request.id, Date.now())
-        setTimeout(() => handle.signal.aborted || scheduleRender(), strayCardDelayMs + 50)
+        let seen = Math.min(Date.now(), Date.parse(request.createdAt) || Date.now())
+        appRequestSeen.set(request.id, seen)
+        let wait = seen + strayCardDelayMs - Date.now()
+        if (wait > 0) setTimeout(() => handle.signal.aborted || scheduleRender(), wait + 50)
       }
       scheduleRender()
     }
