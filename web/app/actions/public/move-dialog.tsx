@@ -18,15 +18,18 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
   let error: string | null = null
   let pending = false
   let wasOpen = false
+  let workersUnknown = false
 
   async function load() {
     workers = null
+    workersUnknown = false
     try {
       workers = (await api<Worker[]>('/api/v1/nodes', { signal: handle.signal })) ?? []
     } catch (caught) {
       if (handle.signal.aborted) return
       error = failureMessage('Could not load the workers', caught)
       workers = []
+      workersUnknown = true
     }
     handle.update()
   }
@@ -122,7 +125,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
                 <Spinner /> Loading workers…
               </span>
             ) : ordered.length === 0 ? (
-              <span class="hint">There is no other worker that can take sandboxes right now.</span>
+              workersUnknown ? null : <span class="hint">There is no other worker that can take sandboxes right now.</span>
             ) : (
               <select
                 class="select"
