@@ -137,11 +137,16 @@ printf %%s '%[8]s' | base64 -d > "$state/%[1]s.starting" || exit 1
 state="$HOME/.cache/ent/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
-(sleep 90; rm -f "$state/%[1]s.starting") &
+%[13]s
 %[10]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`%sclaude %s--session-id %s "$prompt" %s`, subagentEnv(opts.subagentModel), modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`%sclaude %s--session-id %s "$prompt" %s`, subagentEnv(opts.subagentModel), modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory, startupGuardScript(sid))
+}
+
+func startupGuardScript(sid string) string {
+	return fmt.Sprintf(`ent-agent session prepare 2>/dev/null
+{ ent-agent session await-start %[1]s 2>/dev/null || { sleep 90; rm -f "$state/%[1]s.starting"; }; } &`, sid)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -352,6 +357,7 @@ const (
 
 func sessionResumeScript(sid, prompt, subagentModel string) string {
 	return fmt.Sprintf(`state="$HOME/.cache/ent/sessions"
+tmux has-session -t "=ent-%[5]s" 2>/dev/null && exit %[3]d
 f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
 [ -n "$f" ] || exit %[2]d
 for p in "$HOME"/.claude/sessions/*.json; do
@@ -400,14 +406,14 @@ touch "$state/%[1]s.starting" || exit 1
 cat > "$state/%[1]s.sh" <<'SH'
 state="$HOME/.cache/ent/sessions"
 rm -f "$state/%[1]s.sh"
-(sleep 90; rm -f "$state/%[1]s.starting") &
+%[10]s
 prompt=$(cat "$state/%[1]s.prompt")
 options=$(cat "$state/%[1]s.options" 2>/dev/null)
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
 %[9]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then %[3]sclaude --resume %[1]s $options "$prompt" %[2]s; else %[3]sclaude --resume %[1]s $options %[2]s; fi`, sid, channelFlag, subagentEnv(subagentModel))))
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then %[3]sclaude --resume %[1]s $options "$prompt" %[2]s; else %[3]sclaude --resume %[1]s $options %[2]s; fi`, sid, channelFlag, subagentEnv(subagentModel))), startupGuardScript(sid))
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {

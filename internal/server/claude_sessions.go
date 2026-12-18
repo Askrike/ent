@@ -77,8 +77,11 @@ for p in "$HOME"/.claude/sessions/*.json; do
 done
 printf '\036starting\n'
 for p in "$HOME"/.cache/ent/sessions/*.starting; do
-  [ -s "$p" ] && { tr -d '\n' < "$p"; echo; }
+  [ -s "$p" ] || continue
+  grep -q '"waiting":true' -- "$p" && continue
+  tr -d '\n' < "$p"; echo
 done
+` + startupQuestionsScript + `
 printf '\036attached\n'
 for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
@@ -253,9 +256,46 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			}
 		}
 	}
+	askingAtStartup(sessions, starting)
 	keepStartingBusy(sessions, starting, time.Now())
 	keepLaunchDetails(sessions, starting)
 	return append(sessions, unlistedStarting(starting, sessions, sb, time.Now())...)
+}
+
+const startupQuestionsScript = `for p in "$HOME"/.cache/ent/sessions/*.starting; do
+  grep -q '"waiting":true' -- "$p" 2>/dev/null || continue
+  id=$(basename "$p" .starting)
+  pane=$(grep -o '"tmux":"%[0-9]*"' -- "$p" | cut -d'"' -f4)
+  [ -n "$pane" ] && [ "$(tmux display-message -p -t "$pane" '#{session_name}' 2>/dev/null)" = "ent-$(printf %.8s "$id")" ] || continue
+  tr -d '\n' < "$p"; echo
+done`
+
+var startupPanePattern = regexp.MustCompile(`^%[0-9]+$`)
+
+func startupPane(s api.ClaudeSession) string {
+	if !s.Waiting || !startupPanePattern.MatchString(s.Tmux) {
+		return ""
+	}
+	return s.Tmux
+}
+
+func askingAtStartup(sessions []api.ClaudeSession, starting []api.ClaudeSession) {
+	asking := map[string]api.ClaudeSession{}
+	for _, s := range starting {
+		if startupPane(s) != "" {
+			asking[s.ID] = s
+		}
+	}
+	for i := range sessions {
+		s := &sessions[i]
+		question, ok := asking[s.ID]
+		if !ok || s.Running {
+			continue
+		}
+		s.Archived = false
+		s.Running, s.Working, s.Waiting, s.Starting = true, false, true, true
+		s.WaitingFor, s.Tmux = question.WaitingFor, startupPane(question)
+	}
 }
 
 func keepStartingBusy(sessions, starting []api.ClaudeSession, now time.Time) {
@@ -317,12 +357,18 @@ func unlistedStarting(starting, listed []api.ClaudeSession, sb api.Sandbox, now 
 	}
 	var pending []api.ClaudeSession
 	for _, s := range starting {
-		if known[s.ID] || now.Sub(s.StartedAt) > sessionStartingMaxAge {
+		pane := startupPane(s)
+		asking := pane != ""
+		if known[s.ID] || !asking && now.Sub(s.StartedAt) > sessionStartingMaxAge {
 			continue
 		}
 		known[s.ID] = true
 		s.SandboxID, s.SandboxName = sb.ID, sb.Name
-		s.Running, s.Working, s.Starting = true, true, true
+		s.Running, s.Working, s.Starting = true, !asking, true
+		s.Waiting, s.Tmux = asking, pane
+		if !asking {
+			s.WaitingFor = ""
+		}
 		pending = append(pending, s)
 	}
 	return pending
@@ -956,16 +1002,17 @@ live() {
   done
   return 1
 }
+starting() { [ -e "$HOME/.cache/ent/sessions/%[1]s.starting" ] && tmux has-session -t "=ent-%[3]s" 2>/dev/null; }
 for attempt in $(seq 1 120); do
   f=$(transcript)
   [ -n "$f" ] && break
   [ -e "$HOME/.cache/ent/sessions/%[1]s.starting" ] || break
   sleep 0.5
 done
-if [ -z "$f" ] && live; then
+if [ -z "$f" ] && { live || starting; }; then
   echo '`+sessionBacklogEnd+`'
   until f=$(transcript) && [ -n "$f" ]; do
-    live || { echo "session not found" >&2; exit 3; }
+    live || starting || { echo "session not found" >&2; exit 3; }
     sleep 1
   done
   exec tail -c +1 -F -- "$f"
@@ -976,7 +1023,7 @@ lines='"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"'
 if [ "$(head -c "$size" -- "$f" | grep -cE "$lines")" -gt %[2]d ]; then echo '`+sessionBacklogEarlier+`'; fi
 head -c "$size" -- "$f" | grep -E "$lines" | tail -n %[2]d
 echo '`+sessionBacklogEnd+`'
-exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
+exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail, sid[:8])
 }
 
 const (
@@ -1208,6 +1255,10 @@ func (s *Server) findLiveSession(ctx context.Context, sandboxID, sid string) (li
 
 func (s *Server) livePane(ctx context.Context, w http.ResponseWriter, sandboxID, sid string) (string, bool) {
 	ls, running, err := s.findLiveSession(ctx, sandboxID, sid)
+	return writePaneOf(w, ls, running, err)
+}
+
+func writePaneOf(w http.ResponseWriter, ls liveSession, running bool, err error) (string, bool) {
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return "", false
@@ -1222,6 +1273,36 @@ func (s *Server) livePane(ctx context.Context, w http.ResponseWriter, sandboxID,
 		return "", false
 	}
 	return pane, true
+}
+
+func (s *Server) answerPane(ctx context.Context, w http.ResponseWriter, sandboxID, sid string) (string, bool) {
+	ls, running, err := s.findLiveSession(ctx, sandboxID, sid)
+	if err == nil && !running {
+		if pane, ok := s.startupQuestionPane(ctx, sandboxID, sid); ok {
+			return pane, true
+		}
+	}
+	return writePaneOf(w, ls, running, err)
+}
+
+func (s *Server) startupQuestionPane(ctx context.Context, sandboxID, sid string) (string, bool) {
+	if !sessionIDPattern.MatchString(sid) {
+		return "", false
+	}
+	out, err := s.sandboxOutput(ctx, sandboxID, startupQuestionPaneScript(sid), 1<<10)
+	if err != nil {
+		return "", false
+	}
+	pane := tmuxPane(strings.TrimSpace(out))
+	return pane, pane != ""
+}
+
+func startupQuestionPaneScript(sid string) string {
+	return fmt.Sprintf(`p="$HOME/.cache/ent/sessions/%[1]s.starting"
+grep -q '"waiting":true' -- "$p" 2>/dev/null || exit 0
+pane=$(grep -o '"tmux":"%%[0-9]*"' -- "$p" | cut -d'"' -f4)
+[ -n "$pane" ] && [ "$(tmux display-message -p -t "$pane" '#{session_name}' 2>/dev/null)" = "ent-%[2]s" ] && printf '%%s\n' "$pane"
+true`, sid, sid[:8])
 }
 
 var allowedKeys = map[string]bool{
@@ -1261,7 +1342,7 @@ func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
-	pane, ok := s.livePane(ctx, w, rec.ID, sid)
+	pane, ok := s.answerPane(ctx, w, rec.ID, sid)
 	if !ok {
 		return
 	}

@@ -33,6 +33,7 @@ const liveSessionsScript = `for p in "$HOME"/.claude/sessions/*.json; do
   if [ -n "$target" ] && tmux list-clients -t "${target%%:*}" 2>/dev/null | grep -q .; then printf ' attached'; fi
   echo
 done
+` + startupQuestionsScript + `
 true`
 
 type pushWatch struct {
@@ -51,6 +52,7 @@ type pushMessage struct {
 type liveStatus struct {
 	liveSession
 	attached bool
+	startup  bool
 }
 
 func parseLiveStatuses(out string) []liveStatus {
@@ -60,6 +62,11 @@ func parseLiveStatuses(out string) []liveStatus {
 		var ls liveSession
 		if json.Unmarshal([]byte(line), &ls) == nil && sessionIDPattern.MatchString(ls.SessionID) {
 			found = append(found, liveStatus{liveSession: ls, attached: attached})
+			continue
+		}
+		var question api.ClaudeSession
+		if json.Unmarshal([]byte(line), &question) == nil && sessionIDPattern.MatchString(question.ID) && startupPane(question) != "" {
+			found = append(found, liveStatus{liveSession: liveSession{SessionID: question.ID, Cwd: question.Cwd, Status: "waiting", WaitingFor: question.WaitingFor, Tmux: question.Tmux}, startup: true})
 		}
 	}
 	return found
@@ -239,6 +246,9 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	s.push.mu.Lock()
+	watching := s.push.status != nil
+	s.push.mu.Unlock()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	statuses := map[string]string{}
@@ -260,6 +270,9 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 				s.push.mu.Lock()
 				before, known := s.push.status[key]
 				s.push.mu.Unlock()
+				if live.startup && !known && watching {
+					before, known = "busy", true
+				}
 				status := live.Status
 				if what, ok := pushTransition(before, status); ok && known && !live.attached {
 					dialog := s.openDialog(sctx, sb, live.liveSession, what)

@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/claudelive"
 )
 
 const (
 	sandboxClaudeCredentials = "/etc/ent/claude-credentials.json"
-	sandboxClaudeToken       = "/etc/ent/claude-token"
+	sandboxClaudeToken       = claudelive.ClaudeTokenFile
 )
 
 type claudeSyncPaths struct {
