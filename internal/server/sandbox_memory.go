@@ -68,7 +68,7 @@ The user talks to you from the ent dashboard at ` + "`$ENT_URL`" + ` or from Cla
 
 ## Previews
 
-To show the user something running on a port, run ` + "`expose <port>`" + `. It prints a private HTTPS link with a signed token: it opens without signing in, on any device, for 7 days, for anyone who has the whole link, so give the user the link exactly as printed. Add ` + "`--public`" + ` only when a plain URL must work for anyone, such as a webhook from an outside service.
+To show the user something running on a port, run ` + "`expose <port>`" + `. It prints a private HTTPS link with a signed token: it opens without signing in, on any device, for 7 days, for anyone who has the whole link, so give the user the link exactly as printed. Add ` + "`--public`" + ` only when a plain URL must work for anyone, such as a webhook from an outside service. For anything that does not speak HTTP, such as a game server, a database or SSH, ` + "`expose <port> --tcp`" + ` prints a public host:port address instead: anyone who has it can connect, so protect the service itself with a password or a whitelist.
 
 ## Files
 

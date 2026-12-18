@@ -320,7 +320,7 @@ function PasswordForm(
                 </option>
               ))}
             </select>
-            <span class="hint">ent remembers that it also signs in on {siteName(site)}.</span>
+            <span class="hint">ent then uses the login you pick for {siteName(site)} too.</span>
           </label>
         )}
         <div class="login-footer">
