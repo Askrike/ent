@@ -363,11 +363,17 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 				s.Cwd = line.Cwd
 				s.ParentID = scratchpadOwner(line.Cwd, id)
 			}
-			if line.IsMeta || line.IsSidechain || line.IsCompactSummary {
+			if line.IsSidechain || line.IsCompactSummary {
+				continue
+			}
+			if line.IsMeta {
+				if prompt := channelPrompt(line.Message.Content); prompt != "" && s.FirstPrompt == "" {
+					s.FirstPrompt = preview(displayText(prompt))
+				}
 				continue
 			}
 			prompt := promptText(line.Message.Content)
-			if prompt == "" {
+			if prompt == "" || strings.HasPrefix(strings.TrimSpace(prompt), "[Request interrupted") {
 				continue
 			}
 			noteMessage(line.Timestamp)
@@ -412,6 +418,18 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 		s.StartedAt = s.UpdatedAt
 	}
 	return s, true
+}
+
+func channelPrompt(content json.RawMessage) string {
+	var text string
+	if json.Unmarshal(content, &text) != nil {
+		return ""
+	}
+	body, _, ok := channelMessage(text)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(body)
 }
 
 func promptText(content json.RawMessage) string {

@@ -621,6 +621,30 @@ func TestParseSessionListingPrefersTheGivenName(t *testing.T) {
 	}
 }
 
+func TestParseSessionListingTakesTheFirstPromptFromAChannelMessageAndSkipsInterrupts(t *testing.T) {
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user/" + sid + ".jsonl\n" +
+			`{"type":"user","isMeta":true,"message":{"role":"user","content":"<system-reminder>\nnoise\n</system-reminder>"}}` + "\n" +
+			`{"type":"user","isMeta":true,"message":{"role":"user","content":"<channel source=\"plugin:ent:ent\" msg_id=\"m1\" kind=\"person\" sender=\"ann\">\nFix the login page\n</channel>"}}` + "\n" +
+			`{"type":"user","message":{"role":"user","content":"[Request interrupted by user for tool use]"}}` + "\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || sessions[0].FirstPrompt != "Fix the login page" {
+		t.Fatalf("got %+v", sessions)
+	}
+	out = strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user/" + sid + ".jsonl\n" +
+			`{"type":"user","message":{"role":"user","content":"[Request interrupted by user]"}}` + "\n" +
+			`{"type":"user","message":{"role":"user","content":"Try again"}}` + "\n",
+	}, recordSeparator)
+	sessions = parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || sessions[0].FirstPrompt != "Try again" {
+		t.Fatalf("got %+v", sessions)
+	}
+}
+
 func TestRoutinePromptShowsWithoutItsPreamble(t *testing.T) {
 	event, ok := userTextEvent(unattendedPrefix + "Check CI on main.")
 	if !ok || event.Text != "Check CI on main." || event.From == nil || event.From.Kind != "routine" {
