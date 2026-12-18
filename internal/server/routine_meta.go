@@ -146,7 +146,7 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	case !zoneKnown:
 		zone = "UTC"
 	}
-	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in ent under Routines, where the user can change or cancel it without telling you, so check list_routines before you mention it again.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
+	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session with Change time and Cancel buttons, so point the user there rather than to the Routines page. The user can change or cancel it without telling you, so check list_routines before you mention it again.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
 	if !zoneKnown {
 		text += unknownZoneNote
 	}
