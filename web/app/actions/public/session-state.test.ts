@@ -163,15 +163,86 @@ describe('session page', () => {
     assert.equal(interruptible(page, state, live), false)
   })
 
-  it('tags what did not come from you and shows terminal text read-only, but never another session’s message', () => {
+  it('sends everything held behind a finished turn as one Sending batch, as the server delivers it', () => {
+    let state = replay(event('user', { text: 'go' }), event('turn_end'))
+    let locals: LocalSend[] = [
+      { key: 'k1', text: 'first', seenBefore: 0 },
+      { key: 'k2', text: 'second', seenBefore: 0 },
+    ]
+    let held = { createdAt: '2026-12-17T00:59:58Z' }
+    let messages = [message({ id: 'a', text: 'first', idempotencyKey: 'k1', seq: 1, ...held }), message({ id: 'b', text: 'second', idempotencyKey: 'k2', seq: 2, ...held })]
+    let page = sessionPage({ state, live, messages, locals, dismissed: new Set(), now: 0 })
+    assert.equal(page.tray.length, 0)
+    assert.deepEqual(
+      page.sending.map((item) => [item.text, item.members]),
+      [['first\n\nsecond', 2]],
+    )
+    let afterIdle = { createdAt: '2026-12-17T01:00:01Z' }
+    let quick = sessionPage({ state, live, messages: [message({ id: 'a', text: 'first', idempotencyKey: 'k1', seq: 1, ...afterIdle }), message({ id: 'b', text: 'second', idempotencyKey: 'k2', seq: 2, ...afterIdle })], locals, dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      quick.tray.map((item) => [item.text, item.reason]),
+      [['second', 'After the message being sent']],
+    )
+  })
+
+  it('moves the rest of a batch to Sending in the frame its first member is delivered', () => {
+    let state = replay(event('user', { text: 'go' }))
+    let held = { createdAt: '2026-12-17T01:00:05Z' }
+    let first = message({ id: 'a', text: 'first', seq: 1, status: 'delivered', promptId: 'p1', deliveredAt: '2026-12-17T01:00:09Z', createdAt: '2026-12-17T01:00:05Z' })
+    let second = message({ id: 'b', text: 'second', seq: 2, ...held })
+    let later = message({ id: 'c', text: 'third', seq: 3, createdAt: '2026-12-17T01:00:09Z' })
+    let page = sessionPage({ state, live, messages: [first, second, later], locals: [], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      page.sending.map((item) => [item.text, item.members]),
+      [['first\n\nsecond', 2]],
+    )
+    assert.deepEqual(
+      page.tray.map((item) => item.text),
+      ['third'],
+    )
+    let idle = replay(event('user', { text: 'go' }), event('turn_end', { time: '2026-12-17T01:00:08Z' }))
+    let guessed = sessionPage({ state: idle, live, messages: [first, second, later], locals: [{ key: 'k2', text: 'second', seenBefore: 0 }], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      guessed.sending.map((item) => [item.text, item.members]),
+      [['first\n\nsecond', 2]],
+    )
+    let arrived = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'first\n\nsecond', promptId: 'p1' }))
+    let after = sessionPage({ state: arrived, live, messages: [first, second, later], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(after.sending.length, 0)
+    assert.deepEqual(
+      after.tray.map((item) => item.text),
+      ['third'],
+    )
+  })
+
+  it('keeps a slash command behind a guessed batch in Up next', () => {
+    let state = replay(event('user', { text: 'go' }), event('turn_end'))
+    let locals: LocalSend[] = [
+      { key: 'k1', text: 'first', seenBefore: 0 },
+      { key: 'k2', text: '/compact', seenBefore: 0 },
+    ]
+    let held = { createdAt: '2026-12-17T00:59:58Z' }
+    let messages = [message({ id: 'a', text: 'first', idempotencyKey: 'k1', seq: 1, ...held }), message({ id: 'b', text: '/compact', idempotencyKey: 'k2', seq: 2, ...held })]
+    let page = sessionPage({ state, live, messages, locals, dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      page.sending.map((item) => item.text),
+      ['first'],
+    )
+    assert.deepEqual(
+      page.tray.map((item) => item.reason),
+      ['After the message being sent'],
+    )
+  })
+
+  it('tags what did not come from you and shows terminal text read-only and first, as Claude Code takes it before ent’s batch, but never another session’s message', () => {
     let state = replay(event('user', { text: 'go' }), event('queued', { text: 'typed in tmux' }), event('queued', { from: { kind: 'session', sender: 'A1' } }))
     let page = sessionPage({ state, live, messages: [message({ id: 'r', kind: 'routine', source: 'routine' }), message({ id: 'c', source: 'cli', seq: 2 })], locals: [], dismissed: new Set(), now: 0 })
     assert.deepEqual(
       page.tray.map((item) => [item.text, item.tag]),
       [
+        ['typed in tmux', 'terminal'],
         ['hello', 'CLI'],
         ['hello', 'routine'],
-        ['typed in tmux', 'terminal'],
       ],
     )
   })

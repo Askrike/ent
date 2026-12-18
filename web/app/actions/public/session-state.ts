@@ -10,6 +10,7 @@ export interface ClaudeQueueItem {
 export interface TranscriptState {
   turnOpen: boolean
   openedAt: number
+  closedAt: number
   queue: ClaudeQueueItem[]
   promptIds: Set<string>
   messageIds: Set<string>
@@ -22,7 +23,7 @@ export interface TranscriptState {
 }
 
 export function newTranscriptState(): TranscriptState {
-  return { turnOpen: false, openedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
+  return { turnOpen: false, openedAt: 0, closedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
 }
 
 function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
@@ -35,6 +36,11 @@ function openTurn(state: TranscriptState, event: SessionEvent) {
     state.openedAt = Date.parse(event.time) || 0
   }
   state.turnOpen = true
+}
+
+function closeTurn(state: TranscriptState, event: SessionEvent) {
+  state.turnOpen = false
+  state.closedAt = Date.parse(event.time) || 0
 }
 
 function endsTheOpenTurn(state: TranscriptState, event: SessionEvent) {
@@ -64,10 +70,10 @@ export function reduceTranscript(state: TranscriptState, event: SessionEvent) {
       return state
     }
     case 'turn_end':
-      if (endsTheOpenTurn(state, event)) state.turnOpen = false
+      if (endsTheOpenTurn(state, event)) closeTurn(state, event)
       return state
     case 'notice':
-      if (event.text === 'Interrupted') state.turnOpen = false
+      if (event.text === 'Interrupted') closeTurn(state, event)
       return state
     case 'assistant':
     case 'tool_use':
@@ -280,25 +286,38 @@ export function sessionPage(input: {
     .sort((a, b) => deliveryOrder(a.entry.message, b.entry.message) || a.index - b.index)
     .map(({ entry }) => entry)
 
+  let aheadIsGuessedBatch = false
+  let takenBatch = messages.findLast((message) => message.kind === 'person' && message.promptId && message.deliveredAt && message.status !== 'pending' && confirmed.has(message.status) && !isSlashCommand(message.text) && now - Date.parse(message.deliveredAt) < sentShownForMs)
+  let takenArrived = takenBatch ? reachedTranscript(state, takenBatch) : false
+  let takenWith = (message: Message | undefined, text: string) => Boolean(takenBatch && joinsBatch(text, message, undefined, Date.parse(takenBatch.deliveredAt ?? '')))
+
   for (let entry of entries) {
     let { message, local } = entry
     if (message && dismissed.has(message.id)) continue
     if (message && !local && (message.status === 'failed' || message.status === 'expired') && message.kind !== 'person') continue
-    let shown: MessageState | null = messageState({ state, live, message, local, ahead: ahead && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), now })
+    let batchable = joinsBatch(entry.text, message, local, state.closedAt)
+    let waitsBehind = ahead && !(aheadIsGuessedBatch && batchable)
+    let shown: MessageState | null = messageState({ state, live, message, local, ahead: waitsBehind && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), now })
     if (!shown || shown.kind === 'sent') continue
-    if (shown.kind === 'up_next' && sendingBefore.has(entry.key)) shown = { kind: 'sending' }
+    let inTaken = takenWith(message, entry.text)
+    if (inTaken && takenArrived) continue
+    let joinsTaken = shown.kind === 'up_next' && inTaken
+    if (joinsTaken || (shown.kind === 'up_next' && sendingBefore.has(entry.key))) shown = { kind: 'sending' }
     if (message && confirmed.has(message.status)) sendingKeys.add(entry.key)
-    if (shown.kind === 'sending' && !(message && confirmed.has(message.status))) ahead = true
+    if (shown.kind === 'sending' && !(message && confirmed.has(message.status))) {
+      aheadIsGuessedBatch = (ahead ? aheadIsGuessedBatch : true) && batchable
+      ahead = true
+    }
     let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
     if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
-    else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: batchOf(message), since: message ? Date.parse(message.createdAt) : undefined, typed: Boolean(message && message.status !== 'pending') })
+    else if (shown.kind === 'sending') addSending(sending, { ...base, members: 1, batch: inTaken ? batchOf(takenBatch) : batchOf(message), since: message ? Date.parse(message.createdAt) : undefined, typed: Boolean(message && (inTaken || message.status !== 'pending')) })
     else if (local && !(state.turnOpen && !local.interrupt)) sending.push({ ...base, failed: shown.reason, members: 1 })
     else {
       tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, failed: shown.reason })
     }
   }
   sending = sending.filter((item) => !arrivedAsText(state, item))
-  for (let item of terminalQueue(state)) tray.push({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })
+  tray.unshift(...terminalQueue(state).map((item) => ({ key: item.id, text: item.text, reason: sendsWhenDone, tag: 'terminal' })))
   let heading = tray.find((item) => !item.failed)?.reason ?? 'Not sent'
   return { tray, sending, heading, sendingKeys }
 }
@@ -318,6 +337,12 @@ export function deliveryOrder(a: Message | undefined, b: Message | undefined) {
   let [x, y] = [rank(a), rank(b)]
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
   return 0
+}
+
+function joinsBatch(text: string, message: Message | undefined, local: LocalSend | undefined, heldUntil: number) {
+  if (local?.interrupt || message?.mode === 'interrupt') return false
+  if (!message || message.kind !== 'person' || message.status !== 'pending') return false
+  return Date.parse(message.createdAt) < heldUntil && !isSlashCommand(text)
 }
 
 function batchOf(message: Message | undefined) {
