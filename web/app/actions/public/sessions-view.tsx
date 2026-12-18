@@ -449,7 +449,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                         handle.update()
                       })}
                     >
-                      {normalized !== '' ? 'Clear filters' : 'Show all sessions'}
+                      {normalized === '' ? 'Show all sessions' : filter === 'all' ? 'Clear search' : 'Clear search and filter'}
                     </button>
                   )}
                 </div>
