@@ -23,8 +23,9 @@ developer_dir="$(xcode-select -p 2>/dev/null || true)"
 case "$developer_dir" in
   *.app/Contents/Developer) ;;
   *)
-    if [ -d /Applications/Xcode.app ]; then
-      fail "Xcode is installed but not selected." "Run: sudo xcode-select -s /Applications/Xcode.app"
+    installed="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -1 || true)"
+    if [ -n "$installed" ]; then
+      fail "Xcode is installed but not selected." "Run: sudo xcode-select -s $installed"
     fi
     fail "Xcode is not installed." "Install Xcode from the App Store (about 15 GB), open it once, then run this again." "The app needs iOS 26 or newer, so Xcode 26 or newer."
     ;;
@@ -81,21 +82,25 @@ for d in devices:
     ids = {d.get("identifier"), hw.get("udid"), dev.get("name")}
     if wanted and wanted not in ids:
         continue
+    reachable = conn.get("tunnelState") == "connected" or bool(conn.get("transportType"))
     phones.append((
-        conn.get("tunnelState") == "connected" or conn.get("pairingState") == "paired",
+        (reachable, conn.get("transportType") == "wired", conn.get("pairingState") == "paired"),
         hw.get("udid") or d.get("identifier"),
         dev.get("name", "iPhone"),
         conn.get("pairingState", ""),
         dev.get("developerModeStatus", ""),
+        str(dev.get("osVersionNumber", "")),
     ))
 phones.sort(reverse=True)
+reachable = [p for p in phones if p[0][0]]
+contenders = reachable or [p for p in phones if p[0][2]]
 if not phones:
     print("none")
-elif len(phones) > 1 and not wanted and phones[1][0]:
-    print("many\t" + ", ".join(p[2] for p in phones))
+elif len(contenders) > 1 and not wanted:
+    print("many\t" + ", ".join(p[2] for p in contenders))
 else:
-    _, udid, name, pairing, mode = phones[0]
-    print("\t".join(["one", udid, name, pairing, mode]))
+    _, udid, name, pairing, mode, version = phones[0]
+    print("\t".join(["one", udid, name, pairing or "-", mode or "-", version or "-"]))
 PY
 )"
 case "$picked" in
@@ -108,8 +113,12 @@ case "$picked" in
     fail "More than one iPhone is connected: ${picked#many	}" "Pick one: DEVICE=\"<name>\" $0"
     ;;
 esac
-IFS=$'\t' read -r _ udid name pairing mode <<<"$picked"
+IFS=$'\t' read -r _ udid name pairing mode version <<<"$picked"
 echo "  $name"
+major="${version%%.*}"
+if [ "$version" != - ] && [ "$major" -lt 26 ] 2>/dev/null; then
+  fail "$name runs iOS $version, and ent needs iOS 26 or newer." "Update it in Settings › General › Software Update, then run this again."
+fi
 if [ "$pairing" != paired ]; then
   fail "$name has not trusted this Mac yet." "Unlock it, tap Trust when it asks about this Mac, enter its passcode, then run this again."
 fi
