@@ -466,6 +466,15 @@ public struct SessionPromptOption: Codable, Sendable, Equatable, Hashable {
         selected = c.value(.selected, or: false)
         detail = c.value(.detail, or: "")
     }
+
+    public var isTyped: Bool {
+        let lower = label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.hasPrefix("type something") || lower.hasPrefix("tell claude what to change")
+    }
+
+    public var keysToPress: [String] {
+        keys.isEmpty ? [key].filter { $0.count == 1 } : keys
+    }
 }
 
 public struct SessionPrompt: Codable, Sendable, Equatable {
@@ -522,6 +531,10 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
     }
 
     public var isEmpty: Bool { signature.isEmpty }
+
+    public var typedOption: SessionPromptOption? {
+        options.first { $0.isTyped && !$0.keysToPress.isEmpty }
+    }
 
     public var onScreen: PromptOnScreen? {
         options.isEmpty ? nil : PromptOnScreen(title: title, question: question, options: options.map(\.label))

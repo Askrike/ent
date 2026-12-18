@@ -131,7 +131,7 @@ struct SessionScreen: View {
                     }
                 }
                 if !session.archived, session.running || model.working {
-                    Picker(selection: Binding(get: { ModelChoice.choice(session.model) }, set: { value in Task { await model.setModel(value) } })) {
+                    Picker(selection: Binding(get: { model.shownModel }, set: { value in Task { await model.setModel(value) } })) {
                         ForEach(ModelChoice.switchChoices(current: session.model)) { choice in
                             Text(choice.label).tag(choice.value)
                         }

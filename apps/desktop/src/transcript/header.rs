@@ -148,6 +148,13 @@ impl SessionView {
         .detach();
     }
 
+    pub(super) fn follow_model_notice(&mut self, notice: &str) {
+        let current = self.last_session.as_ref().map(|s| s.model.clone()).unwrap_or_default();
+        if let Some(chosen) = models::chosen_after_switch(notice, &current) {
+            self.header.chosen_model = chosen;
+        }
+    }
+
     fn shown_model(&mut self) -> String {
         let current = self.last_session.as_ref().map(|s| s.model.clone()).unwrap_or_default();
         if let Some((chosen, from)) = &self.header.chosen_model {

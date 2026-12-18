@@ -177,10 +177,10 @@ impl SessionView {
             Some(expect) => json!({ "keys": keys, "expect": expect }),
             None => json!({ "keys": keys }),
         };
-        self.answer_with(label, "keys", body, cx);
+        self.answer_with(label, vec![("keys", body)], cx);
     }
 
-    fn answer_with(&mut self, label: String, endpoint: &'static str, body: serde_json::Value, cx: &mut Context<Self>) {
+    fn answer_with(&mut self, label: String, calls: Vec<(&'static str, serde_json::Value)>, cx: &mut Context<Self>) {
         if self.banner.sending || self.banner.answered.is_some() {
             return;
         }
@@ -188,8 +188,15 @@ impl SessionView {
         self.banner.sending = true;
         self.banner.answered = Some((label, format::prompt_signature(self.banner.prompt.as_ref()), Instant::now()));
         cx.notify();
-        let path = format!("{}/{endpoint}", api::session_path(&self.sandbox_id, &self.session_id));
-        let task = store.update(cx, |store, cx| store.call(cx, move |c| c.post_unit(&path, body)));
+        let base = api::session_path(&self.sandbox_id, &self.session_id);
+        let task = store.update(cx, |store, cx| {
+            store.call(cx, move |c| {
+                for (endpoint, body) in calls {
+                    c.post_unit(&format!("{base}/{endpoint}"), body)?;
+                }
+                Ok(())
+            })
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
@@ -253,15 +260,12 @@ impl SessionView {
         let Some(prompt) = self.banner.prompt.clone() else { return };
         if prompt.input {
             let label = if format::sign_in_link(&prompt.links).is_some() { "Sent the sign-in address to Claude Code".to_string() } else { text.clone() };
-            self.answer_with(label, "input", json!({ "text": text }), cx);
+            self.answer_with(label, vec![("input", json!({ "text": text }))], cx);
         } else if prompt.options.is_empty() {
-            self.answer_with(text.clone(), "input", json!({ "text": text }), cx);
+            self.answer_with(text.clone(), vec![("input", json!({ "text": text }))], cx);
         } else {
-            let body = match self.shown_question() {
-                Some(expect) => json!({ "text": text, "expect": expect }),
-                None => json!({ "text": text }),
-            };
-            self.answer_with(text, "input", body, cx);
+            let calls = format::typed_answer_calls(&prompt, &text, self.shown_question());
+            self.answer_with(text, calls, cx);
         }
     }
 

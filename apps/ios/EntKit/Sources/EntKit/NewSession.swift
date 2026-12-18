@@ -43,6 +43,11 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
         return models.first { $0.value.contains(family) }?.value ?? trimmed
     }
 
+    public static func switchedTo(_ notice: String) -> String? {
+        guard notice.hasPrefix("Set model to"), familyName(notice) != nil else { return nil }
+        return choice(notice)
+    }
+
     public static func label(_ model: String) -> String {
         if model.isEmpty { return accountDefault.label }
         if let known = models.first(where: { $0.value == model }) { return known.label }

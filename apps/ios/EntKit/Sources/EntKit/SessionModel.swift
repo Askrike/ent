@@ -308,6 +308,7 @@ public final class SessionModel {
             }
             backlogLoaded = true
             feed = .live
+            followModelSwitches(in: events)
             loadAppToolNames(for: events)
             rebuild()
             refreshSession(after: .milliseconds(100))
@@ -325,6 +326,7 @@ public final class SessionModel {
                 if event.kind == .user { settleOutgoing(matching: event.text, at: event.time) }
             }
             guard changed else { return }
+            followModelSwitches(in: events)
             loadAppToolNames(for: events)
             if !isVisible { newEventsWhileAway += events.count }
             rebuild()
@@ -573,7 +575,12 @@ public final class SessionModel {
         answering = true
         defer { answering = false }
         do {
-            try await account.client.sendText(key, text: trimmed, expect: prompt.onScreen)
+            if let typed = prompt.typedOption {
+                try await account.client.sendKeys(key, keys: typed.keysToPress, expect: prompt.onScreen)
+                try await account.client.sendText(key, text: trimmed)
+            } else {
+                try await account.client.sendText(key, text: trimmed, expect: prompt.onScreen)
+            }
             answeredSignature = prompt.signature
             refreshSession(after: .milliseconds(300))
             return true
@@ -629,6 +636,23 @@ public final class SessionModel {
     }
 
     public private(set) var confirmingModel: String?
+    private var switchedModel: String?
+    private var switchedFrom = ""
+
+    public var shownModel: String {
+        let current = session?.model ?? ""
+        if let switchedModel, switchedFrom == current { return switchedModel }
+        return ModelChoice.choice(current)
+    }
+
+    private func followModelSwitches(in events: [SessionEvent]) {
+        let current = session?.model ?? ""
+        for event in events where event.kind == .notice {
+            guard let next = ModelChoice.switchedTo(event.text) else { continue }
+            switchedModel = next == ModelChoice.choice(current) ? nil : next
+            switchedFrom = current
+        }
+    }
 
     public var confirmingModelNote: String? {
         guard let confirmingModel else { return nil }

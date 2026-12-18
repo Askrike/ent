@@ -134,6 +134,22 @@ pub fn parse_answers(text: &str) -> Vec<(String, String)> {
     pairs
 }
 
+pub fn typed_answer_calls(prompt: &SessionPrompt, text: &str, expect: Option<Value>) -> Vec<(&'static str, Value)> {
+    let typed_keys = prompt.options.iter().find(|o| o.typed()).map(|o| o.keys()).unwrap_or_default();
+    if typed_keys.is_empty() {
+        let body = match expect {
+            Some(expect) => serde_json::json!({ "text": text, "expect": expect }),
+            None => serde_json::json!({ "text": text }),
+        };
+        return vec![("input", body)];
+    }
+    let keys = match expect {
+        Some(expect) => serde_json::json!({ "keys": typed_keys, "expect": expect }),
+        None => serde_json::json!({ "keys": typed_keys }),
+    };
+    vec![("keys", keys), ("input", serde_json::json!({ "text": text }))]
+}
+
 pub fn answer_plan(questions: &[Question], answers: &[Answer]) -> Vec<Step> {
     let mut steps: Vec<Step> = Vec::new();
     let push_keys = |steps: &mut Vec<Step>, keys: Vec<String>| {
@@ -311,6 +327,44 @@ mod tests {
 
     fn tool_use(tool: &str, input: serde_json::Value) -> SessionEvent {
         SessionEvent { kind: "tool_use".into(), tool: tool.into(), input: input.to_string(), ..Default::default() }
+    }
+
+    fn option(key: &str, label: &str) -> crate::api::PromptOption {
+        crate::api::PromptOption { key: key.into(), label: label.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn plan_feedback_picks_tell_claude_what_to_change_before_typing_like_the_web() {
+        let prompt = SessionPrompt {
+            title: "Ready to code?".into(),
+            options: vec![option("1", "Yes, and auto-accept edits"), option("2", "Yes, and manually approve edits"), option("3", "Tell Claude what to change")],
+            ..Default::default()
+        };
+        let expect = serde_json::json!({"title": "Ready to code?", "question": "", "options": ["a"]});
+        let calls = typed_answer_calls(&prompt, "Name it biggest.py.", Some(expect.clone()));
+        assert_eq!(calls, vec![
+            ("keys", serde_json::json!({"keys": ["3"], "expect": expect})),
+            ("input", serde_json::json!({"text": "Name it biggest.py."})),
+        ]);
+    }
+
+    #[test]
+    fn question_type_something_else_uses_its_own_keys() {
+        let mut other = option("", "Type something else");
+        other.keys = Some(vec!["Down".into(), "Down".into()]);
+        let prompt = SessionPrompt { options: vec![option("1", "Apple"), other], ..Default::default() };
+        let calls = typed_answer_calls(&prompt, "banana", None);
+        assert_eq!(calls, vec![
+            ("keys", serde_json::json!({"keys": ["Down", "Down"]})),
+            ("input", serde_json::json!({"text": "banana"})),
+        ]);
+    }
+
+    #[test]
+    fn typed_text_without_a_typed_option_goes_straight_in_with_the_shown_question() {
+        let prompt = SessionPrompt { options: vec![option("1", "Yes"), option("2", "No")], ..Default::default() };
+        let expect = serde_json::json!({"title": "t"});
+        assert_eq!(typed_answer_calls(&prompt, "hi", Some(expect.clone())), vec![("input", serde_json::json!({"text": "hi", "expect": expect}))]);
     }
 
     #[test]

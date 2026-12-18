@@ -433,6 +433,8 @@ struct PromptCard: View {
     let prompt: SessionPrompt
     @State private var reply = ""
     @State private var chosen = 0
+    @State private var typing = false
+    @FocusState private var replyFocused: Bool
 
     var body: some View {
         let plan = model.planToApprove
@@ -472,6 +474,11 @@ struct PromptCard: View {
             }
             ForEach(Array(prompt.options.enumerated()), id: \.offset) { index, option in
                 Button {
+                    if option.isTyped {
+                        typing = true
+                        replyFocused = true
+                        return
+                    }
                     chosen += 1
                     Task { await model.choose(option) }
                 } label: {
@@ -484,10 +491,11 @@ struct PromptCard: View {
                 .disabled(model.answering)
                 .accessibilityIdentifier("promptOption\(index)")
             }
-            if prompt.input {
+            if prompt.input || typing {
                 HStack {
-                    TextField("Type your answer", text: $reply, axis: .vertical)
+                    TextField(typing ? (prompt.typedOption?.label ?? "Type your answer") : "Type your answer", text: $reply, axis: .vertical)
                         .lineLimit(1...4)
+                        .focused($replyFocused)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
                         .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -495,7 +503,10 @@ struct PromptCard: View {
                         let text = reply
                         chosen += 1
                         Task {
-                            if await model.reply(toPrompt: text) { reply = "" }
+                            if await model.reply(toPrompt: text) {
+                                reply = ""
+                                typing = false
+                            }
                         }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill").font(.title2)
@@ -506,6 +517,7 @@ struct PromptCard: View {
             }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: chosen)
+        .onChange(of: prompt.signature) { typing = false }
     }
 }
 

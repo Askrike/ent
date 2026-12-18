@@ -34,6 +34,18 @@ pub fn choice(model: &str) -> String {
     family_of(model).map(|o| o.value.to_string()).unwrap_or_else(|| model.to_string())
 }
 
+pub fn switched_to(notice: &str) -> Option<String> {
+    if !notice.starts_with("Set model to") {
+        return None;
+    }
+    family_of(notice).map(|o| o.value.to_string())
+}
+
+pub fn chosen_after_switch(notice: &str, current: &str) -> Option<Option<(String, String)>> {
+    let next = switched_to(notice)?;
+    Some((choice(current) != next).then(|| (next, current.to_string())))
+}
+
 pub fn label(model: &str) -> String {
     if model.is_empty() {
         return ACCOUNT_DEFAULT.to_string();
@@ -71,6 +83,16 @@ pub fn model_values(default: &str) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_confirmed_model_switch_moves_the_picker_and_the_latest_notice_wins() {
+        assert_eq!(switched_to("Set model to Sonnet 5.5 and saved as your default for new sessions"), Some("claude-sonnet-5-5".into()));
+        assert_eq!(switched_to("Kept model as Haiku 5.5"), None);
+        assert_eq!(switched_to("Total cost: $0.01"), None);
+        assert_eq!(chosen_after_switch("Set model to Sonnet 5.5", "claude-haiku-5-5"), Some(Some(("claude-sonnet-5-5".into(), "claude-haiku-5-5".into()))));
+        assert_eq!(chosen_after_switch("Set model to Opus 5.5", "claude-opus-5-5[1m]"), Some(None));
+        assert_eq!(chosen_after_switch("Interrupted", "claude-opus-5-5"), None);
+    }
 
     #[test]
     fn aliases_map_onto_current_models() {

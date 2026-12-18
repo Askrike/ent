@@ -307,6 +307,63 @@ import Testing
         #expect((json?["expect"] as? [String: Any])?["question"] as? String == "Do you want to proceed?")
     }
 
+    @Test func planFeedbackPicksTellClaudeWhatToChangeBeforeTyping() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/prompt", json: #"{"title":"Ready to code?","question":"Would you like to proceed?","options":[{"key":"1","label":"Yes, and auto-accept edits"},{"key":"2","label":"Yes, and manually approve edits"},{"key":"3","label":"Tell Claude what to change"}]}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/keys", status: 204, json: "")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/input", status: 204, json: "")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, waiting: true))
+        let model = SessionModel(key: key, account: account)
+        await model.loadPrompt()
+        #expect(model.shownPrompt?.typedOption?.label == "Tell Claude what to change")
+        #expect(await model.reply(toPrompt: " Name it biggest.py. "))
+        let keys = transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/keys").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(keys?["keys"] as? [String] == ["3"])
+        #expect((keys?["expect"] as? [String: Any])?["title"] as? String == "Ready to code?")
+        let input = transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/input").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(input?["text"] as? String == "Name it biggest.py.")
+        #expect(input?["expect"] == nil)
+    }
+
+    @Test func promptReplyWithoutATypedOptionGoesStraightIn() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/prompt", json: #"{"title":"Sign in","question":"Paste code here","input":true}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/input", status: 204, json: "")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, waiting: true))
+        let model = SessionModel(key: key, account: account)
+        await model.loadPrompt()
+        #expect(await model.reply(toPrompt: "abc"))
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/keys").isEmpty)
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/input").count == 1)
+    }
+
+    @Test func theModelPickerFollowsTheLatestConfirmedSwitch() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: #"[{"id":"s1","sandboxId":"sb1","sandboxName":"alpha","model":"claude-haiku-5-5","running":true}]"#)
+        let account = account(transport)
+        var session = ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true)
+        session.model = "claude-haiku-5-5"
+        account.insert(session)
+        let model = SessionModel(key: key, account: account)
+        #expect(model.shownModel == "claude-haiku-5-5")
+        model.handle(.live([event("n1", .notice, text: "Set model to Sonnet 5.5 and saved as your default for new sessions")]))
+        #expect(model.shownModel == "claude-sonnet-5-5")
+        model.handle(.live([event("n2", .notice, text: "Kept model as Sonnet 5.5"), event("n3", .notice, text: "Set model to Haiku 5.5")]))
+        #expect(model.shownModel == "claude-haiku-5-5")
+        model.handle(.live([event("n4", .notice, text: "Set model to Opus 5.5")]))
+        #expect(model.shownModel == "claude-opus-5-5")
+        session.model = "claude-fable-5-2"
+        account.insert(session)
+        #expect(model.shownModel == "claude-fable-5-2")
+    }
+
     @Test func keepsTheModelUntilClaudesConfirmationIsAnswered() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

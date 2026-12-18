@@ -480,6 +480,7 @@ impl SessionView {
                     continue;
                 }
                 "notice" if event.text == "Interrupted" => self.queue.clear(),
+                "notice" => self.follow_model_notice(&event.text),
                 "user" => {
                     let text = event.text.trim();
                     self.sending.retain(|(t, _)| t.trim() != text);
