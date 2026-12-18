@@ -153,8 +153,22 @@ export const SettingsView = clientEntry(
         now = Date.now()
         if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
       })
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reloadEnvAndTokens()
+      }, { signal: handle.signal })
       handle.update()
     })
+
+    async function reloadEnvAndTokens() {
+      if (busy.has('env') || busy.has('tokens')) return
+      try {
+        let [nextEnv, nextTokens] = await Promise.all([api<EnvVar[]>('/api/v1/env', { signal: handle.signal }), api<ApiToken[]>('/api/v1/tokens', { signal: handle.signal })])
+        if (busy.has('env') || busy.has('tokens')) return
+        env = nextEnv ?? env
+        tokens = nextTokens ?? tokens
+        handle.update()
+      } catch {}
+    }
 
     function startBusy(key: string) {
       busy.add(key)
