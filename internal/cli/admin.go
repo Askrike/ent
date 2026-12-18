@@ -117,7 +117,7 @@ func loginCmd() *cobra.Command {
 				return err
 			}
 			if _, err := c.ListNodes(ctx); err != nil {
-				return err
+				return rejectedToken(cfg.URL, cmd.Flags().Changed("token"), err)
 			}
 			me, _ := c.Me(ctx)
 			if err := client.SaveConfig(cfg); err != nil {
@@ -133,6 +133,14 @@ func loginCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&token, "token", "", "use an API token instead of the browser flow")
 	return cmd
+}
+
+func rejectedToken(address string, given bool, err error) error {
+	var refusal *client.APIError
+	if !given || !errors.As(err, &refusal) || refusal.Status != http.StatusUnauthorized {
+		return err
+	}
+	return fmt.Errorf("%s does not accept this token: it may be mistyped, revoked or expired. Check it, or run ent login %s without --token to sign in with your browser", address, address)
 }
 
 func notAnEntServer(address string, err error) error {
