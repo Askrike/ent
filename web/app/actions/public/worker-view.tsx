@@ -2,6 +2,7 @@ import { clientEntry, navigate, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { freeDiskGB, minimumSize } from './capacity.ts'
 import { formatDate, formatDisk, formatMemory, since, sizeSummary, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -237,7 +238,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                 <dt>Disk</dt>
                 <dd>
                   {formatDisk(info.diskGB)}
-                  {worker.diskGrowthMB > 0 && <span class="faint"> · sandboxes may still write {formatDisk(Math.ceil(worker.diskGrowthMB / 1024))}</span>}
+                  {worker.diskGrowthMB > 0 && <span class="faint"> · running sandboxes may still write {formatDisk(Math.ceil(worker.diskGrowthMB / 1024))}, {freeDiskGB(worker) >= minimumSize.diskGB ? `so a new disk can be up to ${formatDisk(freeDiskGB(worker))}` : 'so no new disk fits'}</span>}
                 </dd>
                 <dt>OS</dt>
                 <dd>
