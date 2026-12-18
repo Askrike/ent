@@ -355,7 +355,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                             type="button"
                             class="icon-btn danger"
                             aria-label={`Stop hosting port ${port.port}`}
-                            title={port.public ? 'Stop hosting' : 'Stop hosting and revoke its links'}
+                            title={port.tcpAddress ? `Stop hosting and free ${port.tcpAddress}` : port.public ? 'Stop hosting' : 'Stop hosting and revoke its links'}
                             mix={on('click', async (event) => {
                               if (working.has(port.port)) return
                               let button = event.currentTarget
