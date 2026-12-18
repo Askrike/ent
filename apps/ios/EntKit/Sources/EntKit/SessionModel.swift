@@ -511,6 +511,8 @@ public final class SessionModel {
         do {
             try await account.client.cancelMessage(key, messageId: message.id)
             serverQueue.removeAll { $0.id == message.id }
+        } catch let error as APIError where error.status == 410 {
+            serverQueue.removeAll { $0.id == message.id }
         } catch {
             lastFailure = ShownError(error)
         }
