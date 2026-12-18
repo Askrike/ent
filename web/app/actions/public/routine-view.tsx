@@ -43,8 +43,14 @@ function retryable(run: Run) {
 }
 
 function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: boolean; ownSandbox?: string; onCancel: () => void; onRetry: () => void }>) {
+  handle.queueTask(() => {
+    every(1000, handle.signal, () => {
+      if (activeRun(handle.props.run) && handle.props.run.startedAt) handle.update()
+    })
+  })
   return () => {
     let { run, zone, now, busy, ownSandbox, onCancel, onRetry } = handle.props
+    if (activeRun(run)) now = Math.max(now, Date.now())
     let link = runSessionHref(run)
     let at = run.scheduledFor ?? run.createdAt
     let duration = runDuration(run, now)
@@ -115,6 +121,13 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
       </li>
     )
   }
+}
+
+function focusRunActions(runId: string) {
+  let row = document.getElementById(`run-${runId}`)
+  if (!row || row.contains(document.activeElement)) return
+  let target = row.querySelector<HTMLElement>('.run-actions button:not([disabled]), .run-actions a')
+  target?.focus()
 }
 
 function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger; url: string | null; baseUrl: string; onRotate: () => void }>) {
@@ -255,6 +268,7 @@ export const RoutineView = clientEntry(
     let slowSave = false
     let saveError: string | null = null
     let running = false
+    let slowRun = false
     let formId = `routine-form-${handle.id}`
     let toggling = false
     let duplicateOpen = false
@@ -374,8 +388,12 @@ export const RoutineView = clientEntry(
     }
 
     async function runNow() {
+      if (running) return
       running = true
-      handle.update()
+      let slowTimer = setTimeout(() => {
+        slowRun = true
+        handle.update()
+      }, 300)
       try {
         let run = await api<Run>(`${base}/run`, { method: 'POST' })
         runs = upsert(runs, run, newestFirst)
@@ -392,7 +410,9 @@ export const RoutineView = clientEntry(
       } catch (caught) {
         toast.error(`Could not run ${routineLabel(routine)}`, errorMessage(caught))
       }
+      clearTimeout(slowTimer)
       running = false
+      slowRun = false
       handle.update()
     }
 
@@ -413,6 +433,8 @@ export const RoutineView = clientEntry(
     }
 
     async function runAction(run: Run, action: 'cancel' | 'retry') {
+      let row = document.getElementById(`run-${run.id}`)
+      let hadFocus = !!row?.contains(document.activeElement)
       busyRuns.add(run.id)
       handle.update()
       try {
@@ -423,6 +445,7 @@ export const RoutineView = clientEntry(
       }
       busyRuns.delete(run.id)
       handle.update()
+      if (hadFocus) handle.queueTask(() => focusRunActions(run.id))
     }
 
     async function rotate() {
@@ -512,8 +535,8 @@ export const RoutineView = clientEntry(
                   </span>
                 )
               )}
-              <button type="button" class="btn" disabled={running || suggested} mix={on('click', runNow)}>
-                {running ? <Spinner /> : <Icon name="play" size={14} />}
+              <button type="button" class="btn" disabled={slowRun || suggested} mix={on('click', runNow)}>
+                {slowRun ? <Spinner /> : <Icon name="play" size={14} />}
                 Run now
               </button>
               <MoreMenu
