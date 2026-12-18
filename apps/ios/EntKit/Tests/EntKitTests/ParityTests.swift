@@ -657,3 +657,15 @@ import FoundationNetworking
         #expect(model.loadError?.message == "Billing is unavailable right now. Try again in a minute.")
     }
 }
+
+@Suite struct TCPAddressTests {
+    @Test func decodesAPortsPublicTCPAddressAndTheServersTCPHost() throws {
+        let port = try JSON.decoder().decode(Port.self, from: Data(#"{"port":25565,"public":false,"url":"https://x/","tcpPort":25565,"tcpAddress":"play.example.com:25565"}"#.utf8))
+        #expect(port.tcpPort == 25565)
+        #expect(port.tcpAddress == "play.example.com:25565")
+        let plain = try JSON.decoder().decode(Port.self, from: Data(#"{"port":3000,"public":true,"url":"https://x/"}"#.utf8))
+        #expect(plain.tcpAddress.isEmpty)
+        let status = try JSON.decoder().decode(ServerStatus.self, from: Data(#"{"version":"1","tcpHost":"play.example.com"}"#.utf8))
+        #expect(status.tcpHost == "play.example.com")
+    }
+}

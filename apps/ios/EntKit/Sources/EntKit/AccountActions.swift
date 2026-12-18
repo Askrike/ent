@@ -136,6 +136,12 @@ extension Account {
         if let fresh = try? await client.sandbox(sandbox.id) { upsert(fresh) }
     }
 
+    public func addTCPAddress(sandbox: Sandbox, port: Int, isPublic: Bool) async throws -> Port {
+        let hosted = try await client.hostPort(sandboxId: sandbox.id, port: port, public: isPublic, tcp: true)
+        if let fresh = try? await client.sandbox(sandbox.id) { upsert(fresh) }
+        return hosted
+    }
+
     public func unhost(sandbox: Sandbox, port: Int) async throws {
         try await client.unhostPort(sandboxId: sandbox.id, port: port)
         if let fresh = try? await client.sandbox(sandbox.id) { upsert(fresh) }

@@ -100,12 +100,13 @@ extension APIClient {
         return try await get("/api/v1/sandboxes/\(APIClient.segment(sandboxId))/stats", query: query)
     }
 
-    public func hostPort(sandboxId: String, port: Int, public isPublic: Bool) async throws -> Port {
+    public func hostPort(sandboxId: String, port: Int, public isPublic: Bool, tcp: Bool = false) async throws -> Port {
         struct Body: Encodable {
             var port: Int
             var `public`: Bool
+            var tcp: Bool?
         }
-        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/ports", body: Body(port: port, public: isPublic))
+        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/ports", body: Body(port: port, public: isPublic, tcp: tcp ? true : nil))
     }
 
     public func unhostPort(sandboxId: String, port: Int) async throws {

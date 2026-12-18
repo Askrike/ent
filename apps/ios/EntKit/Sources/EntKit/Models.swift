@@ -9,9 +9,10 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var previewDomain: String
     public var settingsLinks: [ServerLink]
     public var pages: [PageRef]
+    public var tcpHost: String
 
     enum CodingKeys: String, CodingKey {
-        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain, settingsLinks, pages
+        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain, settingsLinks, pages, tcpHost
     }
 
     public init(from decoder: any Decoder) throws {
@@ -24,6 +25,7 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         previewDomain = c.value(.previewDomain, or: "")
         settingsLinks = c.value(.settingsLinks, or: [])
         pages = c.value(.pages, or: [])
+        tcpHost = c.value(.tcpHost, or: "")
     }
 }
 
@@ -98,17 +100,21 @@ public struct Port: Codable, Sendable, Equatable, Hashable {
     public var port: Int
     public var isPublic: Bool
     public var url: String
+    public var tcpPort: Int
+    public var tcpAddress: String
 
     enum CodingKeys: String, CodingKey {
         case port
         case isPublic = "public"
-        case url
+        case url, tcpPort, tcpAddress
     }
 
-    public init(port: Int, isPublic: Bool = false, url: String = "") {
+    public init(port: Int, isPublic: Bool = false, url: String = "", tcpPort: Int = 0, tcpAddress: String = "") {
         self.port = port
         self.isPublic = isPublic
         self.url = url
+        self.tcpPort = tcpPort
+        self.tcpAddress = tcpAddress
     }
 
     public init(from decoder: any Decoder) throws {
@@ -116,6 +122,8 @@ public struct Port: Codable, Sendable, Equatable, Hashable {
         port = try c.decode(Int.self, forKey: .port)
         isPublic = c.value(.isPublic, or: false)
         url = c.value(.url, or: "")
+        tcpPort = c.value(.tcpPort, or: 0)
+        tcpAddress = c.value(.tcpAddress, or: "")
     }
 }
 

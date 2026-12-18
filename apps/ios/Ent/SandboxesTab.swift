@@ -539,6 +539,8 @@ struct SandboxDetailView: View {
     @State private var opening: Int?
     @State private var actionError: ShownError?
     @State private var notice: String?
+    @State private var noticeDetail: String?
+    @State private var tcpHost = ""
     @State private var composing = false
     @State private var prompt: SandboxPrompt?
     @State private var promptText = ""
@@ -573,8 +575,10 @@ struct SandboxDetailView: View {
             }
         }
         .failureAlert("Couldn't Do That", failure: $actionError)
-        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil; noticeDetail = nil } })) {
             Button("OK", role: .cancel) {}
+        } message: {
+            if let noticeDetail { Text(noticeDetail) }
         }
         .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { kind in
             TextField("Name", text: $promptText)
@@ -737,10 +741,12 @@ struct SandboxDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(ports, id: \.port) { port in
-                        PortRow(port: port, opening: opening == port.port, running: sandbox.state == .running) {
+                        PortRow(port: port, opening: opening == port.port, running: sandbox.state == .running, offersTCP: !tcpHost.isEmpty) {
                             open(port: port.port)
                         } setPublic: { isPublic in
                             act { try await account.setPortPublic(sandbox: sandbox, port: port.port, isPublic: isPublic) }
+                        } addTCP: {
+                            addTCP(sandbox: sandbox, port: port)
                         } unhost: {
                             act { try await account.unhost(sandbox: sandbox, port: port.port) }
                         }
@@ -748,7 +754,7 @@ struct SandboxDetailView: View {
                 } header: {
                     Text("Previews")
                 } footer: {
-                    Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it.")
+                    Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it." + (tcpHost.isEmpty ? "" : " A TCP address gives game servers, databases and other non-HTTP services a host:port that anyone who has it can connect to."))
                 }
             }
             Section {
@@ -869,12 +875,27 @@ struct SandboxDetailView: View {
     }
 
     private func loadPorts() async {
+        if tcpHost.isEmpty, let status = try? await account.client.status() {
+            tcpHost = status.tcpHost
+        }
         guard account.sandbox(sandboxId)?.state == .running else {
             listening = []
             return
         }
         if let ports = try? await account.client.listeningPorts(sandboxId) {
             listening = ports
+        }
+    }
+
+    private func addTCP(sandbox: Sandbox, port: PreviewPort) {
+        Task {
+            do {
+                let hosted = try await account.addTCPAddress(sandbox: sandbox, port: port.port, isPublic: port.hosted?.isPublic ?? false)
+                noticeDetail = "Anyone with this address can connect, so protect the service itself, for example with a whitelist."
+                notice = "Port \(port.port) is at \(hosted.tcpAddress)"
+            } catch {
+                actionError = ShownError(message: "Could not give port \(port.port) a TCP address. " + Account.describe(error), link: Account.link(for: error))
+            }
         }
     }
 
@@ -911,8 +932,10 @@ struct PortRow: View {
     let port: PreviewPort
     let opening: Bool
     let running: Bool
+    let offersTCP: Bool
     let open: () -> Void
     let setPublic: (Bool) -> Void
+    let addTCP: () -> Void
     let unhost: () -> Void
     @State private var confirmPublic = false
 
@@ -929,6 +952,12 @@ struct PortRow: View {
                         }
                         if !port.process.isEmpty {
                             Text(port.process).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let address = port.hosted?.tcpAddress, !address.isEmpty {
+                            HStack(spacing: 6) {
+                                Text("Public TCP").font(.caption2.weight(.semibold)).foregroundStyle(Color.entWarning)
+                                Text(address).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
                         }
                     }
                     Spacer()
@@ -951,6 +980,11 @@ struct PortRow: View {
                     Button("Make Private", systemImage: "lock") { setPublic(false) }
                 } else {
                     Button("Make Public", systemImage: "globe") { confirmPublic = true }
+                }
+                if let address = port.hosted?.tcpAddress, !address.isEmpty {
+                    Button("Copy TCP Address", systemImage: "doc.on.doc") { UIPasteboard.general.string = address }
+                } else if offersTCP, port.hosted != nil {
+                    Button("Add TCP Address", systemImage: "network", action: addTCP)
                 }
                 if port.hosted != nil {
                     Button("Stop Sharing", systemImage: "xmark.circle", role: .destructive, action: unhost)
