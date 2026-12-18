@@ -331,6 +331,16 @@ ent server --sandbox-block-ports 25,465,587
 
 The control plane sends the list to every worker when it connects, and the worker drops traffic to those ports from all sandboxes, to the internet and to addresses in `ENT_SANDBOX_ALLOW_NETS` alike. Changing the list takes a control plane restart; workers reconnect and update their firewall in place, without restarting sandboxes. The default is empty, which blocks no ports.
 
+### Public TCP ports
+
+Previews carry HTTP only. To let people share game servers, databases and other TCP services, give the control plane a pool of public ports with `--tcp-ports` or `ENT_TCP_PORTS`, as single ports and ranges of at most 1000 ports in all:
+
+```sh
+ent server --tcp-ports 25565-25599
+```
+
+The control plane listens on every port in the pool and hands one to a sandbox port when someone runs `expose <port> --tcp`, `ent host <sandbox> <port> --tcp` or uses the TCP address switch in the Ports tab. It prefers the same number when that is free. Connections go through the worker's existing link to the sandbox, so sandboxes need no public addresses. Addresses are shown as `<host>:<port>` with the URL's host; set `--tcp-host` (`ENT_TCP_HOST`) when the control plane's TCP ports answer on another name. Open the pool in your cloud firewall too. A TCP address is public by nature, one person holds at most 5, each address accepts at most 128 connections at once, and stopping sharing the port closes its connections. The default is empty, which opens no ports.
+
 ### Customising the image
 
 Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.

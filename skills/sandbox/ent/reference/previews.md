@@ -16,6 +16,14 @@ with HTTPS and WebSockets handled by the control plane. Nothing is reachable unt
 
 Shares are stored by the control plane, so they survive restarts; the URL answers whenever something listens on the port.
 
+## Raw TCP: game servers, databases, anything not HTTP
+
+Previews only carry HTTP and WebSockets. For a Minecraft server, a database or any other TCP service, run `expose <port> --tcp` (or `ent host <sandbox> <port> --tcp`, or the TCP address switch in the Ports tab). It prints a public `host:port` address that the control plane forwards to the port, with no tunnel or IP of the sandbox's own. The server picks the same port number when it is free, so a Minecraft server on 25565 often gets `<host>:25565` and players type just the host. Running it again keeps the address; stopping sharing frees it and closes open connections.
+
+- It only works when the ent admin opened public TCP ports with `--tcp-ports`; otherwise `expose --tcp` says so.
+- A TCP address is always public: raw TCP carries no token, so anyone who has the address can connect. Protect the service itself (a Minecraft whitelist and `online-mode`, a database password) before sharing it.
+- One person has at most 5 TCP addresses, and the pool is shared by everyone on the server.
+
 ## Private and public
 
 - **Private** (default): the URL carries a signed `?_ent=…` token valid for 7 days. The first visit turns it into a cookie for that host, and the token is removed from the address bar. Anyone holding the full link can open it until it expires. The dashboard's Open button always makes a fresh one.

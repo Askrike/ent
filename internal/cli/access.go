@@ -218,7 +218,7 @@ func shellQuote(v string) string {
 }
 
 func hostCmd() *cobra.Command {
-	var public bool
+	var public, tcp bool
 	cmd := &cobra.Command{
 		Use:        "host <sandbox> [port]",
 		Aliases:    []string{"expose"},
@@ -227,7 +227,7 @@ func hostCmd() *cobra.Command {
 		Short:      "Get an HTTPS URL for a port in a sandbox",
 		Long: "Prints an HTTPS URL for a port in a sandbox. Without a port it lists the ports that something listens on\n" +
 			"inside the sandbox and, in a terminal, lets you pick one.",
-		Example:           "  ent host mossy-oak 3000\n  ent host mossy-oak 8080 --public\n  ent host mossy-oak",
+		Example:           "  ent host mossy-oak 3000\n  ent host mossy-oak 8080 --public\n  ent host mossy-oak 25565 --tcp   # public host:port for a game server or database\n  ent host mossy-oak",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -251,10 +251,14 @@ func hostCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("invalid port %q", portArg)
 			}
+			if tcp {
+				return hostTCPAndPrint(cmd, c, sandbox, port, public)
+			}
 			return hostAndPrint(cmd, c, sandbox, port, public)
 		},
 	}
 	cmd.Flags().BoolVar(&public, "public", false, "make the URL reachable by anyone, without a token")
+	cmd.Flags().BoolVar(&tcp, "tcp", false, "print a public host:port address for raw TCP instead, for services that do not speak HTTP; anyone with it can connect")
 	return cmd
 }
 
@@ -276,6 +280,20 @@ func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int
 		}
 		if !listensOn(cmd, c, sandbox, port) {
 			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the link works once a server does", port)))
+		}
+	})
+}
+
+func hostTCPAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int, public bool) error {
+	p, err := c.Share(cmd.Context(), sandbox, api.HostPortRequest{Port: port, Public: public, TCP: true})
+	if err != nil {
+		return err
+	}
+	return output(p, func() {
+		fmt.Println(p.TCPAddress)
+		fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› public TCP: anyone with this address reaches port %d, so protect the service itself", port)))
+		if !listensOn(cmd, c, sandbox, port) {
+			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the address works once a server does", port)))
 		}
 	})
 }

@@ -6,7 +6,7 @@ import { api, ApiError, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { snippetPort, suggestedPort } from './ports.ts'
 import { toast } from './toast.ts'
-import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
+import type { AccessUrl, ListeningPort, Port, Sandbox, Status } from './types.ts'
 import { CodeBlock, ErrorText, prefersAutofocus, Spinner, Switch, writeClipboard } from './ui.tsx'
 
 const detectInterval = 5_000
@@ -43,6 +43,8 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   let error: string | null = null
   let pending = false
   let makePublic = false
+  let makeTcp = false
+  let tcpHost = ''
   let typedPort: string | null = null
   let working = new Set<number>()
   let slowShares = new Set<number>()
@@ -86,9 +88,41 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     return port.public ? port.url : signedLinks.get(port.port)
   }
 
+  async function loadTcpHost() {
+    try {
+      tcpHost = (await api<Status>('/api/v1/status', { signal: handle.signal }))?.tcpHost ?? ''
+      handle.update()
+    } catch {}
+  }
+
+  async function addTcp(port: Port) {
+    if (working.has(port.port)) return
+    working.add(port.port)
+    handle.update()
+    try {
+      let result = await host(port.port, port.public, true)
+      toast.success(`Port ${port.port} is at ${result.tcpAddress}`, 'Anyone with this address can connect, so protect the service itself, for example with a whitelist.')
+    } catch (caught) {
+      toast.error(`Could not give port ${port.port} a TCP address`, errorMessage(caught))
+    }
+    working.delete(port.port)
+    handle.update()
+  }
+
+  async function copyTcp(port: Port) {
+    if (!port.tcpAddress) return
+    try {
+      await writeClipboard(port.tcpAddress)
+      toast.success(`Copied ${port.tcpAddress}`)
+    } catch (caught) {
+      toast.error('Could not copy the address', errorMessage(caught))
+    }
+  }
+
   handle.queueTask(() => {
     detect()
     loadLinks()
+    loadTcpHost()
     let timer = setInterval(detect, detectInterval)
     let onVisible = () => {
       if (!document.hidden) detect()
@@ -101,8 +135,8 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     })
   })
 
-  async function host(port: number, isPublic: boolean) {
-    let result = await api<Port>(`/api/v1/sandboxes/${handle.props.sandbox.id}/ports`, { method: 'POST', body: { port, public: isPublic } })
+  async function host(port: number, isPublic: boolean, tcp = false) {
+    let result = await api<Port>(`/api/v1/sandboxes/${handle.props.sandbox.id}/ports`, { method: 'POST', body: { port, public: isPublic, tcp } })
     if (!isPublic) signedLinks.set(port, result.url)
     let others = (handle.props.sandbox.ports ?? []).filter((existing) => existing.port !== port)
     handle.props.onChange([...others, result].sort((a, b) => a.port - b.port))
@@ -226,6 +260,18 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                           {listener?.process && <span class="muted small">{listener.process}</span>}
                           {listener?.servesHome && <HomeWarning />}
                         </div>
+                        {port.tcpAddress && (
+                          <div class="port-cell" style={{ marginTop: '4px' }}>
+                            <span class="badge accent" title="Public TCP address: anyone who has it can connect">
+                              <Icon name="globe" size={11} />
+                              TCP
+                            </span>
+                            <button type="button" class="btn btn-sm mono" title="Copy the TCP address" aria-label={`Copy the TCP address of port ${port.port}`} mix={on('click', () => copyTcp(port))}>
+                              {port.tcpAddress}
+                              <Icon name="copy" size={12} />
+                            </button>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div class="row">
@@ -267,6 +313,19 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                       </td>
                       <td class="actions">
                         <div class="row-actions">
+                          {tcpHost && !port.tcpAddress && (
+                            <button
+                              type="button"
+                              class="btn btn-sm"
+                              title="Give this port a public host:port address for services that do not speak HTTP, such as game servers"
+                              aria-label={`Give port ${port.port} a public TCP address`}
+                              disabled={working.has(port.port)}
+                              mix={on('click', () => addTcp(port))}
+                            >
+                              <Icon name="plus" size={13} />
+                              <span class="hide-sm">TCP address</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             class="btn btn-sm"
@@ -371,10 +430,12 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                 pending = true
                 handle.update()
                 try {
-                  await host(port, makePublic)
-                  toast.success(`Hosting port ${port}`, makePublic ? 'Anyone with the URL can open it.' : 'Only people with the signed link can open it.')
+                  let result = await host(port, makePublic, makeTcp)
+                  if (result.tcpAddress) toast.success(`Port ${port} is at ${result.tcpAddress}`, 'Anyone with this address can connect, so protect the service itself, for example with a whitelist.')
+                  else toast.success(`Hosting port ${port}`, makePublic ? 'Anyone with the URL can open it.' : 'Only people with the signed link can open it.')
                   typedPort = null
                   makePublic = false
+                  makeTcp = false
                 } catch (caught) {
                   error = errorMessage(caught)
                 }
@@ -410,6 +471,19 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                 />
                 Public
               </label>
+              {tcpHost && (
+                <label class="check" style={{ height: '36px' }} title="Also give it a public host:port address for game servers, databases and anything else that does not speak HTTP">
+                  <Switch
+                    checked={makeTcp}
+                    label="TCP address"
+                    onChange={(checked) => {
+                      makeTcp = checked
+                      handle.update()
+                    }}
+                  />
+                  TCP address
+                </label>
+              )}
               <button type="submit" class="btn btn-primary" disabled={pending}>
                 {pending ? <Spinner /> : <Icon name="plus" size={14} />}
                 Host port
@@ -422,11 +496,11 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
           <div class="card-body grid-2">
             <div class="stack-sm">
               <span class="label">From your machine</span>
-              <CodeBlock code={`ent host ${sandbox.name} ${example}${makePublic ? ' --public' : ''}`} />
+              <CodeBlock code={`ent host ${sandbox.name} ${example}${makePublic ? ' --public' : ''}${makeTcp ? ' --tcp' : ''}`} />
             </div>
             <div class="stack-sm">
               <span class="label">Inside the sandbox</span>
-              <CodeBlock code={`expose ${example}${makePublic ? ' --public' : ''}`} />
+              <CodeBlock code={`expose ${example}${makePublic ? ' --public' : ''}${makeTcp ? ' --tcp' : ''}`} />
             </div>
           </div>
         </section>

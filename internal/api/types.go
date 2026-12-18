@@ -115,9 +115,11 @@ func ParseSizes(spec string) (SizeList, error) {
 }
 
 type Port struct {
-	Port   int    `json:"port"`
-	Public bool   `json:"public"`
-	URL    string `json:"url"`
+	Port       int    `json:"port"`
+	Public     bool   `json:"public"`
+	URL        string `json:"url"`
+	TCPPort    int    `json:"tcpPort,omitempty"`
+	TCPAddress string `json:"tcpAddress,omitempty"`
 }
 
 type ListeningPort struct {
@@ -272,6 +274,7 @@ type ExecResult struct {
 type HostPortRequest struct {
 	Port   int  `json:"port"`
 	Public bool `json:"public"`
+	TCP    bool `json:"tcp,omitempty"`
 }
 
 type AccessURL struct {
@@ -565,6 +568,7 @@ type Status struct {
 	SignInNote    string    `json:"signInNote,omitempty"`
 	SignInLinks   []Link    `json:"signInLinks,omitempty"`
 	UpdatesNeeded int       `json:"updatesNeeded,omitempty"`
+	TCPHost       string `json:"tcpHost,omitempty"`
 }
 
 type Quota struct {

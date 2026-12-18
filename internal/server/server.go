@@ -45,6 +45,8 @@ type Config struct {
 	WebhooksPerMinute int
 	SecretKeyFile     string
 	SandboxBlockPorts string
+	TCPPorts          []int
+	TCPHost           string
 	AutoStopDefault   time.Duration
 	StoppedRetention  time.Duration
 	Signup            string
@@ -74,6 +76,7 @@ type Server struct {
 	modelSwitches   sync.Map
 	restarting      sync.Map
 	previewConns    previewConns
+	tcp             tcpListeners
 	newCertificates certificateBudget
 	slashCommands   commandCache
 	sessionCache    *listingCache[api.ClaudeSession]
@@ -503,6 +506,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.abuseLoop(ctx)
 	go s.claudeAutoSwitchLoop(ctx)
 	go s.checkpointUsageLoop(ctx)
+	s.listenTCPPorts(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
@@ -550,6 +554,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PreviewDomain: s.cfg.PreviewDomain,
 		Signup:        s.signupStatus(ctx),
 		FixedSizes:    s.cfg.NoCustomSizes,
+		TCPHost:       s.tcpHost(),
 	}
 	status.SignInNote, status.SignInLinks = s.signInNote(status.Signup == signupOpen)
 	status.PublicPages = s.publicPageRefs()

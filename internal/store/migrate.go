@@ -92,6 +92,10 @@ var migrations = []migration{
 		`ALTER TABLE messages ADD COLUMN interrupt_turn TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE claude_sessions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
 	),
+	execAll(
+		`ALTER TABLE ports ADD COLUMN tcp_port INTEGER NOT NULL DEFAULT 0`,
+		`CREATE UNIQUE INDEX ports_tcp_port ON ports(tcp_port) WHERE tcp_port > 0`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *DB) (int, error) {

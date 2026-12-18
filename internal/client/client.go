@@ -417,8 +417,12 @@ func (c *Client) Exec(ctx context.Context, id string, req api.ExecRequest) (api.
 }
 
 func (c *Client) HostPort(ctx context.Context, id string, port int, public bool) (api.Port, error) {
+	return c.Share(ctx, id, api.HostPortRequest{Port: port, Public: public})
+}
+
+func (c *Client) Share(ctx context.Context, id string, req api.HostPortRequest) (api.Port, error) {
 	var out api.Port
-	return out, c.Do(ctx, http.MethodPost, sandboxPath(id)+"/ports", api.HostPortRequest{Port: port, Public: public}, &out)
+	return out, c.Do(ctx, http.MethodPost, sandboxPath(id)+"/ports", req, &out)
 }
 
 func (c *Client) UnhostPort(ctx context.Context, id string, port int) error {

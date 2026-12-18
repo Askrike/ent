@@ -24,6 +24,8 @@ export interface Port {
   port: number
   public: boolean
   url: string
+  tcpPort?: number
+  tcpAddress?: string
 }
 
 export interface ListeningPort {
@@ -231,6 +233,7 @@ export interface Status {
   authenticated: boolean
   baseUrl: string
   previewDomain: string
+  tcpHost?: string
   user?: User
   settingsLinks?: ServerLink[]
   signup?: string

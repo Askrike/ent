@@ -87,6 +87,7 @@ type portInput struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
 	Port    int    `json:"port" jsonschema:"TCP port the app listens on inside the sandbox"`
 	Public  bool   `json:"public,omitempty" jsonschema:"true to allow access without a token"`
+	TCP     bool   `json:"tcp,omitempty" jsonschema:"true to also get a public host:port address for raw TCP (game servers, databases, anything not HTTP); anyone with the address can connect"`
 }
 
 type unhostInput struct {
@@ -505,9 +506,9 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 			return out, nil, nil
 		})
 
-	addTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days."},
+	addTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days. With tcp, also get a public host:port address (tcpAddress) for services that do not speak HTTP, when the server has public TCP ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in portInput) (*sdk.CallToolResult, any, error) {
-			p, err := c.HostPort(ctx, in.Sandbox, in.Port, in.Public)
+			p, err := c.Share(ctx, in.Sandbox, api.HostPortRequest{Port: in.Port, Public: in.Public, TCP: in.TCP})
 			if err != nil {
 				return nil, nil, err
 			}

@@ -60,7 +60,7 @@ func envDuration(key string, def time.Duration) time.Duration {
 
 func serverCmd() *cobra.Command {
 	var cfg server.Config
-	var autoStop, retention, defaultQuota, sizes string
+	var autoStop, retention, defaultQuota, sizes, tcpPorts string
 	var customSizes bool
 	cmd := &cobra.Command{
 		Use:     "server",
@@ -89,6 +89,9 @@ func serverCmd() *cobra.Command {
 				}
 			}
 			cfg.NoCustomSizes = !customSizes
+			if cfg.TCPPorts, err = server.ParseTCPPorts(tcpPorts); err != nil {
+				return fmt.Errorf("--tcp-ports: %w", err)
+			}
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
 			}
@@ -112,6 +115,8 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.Addr, "addr", envOr("ENT_ADDR", ":8080"), "listen address (env ENT_ADDR)")
 	f.StringVar(&cfg.AdminGitHub, "admin-github", os.Getenv("ENT_ADMIN_GITHUB"), "GitHub username of the admin; only that account can claim or keep the admin role (env ENT_ADMIN_GITHUB)")
 	f.StringVar(&cfg.PreviewDomain, "preview-domain", os.Getenv("ENT_PREVIEW_DOMAIN"), "domain for preview URLs like <sandbox>-<port>.<domain>; defaults to the URL's host (env ENT_PREVIEW_DOMAIN)")
+	f.StringVar(&tcpPorts, "tcp-ports", os.Getenv("ENT_TCP_PORTS"), "public TCP ports the control plane listens on and hands to shared sandbox ports, for game servers, databases and other non-HTTP services, e.g. 25565-25600; unset means none (env ENT_TCP_PORTS)")
+	f.StringVar(&cfg.TCPHost, "tcp-host", os.Getenv("ENT_TCP_HOST"), "host name shown in public TCP addresses; defaults to the URL's host (env ENT_TCP_HOST)")
 	f.StringVar(&cfg.WebDir, "web-dir", os.Getenv("ENT_WEB_DIR"), "directory of the dashboard app to run with Node (env ENT_WEB_DIR)")
 	f.StringVar(&cfg.WebUpstream, "web-upstream", os.Getenv("ENT_WEB_UPSTREAM"), "URL of an already running dashboard (env ENT_WEB_UPSTREAM)")
 	f.StringVar(&cfg.UpdateChannel, "update-channel", envOr("ENT_UPDATE_CHANNEL", "stable"), "release channel to tell admins about new builds of: stable, edge or off; a timer from ent server update --install-timer sets its own (env ENT_UPDATE_CHANNEL)")

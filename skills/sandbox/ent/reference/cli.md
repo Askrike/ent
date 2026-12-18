@@ -4,7 +4,7 @@
 
 | Command | What it does |
 |---|---|
-| `expose <port> [--public]` | share a port and print its preview URL (`previews.md`) |
+| `expose <port> [--public] [--tcp]` | share a port and print its preview URL, or with `--tcp` a public `host:port` for non-HTTP services (`previews.md`) |
 | `share <file>` | print a 7-day download link for a file (`dashboard.md`, Files) |
 | `ent-android start / open <url> / stop` | the Android phone, when that tool is on |
 | `ent-agent version` | the ent commit this sandbox's agent was built from |

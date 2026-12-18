@@ -240,13 +240,14 @@ func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct
 	}
 }
 
-const exposeUsage = `usage: expose <port> [--public]
+const exposeUsage = `usage: expose <port> [--public] [--tcp]
 
 Prints an HTTPS link to a port of this sandbox. Without --public the link is private: it carries a signed token that works for 7 days. With --public the plain URL opens for anyone, no sign-in needed.
-A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working. Stop sharing in the dashboard's Ports tab.`
+A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working. Stop sharing in the dashboard's Ports tab.
+With --tcp it prints a public host:port address instead, for anything that does not speak HTTP: game servers such as Minecraft, databases, SSH. Raw TCP carries no token, so anyone who has the address can connect; protect the service itself (a whitelist, a password). Running expose again keeps the same address.`
 
 func expose(args []string) {
-	public := false
+	public, tcp := false, false
 	port := 0
 	for _, a := range args {
 		if a == "-h" || a == "--help" || a == "help" {
@@ -257,6 +258,10 @@ func expose(args []string) {
 			public = true
 			continue
 		}
+		if a == "--tcp" {
+			tcp = true
+			continue
+		}
 		if n, err := strconv.Atoi(a); err == nil {
 			port = n
 		}
@@ -265,10 +270,15 @@ func expose(args []string) {
 		fmt.Fprintln(os.Stderr, exposeUsage)
 		os.Exit(2)
 	}
-	p, err := agent.Expose(port, public)
+	p, err := agent.Expose(api.HostPortRequest{Port: port, Public: public, TCP: tcp})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
+	}
+	if tcp {
+		fmt.Println(p.TCPAddress)
+		fmt.Fprintf(os.Stderr, "Public TCP address: anyone who has it can connect to port %d, so protect the service itself. Clients that assume a default port (Minecraft uses 25565) need the :port part only when it differs.\n", port)
+		return
 	}
 	fmt.Println(p.URL)
 	if public {

@@ -53,6 +53,7 @@ func (s *Server) sandboxView(rec store.SandboxRecord) api.Sandbox {
 	sb := rec.Sandbox
 	for i := range sb.Ports {
 		sb.Ports[i].URL = s.previewURL(sb.ID, sb.Ports[i].Port)
+		sb.Ports[i].TCPAddress = s.tcpAddress(sb.Ports[i].TCPPort)
 	}
 	if sb.Repos == nil {
 		sb.Repos = []string{}
@@ -960,6 +961,9 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 	if req.Port < 1 || req.Port > 65535 {
 		return api.Port{}, failWith(http.StatusBadRequest, "port must be between 1 and 65535")
 	}
+	if req.TCP {
+		return s.hostTCPPort(ctx, rec, req)
+	}
 	if err := s.checkNewSharedPort(ctx, rec, req.Port); err != nil {
 		return api.Port{}, err
 	}
@@ -972,13 +976,49 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 	}
 	s.publishSandbox(rec.ID)
 	s.warmPreviewCertificate(rec.ID, req.Port)
-	p := api.Port{Port: req.Port, Public: req.Public, URL: s.previewURL(rec.ID, req.Port)}
-	if !req.Public {
-		access, err := s.store.PortAccess(ctx, rec.ID, req.Port)
+	return s.sharedPortView(ctx, rec.ID, req.Port)
+}
+
+func (s *Server) hostTCPPort(ctx context.Context, rec store.SandboxRecord, req api.HostPortRequest) (api.Port, error) {
+	if err := s.checkNewTCPPort(ctx, rec, req.Port); err != nil {
+		return api.Port{}, err
+	}
+	if err := s.checkNewSharedPort(ctx, rec, req.Port); err != nil {
+		return api.Port{}, err
+	}
+	if req.Public {
+		if err := s.store.SetPort(ctx, rec.ID, req.Port, true, randomHex(16)); err != nil {
+			return api.Port{}, err
+		}
+	} else if _, err := s.store.AddPrivatePort(ctx, rec.ID, req.Port, randomHex(16)); err != nil {
+		return api.Port{}, err
+	}
+	if _, err := s.assignTCPPort(ctx, rec, req.Port); err != nil {
+		return api.Port{}, err
+	}
+	s.publishSandbox(rec.ID)
+	s.warmPreviewCertificate(rec.ID, req.Port)
+	return s.sharedPortView(ctx, rec.ID, req.Port)
+}
+
+func (s *Server) sharedPortView(ctx context.Context, sandboxID string, port int) (api.Port, error) {
+	ports, err := s.store.Ports(ctx, sandboxID)
+	if err != nil {
+		return api.Port{}, err
+	}
+	i := slices.IndexFunc(ports, func(p api.Port) bool { return p.Port == port })
+	if i < 0 {
+		return api.Port{}, failWith(http.StatusNotFound, "port is not shared")
+	}
+	p := ports[i]
+	p.URL = s.previewURL(sandboxID, port)
+	p.TCPAddress = s.tcpAddress(p.TCPPort)
+	if !p.Public {
+		access, err := s.store.PortAccess(ctx, sandboxID, port)
 		if err != nil {
 			return api.Port{}, err
 		}
-		p.URL = s.signedPreviewURL(rec.ID, req.Port, access.Secret, previewLinkTTLFor(ctx))
+		p.URL = s.signedPreviewURL(sandboxID, port, access.Secret, previewLinkTTLFor(ctx))
 	}
 	return p, nil
 }

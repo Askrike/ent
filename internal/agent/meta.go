@@ -60,9 +60,9 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 	return nil
 }
 
-func Expose(port int, public bool) (api.Port, error) {
+func Expose(req api.HostPortRequest) (api.Port, error) {
 	var p api.Port
-	err := metadata.Request(http.MethodPost, "/v1/ports", api.HostPortRequest{Port: port, Public: public}, &p)
+	err := metadata.Request(http.MethodPost, "/v1/ports", req, &p)
 	return p, err
 }
 

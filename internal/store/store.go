@@ -1002,7 +1002,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 }
 
 func (s *Store) Ports(ctx context.Context, sandboxID string) ([]api.Port, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT port, public FROM ports WHERE sandbox_id = ? ORDER BY port`, sandboxID)
+	rows, err := s.db.QueryContext(ctx, `SELECT port, public, tcp_port FROM ports WHERE sandbox_id = ? ORDER BY port`, sandboxID)
 	if err != nil {
 		return nil, err
 	}
@@ -1011,7 +1011,7 @@ func (s *Store) Ports(ctx context.Context, sandboxID string) ([]api.Port, error)
 	for rows.Next() {
 		var p api.Port
 		var pub int
-		if err := rows.Scan(&p.Port, &pub); err != nil {
+		if err := rows.Scan(&p.Port, &pub, &p.TCPPort); err != nil {
 			return nil, err
 		}
 		p.Public = pub == 1
@@ -1021,7 +1021,7 @@ func (s *Store) Ports(ctx context.Context, sandboxID string) ([]api.Port, error)
 }
 
 func (s *Store) allPorts(ctx context.Context) (map[string][]api.Port, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT sandbox_id, port, public FROM ports ORDER BY port`)
+	rows, err := s.db.QueryContext(ctx, `SELECT sandbox_id, port, public, tcp_port FROM ports ORDER BY port`)
 	if err != nil {
 		return nil, err
 	}
@@ -1031,7 +1031,7 @@ func (s *Store) allPorts(ctx context.Context) (map[string][]api.Port, error) {
 		var id string
 		var p api.Port
 		var pub int
-		if err := rows.Scan(&id, &p.Port, &pub); err != nil {
+		if err := rows.Scan(&id, &p.Port, &pub, &p.TCPPort); err != nil {
 			return nil, err
 		}
 		p.Public = pub == 1
@@ -1061,6 +1061,43 @@ func (s *Store) AddPrivatePort(ctx context.Context, sandboxID string, port int, 
 func (s *Store) DeletePort(ctx context.Context, sandboxID string, port int) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM ports WHERE sandbox_id = ? AND port = ?`, sandboxID, port)
 	return err
+}
+
+var ErrTCPPortsFull = errors.New("every public TCP port is in use")
+
+func (s *Store) AssignTCPPort(ctx context.Context, sandboxID string, port int, choices []int) (int, error) {
+	var current int
+	err := s.db.QueryRowContext(ctx, `SELECT tcp_port FROM ports WHERE sandbox_id = ? AND port = ?`, sandboxID, port).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if current > 0 && slices.Contains(choices, current) {
+		return current, nil
+	}
+	for _, candidate := range choices {
+		res, err := s.db.ExecContext(ctx, `UPDATE ports SET tcp_port = ? WHERE sandbox_id = ? AND port = ? AND NOT EXISTS (SELECT 1 FROM ports AS taken WHERE taken.tcp_port = ?)`, candidate, sandboxID, port, candidate)
+		if err != nil {
+			if isUniqueViolation(err, "ports", "tcp_port") {
+				continue
+			}
+			return 0, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return candidate, nil
+		}
+	}
+	return 0, ErrTCPPortsFull
+}
+
+func (s *Store) TCPTarget(ctx context.Context, tcpPort int) (sandboxID string, port int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT sandbox_id, port FROM ports WHERE tcp_port = ?`, tcpPort).Scan(&sandboxID, &port)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, ErrNotFound
+	}
+	return sandboxID, port, err
 }
 
 type PortAccess struct {
