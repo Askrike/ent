@@ -184,9 +184,12 @@ export const SettingsView = clientEntry(
       slow.delete(key)
     }
 
+    let claudeRefreshOpener: HTMLElement | null = null
+
     async function loadClaudeAccounts(refresh: boolean) {
       let opener = refresh ? focusedElement() : null
-      startBusy('claude-usage')
+      if (refresh) startBusy('claude-usage')
+      else busy.add('claude-usage')
       handle.update()
       try {
         let previousActive = claudeAccounts?.find((account) => account.active)?.id
@@ -201,7 +204,9 @@ export const SettingsView = clientEntry(
       }
       endBusy('claude-usage')
       handle.update()
-      if (opener) refocusIfLost(opener)
+      let refocus = opener ?? claudeRefreshOpener
+      claudeRefreshOpener = null
+      if (refocus) refocusIfLost(refocus)
     }
 
     function mergeClaudeAccounts(next: ClaudeAccount[]) {
@@ -1048,6 +1053,11 @@ export const SettingsView = clientEntry(
                           </span>
                           <button type="button" class="btn btn-sm btn-ghost" disabled={slow.has('claude-usage')} mix={on('click', () => {
                               if (!busy.has('claude-usage')) loadClaudeAccounts(true)
+                              else if (!slow.has('claude-usage')) {
+                                claudeRefreshOpener = focusedElement()
+                                slow.add('claude-usage')
+                                handle.update()
+                              }
                             })}>
                             {slow.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
                             Refresh
