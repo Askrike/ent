@@ -26,6 +26,7 @@ import {
   zonedWallTimeToISO,
   type ScheduleInput,
   scheduledInstant,
+  scheduledInstantFromResult,
   type SuggestInput,
 } from './routine-format.ts'
 import { editable, type TrayItem } from './session-state.ts'
@@ -305,7 +306,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
     if (kind === 'schedule') {
       let input = parseToolInput<ScheduleInput>(event.input)
-      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone)
+      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time)
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
       let waiting = !gone && !done && !expired

@@ -22,6 +22,7 @@ import {
   parseToolInput,
   routineToolKind,
   scheduledInstant,
+  scheduledInstantFromResult,
   suggestionPlace,
   suggestionWhen,
   upsertMessage,
@@ -308,5 +309,27 @@ describe('deliveryProblem', () => {
     assert.equal(deliveryProblem({ status: 'pending', stateDetail: 'starting web' }), '')
     assert.equal(deliveryProblem({ status: 'pending', stateDetail: 'waiting for web to start' }), '')
     assert.equal(deliveryProblem({ status: 'delivering', stateDetail: 'could not start web: x' }), '')
+  })
+})
+
+describe('scheduledInstantFromResult', () => {
+  let text = (when: string, zone: string) => `Scheduled reminder (routine rt_ax8dwjujfx) for ${when}, 1 day 5 hours from now, in ${zone}. At that time ent will send the prompt to this session.`
+
+  it('reads the time the server echoed in the user time zone', () => {
+    assert.equal(scheduledInstantFromResult(text('Sat 19 Dec 09:00 CET (08:00 UTC)', "the user's time zone Europe/Stockholm"), '2026-12-18T02:10:00Z'), '2026-12-19T08:00:00.000Z')
+  })
+
+  it('reads a time given in UTC and an explicit zone', () => {
+    assert.equal(scheduledInstantFromResult(text('Sat 19 Dec 09:00 UTC', 'UTC'), '2026-12-18T02:10:00Z'), '2026-12-19T09:00:00.000Z')
+    assert.equal(scheduledInstantFromResult(text('Fri 18 Dec 20:30 EST (01:30 UTC)', 'the time zone America/New_York'), '2026-12-18T02:10:00Z'), '2026-12-19T01:30:00.000Z')
+  })
+
+  it('rolls over into the next year', () => {
+    assert.equal(scheduledInstantFromResult(text('Fri 1 Jan 09:00 CET (08:00 UTC)', "the user's time zone Europe/Stockholm"), '2026-12-30T10:00:00Z'), '2027-01-01T08:00:00.000Z')
+  })
+
+  it('returns nothing for other text', () => {
+    assert.equal(scheduledInstantFromResult('Created routine rt_abc', '2026-12-18T02:10:00Z'), undefined)
+    assert.equal(scheduledInstantFromResult(undefined, undefined), undefined)
   })
 })

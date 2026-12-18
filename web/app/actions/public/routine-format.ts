@@ -509,6 +509,25 @@ export function scheduledInstant(input: ScheduleInput, fallbackZone: string) {
   return zonedWallTimeToISO(at, input.timezone || fallbackZone) ?? undefined
 }
 
+const echoedMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function scheduledInstantFromResult(text: string | undefined, resultTime: string | undefined) {
+  let match = /\bfor (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) ([A-Z][a-z]{2}) (\d{2}):(\d{2})\b.*?\bin (?:UTC|the (?:user's )?time zone ([A-Za-z0-9_+\-/]+))\./.exec(text ?? '')
+  if (!match) return undefined
+  let [, day, monthName, hour, minute, zone = 'UTC'] = match
+  let month = echoedMonths.indexOf(monthName)
+  if (month < 0) return undefined
+  let reference = Date.parse(resultTime ?? '')
+  if (Number.isNaN(reference)) reference = Date.now()
+  let pad = (value: number | string) => String(value).padStart(2, '0')
+  let year = new Date(reference).getUTCFullYear()
+  for (let candidate of [year, year + 1]) {
+    let instant = zonedWallTimeToISO(`${candidate}-${pad(month + 1)}-${pad(day)}T${hour}:${minute}`, zone)
+    if (instant && Date.parse(instant) >= reference - 86_400_000) return instant
+  }
+  return undefined
+}
+
 export interface SuggestInput {
   name?: string
   confirmed?: boolean
