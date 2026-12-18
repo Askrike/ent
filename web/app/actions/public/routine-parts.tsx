@@ -1120,7 +1120,8 @@ export function NewRoutineDialog(
     pending = false
     handle.update()
     handle.queueTask(() => {
-      if (document.activeElement === document.body || !document.activeElement) document.querySelector<HTMLButtonElement>(`button[form="${formId}"]`)?.focus()
+      let active = document.activeElement
+      if (!active || active === document.body || !active.isConnected) document.querySelector<HTMLButtonElement>(`button[form="${formId}"]`)?.focus()
     })
   }
 

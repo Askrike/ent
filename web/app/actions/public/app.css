@@ -156,6 +156,10 @@ pre,
   outline-offset: 2px;
 }
 
+form[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

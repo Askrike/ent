@@ -255,6 +255,7 @@ export const RoutineView = clientEntry(
     let slowSave = false
     let saveError: string | null = null
     let running = false
+    let formId = `routine-form-${handle.id}`
     let toggling = false
     let duplicateOpen = false
     let movingZone = false
@@ -337,6 +338,7 @@ export const RoutineView = clientEntry(
       saving = false
       slowSave = false
       handle.update()
+      keepFocusInForm()
     }
 
     function zoneDiffers() {
@@ -361,6 +363,14 @@ export const RoutineView = clientEntry(
       draft = draftFromRoutine(routine, ownZone())
       saveError = null
       handle.update()
+      keepFocusInForm()
+    }
+
+    function keepFocusInForm() {
+      handle.queueTask(() => {
+        let active = document.activeElement
+        if (!active || active === document.body || !active.isConnected || active.matches(':disabled')) document.getElementById(formId)?.focus({ preventScroll: true })
+      })
     }
 
     async function runNow() {
@@ -534,6 +544,8 @@ export const RoutineView = clientEntry(
           <div class="routine-column">
             <section class="card" aria-label="Settings">
               <form
+                id={formId}
+                tabIndex={-1}
                 mix={on('submit', (event) => {
                   event.preventDefault()
                   save()
