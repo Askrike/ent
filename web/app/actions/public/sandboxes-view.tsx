@@ -47,6 +47,36 @@ function fleetSummary(sandboxes: Sandbox[]) {
   return running.length === 0 ? counts : `${counts} · ${cpus} vCPU and ${formatMemory(memoryMB)} memory in use`
 }
 
+type NewSandboxOpener = { open: (from?: string) => void }
+
+type NewSandboxHostProps = Omit<Parameters<typeof NewSandboxDialog>[0]['props'], 'open' | 'onClose' | 'initialFrom'> & { opener: NewSandboxOpener }
+
+function NewSandboxHost(handle: Handle<NewSandboxHostProps>) {
+  let open = false
+  let from: string | undefined
+  handle.props.opener.open = (requested) => {
+    open = true
+    from = requested
+    handle.update()
+  }
+
+  function close() {
+    open = false
+    from = undefined
+    handle.update()
+    setTimeout(() =>
+      whenQuietBacksSettle(() => {
+        if (new URL(location.href).searchParams.has('from')) replaceUrl('/sandboxes')
+      }),
+    )
+  }
+
+  return () => {
+    let { opener, ...props } = handle.props
+    return <NewSandboxDialog {...props} open={open} initialFrom={from} onClose={close} />
+  }
+}
+
 export const SandboxesView = clientEntry(
   import.meta.url,
   function SandboxesView(
@@ -56,8 +86,7 @@ export const SandboxesView = clientEntry(
     let shared = [...handle.props.shared].sort(byNewest)
     let workers = handle.props.workers
     let now = handle.props.now
-    let newOpen = false
-    let newFrom: string | undefined
+    let newSandbox: NewSandboxOpener = { open: () => {} }
     let addWorkerOpen = false
     let deleting: Sandbox | null = null
     let stopping: Sandbox | null = null
@@ -77,8 +106,7 @@ export const SandboxesView = clientEntry(
     handle.queueTask(() => {
       let requested = new URL(location.href).searchParams.get('from')
       if (requested) {
-        newFrom = requested
-        newOpen = workers.length > 0
+        if (workers.length > 0) newSandbox.open(requested)
         let arriving = (window as { navigation?: { transition?: { finished: Promise<unknown> } | null } }).navigation?.transition?.finished
         Promise.resolve(arriving)
           .catch(() => {})
@@ -330,10 +358,7 @@ export const SandboxesView = clientEntry(
               class="btn btn-primary"
               disabled={workers.length === 0}
               title={workers.length === 0 ? 'Add a worker first' : undefined}
-              mix={on('click', () => {
-                newOpen = true
-                handle.update()
-              })}
+              mix={on('click', () => newSandbox.open())}
             >
               <Icon name="plus" size={15} />
               New sandbox
@@ -419,10 +444,7 @@ export const SandboxesView = clientEntry(
                     type="button"
                     class="btn btn-primary"
                     disabled={!canCreate}
-                    mix={on('click', () => {
-                      newOpen = true
-                      handle.update()
-                    })}
+                    mix={on('click', () => newSandbox.open())}
                   >
                     <Icon name="plus" size={15} />
                     New sandbox
@@ -459,19 +481,8 @@ export const SandboxesView = clientEntry(
             </section>
           )}
 
-          <NewSandboxDialog
-            open={newOpen}
-            onClose={() => {
-              newOpen = false
-              newFrom = undefined
-              handle.update()
-              setTimeout(() =>
-                whenQuietBacksSettle(() => {
-                  if (new URL(location.href).searchParams.has('from')) replaceUrl('/sandboxes')
-                }),
-              )
-            }}
-            initialFrom={newFrom}
+          <NewSandboxHost
+            opener={newSandbox}
             sizes={sizes}
             customSizes={handle.props.customSizes}
             workers={workers}
