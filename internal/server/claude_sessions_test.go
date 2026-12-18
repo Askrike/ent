@@ -540,11 +540,12 @@ func TestClearingADraftDeletesEveryLineOfIt(t *testing.T) {
 
 func TestBuiltInSlashCommandsShowUpInTheTranscript(t *testing.T) {
 	cases := map[string][]string{
-		`{"type":"system","subtype":"local_command","uuid":"c1","content":"<command-name>/mcp</command-name>\n            <command-message>mcp</command-message>\n            <command-args></command-args>"}`: {"user /mcp"},
-		`{"type":"system","subtype":"local_command","uuid":"c2","content":"<command-name>/model</command-name>\n<command-args>opus</command-args>"}`:                                                           {"user /model opus"},
-		`{"type":"system","subtype":"local_command","uuid":"c3","content":"<local-command-stdout>MCP dialog dismissed</local-command-stdout>"}`:                                                                {"notice MCP dialog dismissed"},
-		`{"type":"system","subtype":"local_command","uuid":"c4","content":"<local-command-stdout>\u001b[1mSet model\u001b[22m to Opus</local-command-stdout>"}`:                                                {"notice Set model to Opus"},
-		`{"type":"system","subtype":"local_command","uuid":"c5","content":"<local-command-stdout></local-command-stdout>"}`:                                                                                    nil,
+		`{"type":"system","subtype":"local_command","uuid":"c1","content":"<command-name>/mcp</command-name>\n            <command-message>mcp</command-message>\n            <command-args></command-args>"}`:                        {"user /mcp"},
+		`{"type":"system","subtype":"local_command","uuid":"c2","content":"<command-name>/model</command-name>\n<command-args>opus</command-args>"}`:                                                                                  {"user /model opus"},
+		`{"type":"system","subtype":"local_command","uuid":"c3","content":"<local-command-stdout>MCP dialog dismissed</local-command-stdout>"}`:                                                                                       {"notice MCP dialog dismissed"},
+		`{"type":"system","subtype":"local_command","uuid":"c4","content":"<local-command-stdout>\u001b[1mSet model\u001b[22m to Opus</local-command-stdout>"}`:                                                                       {"notice Set model to Opus"},
+		`{"type":"system","subtype":"local_command","uuid":"c5","content":"<local-command-stdout></local-command-stdout>"}`:                                                                                                           nil,
+		`{"type":"user","uuid":"c6","rowSource":"local","message":{"role":"user","content":"<local-command-stdout>Set model to ` + "`" + `Sonnet 5.5` + "`" + ` and saved as your default for new sessions</local-command-stdout>"}}`: {"notice Set model to `Sonnet 5.5` and saved as your default for new sessions"},
 	}
 	for raw, want := range cases {
 		var got []string

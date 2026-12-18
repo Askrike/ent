@@ -697,6 +697,10 @@ func localCommandEvent(content json.RawMessage) (api.SessionEvent, bool) {
 	if strings.HasPrefix(trimmed, "<command-name>") {
 		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed), Command: true}, true
 	}
+	return localCommandOutput(trimmed)
+}
+
+func localCommandOutput(trimmed string) (api.SessionEvent, bool) {
 	if m := localCommandOutputPattern.FindStringSubmatch(trimmed); m != nil {
 		if output := strings.TrimSpace(terminalEscapePattern.ReplaceAllString(m[1], "")); output != "" {
 			return api.SessionEvent{Kind: api.SessionNotice, Text: preview(output)}, true
@@ -717,6 +721,8 @@ func userTextEvent(text string) (api.SessionEvent, bool) {
 		return api.SessionEvent{Kind: api.SessionNotice, Text: "Background task finished"}, true
 	case strings.HasPrefix(trimmed, "<command-name>"):
 		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed), Command: true}, true
+	case strings.HasPrefix(trimmed, "<local-command-std"):
+		return localCommandOutput(trimmed)
 	case strings.HasPrefix(trimmed, "<"):
 		return api.SessionEvent{}, false
 	}
