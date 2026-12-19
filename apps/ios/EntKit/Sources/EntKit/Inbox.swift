@@ -6,12 +6,12 @@ public enum SessionActivity: String, Sendable, Hashable {
     public init(_ session: ClaudeSession) {
         if session.archived {
             self = .archived
+        } else if session.running && (!session.signIn.isEmpty || !session.secret.isEmpty || (session.waiting && !session.working)) {
+            self = .needsYou
         } else if session.starting {
             self = .starting
         } else if !session.running {
             self = .stopped
-        } else if !session.signIn.isEmpty || !session.secret.isEmpty || (session.waiting && !session.working) {
-            self = .needsYou
         } else if session.working || (!session.waiting && session.pending > 0) {
             self = .working
         } else {

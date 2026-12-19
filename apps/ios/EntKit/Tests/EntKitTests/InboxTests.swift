@@ -37,6 +37,19 @@ import Testing
         #expect(Inbox.sections([older, newer]).first?.sessions.map(\.id) == ["b", "a"])
     }
 
+    @Test func listsAQuestionClaudeAsksBeforeItStartsUnderNeedsYou() {
+        var asking = ClaudeSession(id: "q", sandboxId: "s", sandboxName: "s", running: true, waiting: true)
+        asking.starting = true
+        asking.waitingFor = "Detected a custom API key"
+        var launching = ClaudeSession(id: "l", sandboxId: "s", sandboxName: "s", running: true, working: true)
+        launching.starting = true
+        #expect(asking.activity == .needsYou)
+        #expect(asking.preview == "Detected a custom API key")
+        #expect(launching.activity == .starting)
+        #expect(Inbox.sections([asking, launching]).map(\.kind) == [.needsYou, .working])
+        #expect(Inbox.badgeCount([asking, launching]) == 1)
+    }
+
     @Test func raisesAlertsOnTransitions() throws {
         let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
         var before = SessionWatch(sessions)
