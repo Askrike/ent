@@ -176,7 +176,7 @@ export function Shell(
           </div>
           <SidebarResizer width={sidebarWidth} />
         </aside>
-        <SessionSwitcher />
+        <SessionSwitcher pages={status.pages} />
         <main class="main" id="content" tabIndex={-1}>
           {children}
         </main>

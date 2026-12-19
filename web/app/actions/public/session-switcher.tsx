@@ -6,7 +6,7 @@ import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './s
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
 import { altLabel, commandModifierLabel, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
-import type { ClaudeSession } from './types.ts'
+import type { ClaudeSession, PageRef } from './types.ts'
 import { Icon } from './icons.tsx'
 import { matchSettings, settingsIndex, type SettingEntry } from './settings-index.ts'
 import { openSetting, tabNames } from './settings-search.tsx'
@@ -131,7 +131,7 @@ function SettingRow(handle: Handle<{ entry: SettingEntry; index: number; selecte
         </span>
         <span class="switcher-body">
           <span class="switcher-title">{entry.label}</span>
-          <span class="switcher-meta">{entry.tab === 'general' ? 'Settings' : `Settings · ${tabNames[entry.tab]}`}</span>
+          <span class="switcher-meta">{entry.tab === 'general' || entry.tab === 'page' ? 'Settings' : `Settings · ${tabNames[entry.tab]}`}</span>
         </span>
       </li>
     )
@@ -150,7 +150,7 @@ const shownSettings = 5
 
 const firstPaintRows = 14
 
-export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwitcher(handle: Handle) {
+export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwitcher(handle: Handle<{ pages?: PageRef[] }>) {
   let paletteOpen = false
   let paletteSessions: ClaudeSession[] = []
   let rowLimit = Infinity
@@ -185,7 +185,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   }
 
   function settingMatches() {
-    return matchSettings(settingsIndex(), query).slice(0, shownSettings)
+    return matchSettings(settingsIndex(handle.props.pages), query).slice(0, shownSettings)
   }
 
   function paletteOptions() {
