@@ -66,6 +66,7 @@ const sessionPagePath = /^\/sandboxes\/[^/]+\/sessions\/[^/]+\/?$/
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
 export const backlogSettleMs = 300
+const sendHoldsBottomMs = 1000
 export const backlogPatienceMs = 2000
 const cardTools = new Set(['login', 'connect', 'secret'])
 const streamDotGraceMs = 1500
@@ -137,6 +138,7 @@ export const SessionView = clientEntry(
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let patienceTimer: ReturnType<typeof setTimeout> | undefined
     let stuck = true
+    let holdBottomUntil = 0
     let unseen = 0
     let renderQueued = false
     let connection: AbortController | null = null
@@ -739,7 +741,7 @@ export const SessionView = clientEntry(
           let past = barChanges(isPastHeader()) ? true : scrolledPast
           let scrolledUp = window.scrollY < lastScrollY
           lastScrollY = window.scrollY
-          let next = restoringTo === undefined && (isAtBottom() || (stuck && (navigating || !scrolledUp)))
+          let next = restoringTo === undefined && (isAtBottom() || (stuck && (navigating || !scrolledUp || Date.now() < holdBottomUntil)))
           if (next === stuck && past === scrolledPast) return
           stuck = next
           scrolledPast = past
@@ -1407,6 +1409,7 @@ export const SessionView = clientEntry(
                 if (!waitsForAnswer && (!log.state.turnOpen || resuming || mode === 'interrupt')) changeLocally({ working: true, archived: false })
                 else changeLocally({ archived: false })
                 stuck = true
+                holdBottomUntil = Date.now() + sendHoldsBottomMs
                 handle.update()
               }}
               onStopping={() => {
