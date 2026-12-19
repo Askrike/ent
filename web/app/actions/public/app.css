@@ -7508,7 +7508,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 
 .prompt-banner-plan {
   margin: 6px 0 2px;
-  padding: 2px 12px;
+  padding: 10px 12px;
   max-height: min(40vh, 420px);
   overflow: auto;
   overscroll-behavior: contain;
@@ -7522,6 +7522,10 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 
 .prompt-banner-plan pre {
   overflow-wrap: normal;
+}
+
+.prompt-banner-plan > :first-child {
+  margin-top: 0;
 }
 
 .prompt-banner.has-plan .prompt-banner-text {

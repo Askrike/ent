@@ -922,7 +922,7 @@ export function PromptBanner(
           <div class="prompt-banner-main">
             <div class="prompt-banner-title">{heading}</div>
             {plan && (
-              <div class="prompt-banner-plan">
+              <div class="prompt-banner-plan md">
                 <Markdown blocks={parseMarkdown(plan)} />
               </div>
             )}
