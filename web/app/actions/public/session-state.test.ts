@@ -126,6 +126,7 @@ describe('message state', () => {
     let state = newTranscriptState()
     assert.deepEqual(messageState({ state, live, message: launched, ahead: false, now }), { kind: 'sending' })
     assert.deepEqual(messageState({ state, live: { ...live, askingBeforeStart: true }, message: launched, ahead: false, now }), { kind: 'sent' })
+    assert.deepEqual(messageState({ state, live: { ...live, permission: true, askingBeforeStart: true }, message: message(), ahead: false, now }), { kind: 'up_next', reason: "Waiting for your answer to Claude's question" })
   })
 
   it('falls back to a new copy of its exact text when the server knows no promptId', () => {

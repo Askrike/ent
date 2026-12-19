@@ -1359,7 +1359,7 @@ export const SessionView = clientEntry(
             ) : (
               <Composer
               target={target}
-              working={working && !live.paused && backlogLoaded && log.state.turnOpen}
+              working={working && !live.paused && backlogLoaded && (log.state.turnOpen || outgoing.some((item) => !item.failed))}
               waiting={waiting}
               queued={trayCount(outbox)}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
@@ -1388,7 +1388,8 @@ export const SessionView = clientEntry(
                   pausedLocally = false
                   changeLocally({ paused: false })
                 }
-                if (!log.state.turnOpen || resuming || mode === 'interrupt') changeLocally({ working: true, archived: false })
+                let waitsForAnswer = waiting && mode !== 'interrupt' && !resuming
+                if (!waitsForAnswer && (!log.state.turnOpen || resuming || mode === 'interrupt')) changeLocally({ working: true, archived: false })
                 else changeLocally({ archived: false })
                 stuck = true
                 handle.update()
