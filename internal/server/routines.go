@@ -423,7 +423,7 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 	if in.Title != nil {
 		title := strings.TrimSpace(*in.Title)
 		if utf8.RuneCountInString(title) > routineTitleLimit {
-			return routineDraft{}, failWith(http.StatusBadRequest, fmt.Sprintf("the name is longer than %d characters", routineTitleLimit))
+			return routineDraft{}, failWith(http.StatusBadRequest, fmt.Sprintf("the title is %d characters, and the most is %d", utf8.RuneCountInString(title), routineTitleLimit))
 		}
 		r.Title = title
 	}
