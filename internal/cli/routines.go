@@ -43,6 +43,9 @@ func sessionStartCmd() *cobra.Command {
 			}
 			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, SubagentModel: subagentModel, Engine: engine, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
 			if err != nil {
+				if wait {
+					stoppedWaiting(ctx, "the session keeps going without you (ent sessions -s "+sb.Name+" lists it)")
+				}
 				return err
 			}
 			return output(s, func() {
@@ -93,6 +96,9 @@ func sessionSendCmd() *cobra.Command {
 			}
 			res, err := c.SendMessage(ctx, firstNonEmpty(s.SandboxName, s.SandboxID), s.ID, req)
 			if err != nil {
+				if wait {
+					stoppedWaiting(ctx, "Claude still answers your message (ent sessions "+s.ID[:8]+" opens the session)")
+				}
 				return err
 			}
 			return output(res, func() {

@@ -1,0 +1,60 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+)
+
+func TestCtrlCWhileWaitingForAReplySaysClaudeStillAnswers(t *testing.T) {
+	loggedOut(t)
+	const sid = "15a38328-e914-4952-894d-5a70414db7a5"
+	released := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/sandboxes/mossy-oak":
+			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "mossy-oak", State: api.SandboxRunning})
+		case strings.HasSuffix(r.URL.Path, "/sessions") && r.Method == http.MethodGet:
+			json.NewEncoder(w).Encode([]api.ClaudeSession{{ID: sid, SandboxID: "sb1", SandboxName: "mossy-oak"}})
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			select {
+			case <-r.Context().Done():
+			case <-released:
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	defer close(released)
+	t.Setenv("ENT_URL", srv.URL)
+	t.Setenv("ENT_SANDBOX_ID", "")
+	t.Setenv("ENT_TOKEN", "ent_test")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	cmd := sessionSendCmd()
+	cmd.SetArgs([]string{"-s", "mossy-oak", "--wait", "15a3", "what is left?"})
+	cmd.SetContext(ctx)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	err = cmd.Execute()
+	w.Close()
+	os.Stderr = stderr
+	out, _ := io.ReadAll(r)
+	if err == nil || !strings.Contains(string(out), "stopped waiting; Claude still answers your message (ent sessions 15a38328 opens the session)") {
+		t.Fatalf("err = %v, stderr:\n%s", err, out)
+	}
+}

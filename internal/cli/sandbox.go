@@ -409,6 +409,12 @@ func rmCmd() *cobra.Command {
 	return cmd
 }
 
+func stoppedWaiting(ctx context.Context, what string) {
+	if ctx.Err() != nil && !jsonOutput {
+		fmt.Fprintf(os.Stderr, "\n%s\n", dim("› stopped waiting; "+what))
+	}
+}
+
 func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noWait bool) error {
 	if noWait {
 		return output(sb, func() {})
@@ -417,9 +423,7 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 	name := sb.Name
 	sb, err := c.WaitForState(ctx, sb.ID, api.SandboxRunning, printTransition(api.SandboxRunning))
 	if err != nil {
-		if ctx.Err() != nil && !jsonOutput {
-			fmt.Fprintf(os.Stderr, "\n%s\n", dim(fmt.Sprintf("› stopped waiting; %s keeps starting without you (ent ls shows it, ent rm %s deletes it)", name, name)))
-		}
+		stoppedWaiting(ctx, fmt.Sprintf("%s keeps starting without you (ent ls shows it, ent rm %s deletes it)", name, name))
 		return err
 	}
 	if sb.Setup != nil {
