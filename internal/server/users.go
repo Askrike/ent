@@ -558,6 +558,13 @@ func validTimezone(name string) bool {
 	return err == nil
 }
 
+func unknownTimezone(name string) string {
+	if len(name) > 64 {
+		name = name[:64]
+	}
+	return fmt.Sprintf("unknown time zone %q: use an IANA name such as Europe/Stockholm or America/New_York", name)
+}
+
 func (s *Server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
 	var req api.TimezoneRequest
 	if err := readJSON(r, &req); err != nil {
@@ -565,7 +572,7 @@ func (s *Server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validTimezone(req.Timezone) {
-		writeError(w, http.StatusBadRequest, "unknown time zone")
+		writeError(w, http.StatusBadRequest, unknownTimezone(req.Timezone))
 		return
 	}
 	user := principalFrom(r.Context()).user

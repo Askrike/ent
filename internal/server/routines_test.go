@@ -238,3 +238,13 @@ func TestEditingAFinishedOnceRoutineKeepsItsPastTime(t *testing.T) {
 		t.Fatalf("moved into the past: %d %s", res.Code, res.Body.String())
 	}
 }
+
+func TestRoutineWithAnUnknownTimeZoneNamesItAndAnExample(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	addSizedSandbox(t, s, alice.ID, "sbwork", "node", api.SandboxStopped)
+	res := callBody(s, "POST", "/api/v1/routines", userToken(t, s, alice), `{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"timezone":"Mars/Base","triggers":[{"kind":"cron","cron":"0 9 * * *"}]}`)
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `unknown time zone \"Mars/Base\": use an IANA name such as Europe/Stockholm`) {
+		t.Fatalf("%d %s", res.Code, res.Body.String())
+	}
+}

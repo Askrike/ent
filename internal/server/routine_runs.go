@@ -625,7 +625,7 @@ func (s *Server) scheduleMessage(ctx context.Context, spec scheduleSpec) (api.Ro
 	loc := s.userLocation(ctx, user.ID)
 	if tz != "" {
 		if !validTimezone(tz) {
-			return api.Routine{}, failWith(http.StatusBadRequest, "unknown time zone")
+			return api.Routine{}, failWith(http.StatusBadRequest, unknownTimezone(tz))
 		}
 		loc = routineLocation(tz)
 	}

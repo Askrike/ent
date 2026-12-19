@@ -14,16 +14,17 @@ type Schedule struct {
 }
 
 type field struct {
+	name     string
 	min, max int
 	names    map[string]int
 }
 
 var (
-	minuteField = field{min: 0, max: 59}
-	hourField   = field{min: 0, max: 23}
-	domField    = field{min: 1, max: 31}
-	monthField  = field{min: 1, max: 12, names: map[string]int{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}}
-	dowField    = field{min: 0, max: 7, names: map[string]int{"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}}
+	minuteField = field{name: "minute", min: 0, max: 59}
+	hourField   = field{name: "hour", min: 0, max: 23}
+	domField    = field{name: "day of the month", min: 1, max: 31}
+	monthField  = field{name: "month", min: 1, max: 12, names: map[string]int{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}}
+	dowField    = field{name: "day of the week", min: 0, max: 7, names: map[string]int{"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}}
 )
 
 var macros = map[string]string{
@@ -134,7 +135,7 @@ func (f field) value(text string) (int, error) {
 	}
 	v, err := strconv.Atoi(text)
 	if err != nil || v < f.min || v > f.max {
-		return 0, fmt.Errorf("%q is not between %d and %d", text, f.min, f.max)
+		return 0, fmt.Errorf("the %s %q is not between %d and %d", f.name, text, f.min, f.max)
 	}
 	return v, nil
 }

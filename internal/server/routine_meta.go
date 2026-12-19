@@ -318,7 +318,7 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		tz = s.userLocation(ctx, rec.UserID).String()
 	}
 	if !validTimezone(tz) {
-		writeError(w, http.StatusBadRequest, "unknown time zone")
+		writeError(w, http.StatusBadRequest, unknownTimezone(tz))
 		return
 	}
 	loc := routineLocation(tz)

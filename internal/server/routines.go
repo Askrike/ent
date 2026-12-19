@@ -445,7 +445,7 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 	}
 	if in.Timezone != nil {
 		if !validTimezone(*in.Timezone) {
-			return routineDraft{}, failWith(http.StatusBadRequest, "unknown time zone")
+			return routineDraft{}, failWith(http.StatusBadRequest, unknownTimezone(*in.Timezone))
 		}
 		r.Timezone = *in.Timezone
 	}

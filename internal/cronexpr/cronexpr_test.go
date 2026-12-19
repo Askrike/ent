@@ -41,6 +41,17 @@ func TestParseErrors(t *testing.T) {
 	}
 }
 
+func TestParseErrorsNameTheField(t *testing.T) {
+	for expr, want := range map[string]string{
+		"61 * * * *": `the minute "61" is not between 0 and 59`,
+		"0 9 * * 8":  `the day of the week "8" is not between 0 and 7`,
+	} {
+		if _, err := Parse(expr); err == nil || err.Error() != want {
+			t.Errorf("%q: got %v, want %q", expr, err, want)
+		}
+	}
+}
+
 func TestBetween(t *testing.T) {
 	s, _ := Parse("*/15 * * * *")
 	from := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
