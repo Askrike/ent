@@ -225,7 +225,11 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return unreachable(ctx, c.URL, err)
+		failure := unreachable(ctx, c.URL, err)
+		if lost, ok := failure.(*UnreachableError); ok {
+			lost.MaybeDone = requestMayHaveArrived(method, err)
+		}
+		return failure
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -743,8 +747,9 @@ func (c *Client) LeaveSandbox(ctx context.Context, sandbox string) error {
 }
 
 type UnreachableError struct {
-	URL string
-	Err error
+	URL       string
+	Err       error
+	MaybeDone bool
 }
 
 func (e *UnreachableError) Error() string {
@@ -752,7 +757,26 @@ func (e *UnreachableError) Error() string {
 	if errors.As(e.Err, &dns) && dns.IsNotFound {
 		return fmt.Sprintf("there is no server at %s: check the address, it is the one your ent dashboard opens at", e.URL)
 	}
+	if e.MaybeDone {
+		return fmt.Sprintf("lost the connection to %s before it answered (%s): the server may be restarting and may already have done this, so check before you try again", e.URL, unreachableCause(e.Err))
+	}
 	return fmt.Sprintf("could not reach %s (%s): check your internet connection; if it works, the server may be restarting, so try again in a minute", e.URL, unreachableCause(e.Err))
+}
+
+func requestMayHaveArrived(method string, err error) bool {
+	if method == http.MethodGet || method == http.MethodHead {
+		return false
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return false
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return false
+	}
+	cause := err.Error()
+	return !strings.Contains(cause, "connection refused") && !strings.Contains(cause, "certificate") && !strings.Contains(cause, "network is unreachable") && !strings.Contains(cause, "no route to host")
 }
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
