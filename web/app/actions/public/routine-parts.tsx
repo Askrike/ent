@@ -1067,9 +1067,9 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
           <span class="label">Name</span>
           <input
             class="input"
-            value={draft.titleTouched ? draft.title : titleFromPrompt(draft.prompt)}
+            value={draft.titleTouched ? draft.title : ''}
             maxLength={80}
-            placeholder="Named after what Claude should do"
+            placeholder={titleFromPrompt(draft.prompt) || 'Named after what Claude should do'}
             autocomplete="off"
             mix={on('input', (event) => {
               draft.title = event.currentTarget.value
