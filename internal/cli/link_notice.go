@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/term"
@@ -60,9 +63,34 @@ func (n *linkNotice) show() {
 }
 
 func linkLostBanner(sandbox string, cols int) string {
-	text := clip(" lost the connection to "+sandbox+", reconnecting… what you type is kept ", max(cols-1, 1))
+	text := clip(" lost the connection to "+sandbox+", reconnecting… what you type is kept · ctrl-c leaves ", max(cols-1, 1))
 	return "\x1b7\x1b[1;1H\x1b[2K\x1b[7m" + text + "\x1b[0m\x1b8"
 }
+
+func (n *linkNotice) down() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.shown && !n.stopped
+}
+
+type leaveWhileDown struct {
+	r      io.Reader
+	notice *linkNotice
+	leave  func()
+	left   atomic.Bool
+}
+
+func (l *leaveWhileDown) Read(p []byte) (int, error) {
+	n, err := l.r.Read(p)
+	if n > 0 && l.notice.down() && bytes.IndexByte(p[:n], ctrlC) >= 0 {
+		l.left.Store(true)
+		l.leave()
+		return 0, io.EOF
+	}
+	return n, err
+}
+
+const ctrlC = 0x03
 
 func (n *linkNotice) redraw() {
 	cols, rows, err := term.GetSize(int(os.Stdout.Fd()))

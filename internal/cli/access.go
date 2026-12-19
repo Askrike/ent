@@ -43,7 +43,13 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 	if err != nil {
 		return -1, err
 	}
-	defer conn.Close()
+	var stdin *leaveWhileDown
+	defer func() {
+		if stdin == nil || !stdin.left.Load() {
+			conn.Close()
+		}
+	}()
+	restore := func() {}
 	eio := agentproto.ExecIO{Stdout: os.Stdout, Stderr: os.Stderr}
 	if onTerminal {
 		ex.TTY = true
@@ -56,7 +62,8 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 		}
 		state, err := term.MakeRaw(int(os.Stdin.Fd()))
 		if err == nil {
-			defer term.Restore(int(os.Stdin.Fd()), state)
+			restore = func() { term.Restore(int(os.Stdin.Fd()), state) }
+			defer restore()
 		}
 		winch, stopWatching := watchTerminalResize()
 		defer stopWatching()
@@ -71,7 +78,8 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 			}
 		}()
 		eio.Resize = resize
-		eio.Stdin = os.Stdin
+		stdin = &leaveWhileDown{r: os.Stdin, notice: notice, leave: func() { go conn.Close() }}
+		eio.Stdin = stdin
 	} else if !stdinTTY {
 		eio.Stdin = os.Stdin
 	}
@@ -79,8 +87,17 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 		<-ctx.Done()
 		conn.Close()
 	}()
-	return agentproto.RunExec(conn, ex, eio)
+	code, err := agentproto.RunExec(conn, ex, eio)
+	if stdin != nil && stdin.left.Load() {
+		restore()
+		leaveRemoteScreen()
+		info("left while the connection to %s was down; what runs there keeps running", sandbox)
+		return interruptedExitCode, errLeftWhileDown
+	}
+	return code, err
 }
+
+var errLeftWhileDown = errors.New("left while the connection was down")
 
 const maxReattaches = 5
 

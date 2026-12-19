@@ -422,6 +422,10 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		stopWatching := watchLogins(ctx, c, sandbox, terminal)
 		followed, stopFollowing := followSession(ctx, c, sandbox, id)
 		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id)), Env: terminalEnv(terminal)})
+		if errors.Is(err, errLeftWhileDown) {
+			info("back in with %s", bold(backInCommand(sandbox, followed.ID())))
+			return err
+		}
 		stopFollowing()
 		stopWatching()
 		target := tmuxSessionName(id)
@@ -495,6 +499,10 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	stopWatching := watchLogins(ctx, c, sandbox, terminal)
 	followed, stopFollowing := followSession(ctx, c, sandbox, s.ID)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
+	if errors.Is(err, errLeftWhileDown) {
+		info("back in with %s", bold(backInCommand(sandbox, followed.ID())))
+		return err
+	}
 	stopFollowing()
 	stopWatching()
 	s.ID = followed.ID()

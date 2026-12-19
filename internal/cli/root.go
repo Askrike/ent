@@ -59,7 +59,7 @@ func Execute() int {
 		if errors.As(err, &ee) {
 			return int(ee)
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, errLeftWhileDown) {
 			return interruptedExitCode
 		}
 		if errors.Is(err, errPickCancelled) {
