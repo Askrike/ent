@@ -1243,7 +1243,7 @@ export const SettingsView = clientEntry(
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo">
-                      <Icon name="asterisk" size={20} />
+                      <Icon name="sparkles" size={20} />
                     </div>
                     <div class="spacer">
                       <h2 class="integration-title" id="session-model-title">Session model</h2>
@@ -1285,7 +1285,7 @@ export const SettingsView = clientEntry(
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo">
-                      <Icon name="clock" size={20} />
+                      <Icon name="stop" size={20} />
                     </div>
                     <div class="spacer">
                       <h2 class="integration-title" id="auto-stop-title">Auto-stop</h2>
