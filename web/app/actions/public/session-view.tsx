@@ -943,6 +943,7 @@ export const SessionView = clientEntry(
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
       let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
+      let turnShown = !backlogLoaded || log.state.turnOpen || handingOver
       let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
@@ -1302,7 +1303,7 @@ export const SessionView = clientEntry(
             {sandboxRunning && !session.running && !working && !waiting && backlogSettled && locals.length === 0 && outgoing.length === 0 && outbox.tray.length === 0 && endsUnfinished(log.events) && (
               <div class="transcript-notice">Claude stopped before finishing this turn. Send a message to pick it up again.</div>
             )}
-            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && turnShown && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />
