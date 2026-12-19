@@ -528,6 +528,20 @@ func joinToken(flag string, stdin io.Reader) (string, error) {
 	return strings.TrimSpace(os.Getenv("ENT_JOIN_TOKEN")), nil
 }
 
+func envToSet(args []string, read func(prompt string) (string, error)) (map[string]string, error) {
+	if len(args) != 1 || strings.Contains(args[0], "=") {
+		return parseEnv(args)
+	}
+	value, err := read(fmt.Sprintf("Value for %s (not shown): ", args[0]))
+	if errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("no value for %[1]s: type it, pipe it in, or give %[1]s=VALUE", args[0])
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the value of %s: %w", args[0], err)
+	}
+	return map[string]string{args[0]: value}, nil
+}
+
 func readSecret(prompt string) (string, error) {
 	if isTTY(os.Stdin) {
 		fmt.Fprint(os.Stderr, prompt)
@@ -699,14 +713,15 @@ func envCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set KEY=VALUE...",
 		Short:   "Add or change variables (secret unless --plain)",
-		Example: "  ent env set OPENAI_API_KEY=sk-...\n  ent env set --plain NODE_ENV=development",
+		Long:    "Add or change variables (secret unless --plain). Give only KEY to type the value without echo, or pipe it in, so it stays out of your shell history.",
+		Example: "  ent env set OPENAI_API_KEY\n  ent env set OPENAI_API_KEY=sk-...\n  ent env set --plain NODE_ENV=development",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			vars, err := parseEnv(args)
+			vars, err := envToSet(args, readSecret)
 			if err != nil {
 				return err
 			}
