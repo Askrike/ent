@@ -435,6 +435,11 @@ struct NewRoutineView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var promptFocused: Bool
 
+    private var namePlaceholder: String {
+        let suggested = RoutineDraft.titleFromPrompt(draft.prompt)
+        return suggested.isEmpty ? "Named after what Claude should do" : suggested
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -443,7 +448,7 @@ struct NewRoutineView: View {
                         .lineLimit(3...10)
                         .focused($promptFocused)
                         .accessibilityIdentifier("routinePrompt")
-                    TextField("Name (optional)", text: $draft.title)
+                    TextField(namePlaceholder, text: $draft.title)
                 }
                 Section("When") {
                     Picker("Repeat", selection: $draft.repeatRule) {
