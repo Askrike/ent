@@ -328,8 +328,9 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
       let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time)
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
-      let waiting = !gone && !done && !expired
-      let tone = gone ? 'muted' : done ? 'success' : expired ? 'warn' : 'accent'
+      let unsettledPast = state === 'loading' && !routine && !!at && Date.parse(at) <= now
+      let waiting = !gone && !done && !expired && !unsettledPast
+      let tone = gone ? 'muted' : done ? 'success' : expired ? 'warn' : unsettledPast ? undefined : 'accent'
       let label = gone ? 'Reminder cancelled' : done ? 'Reminder delivered' : expired ? 'Reminder expired' : 'Reminder'
       return (
         <div class="routine-card" data-tone={tone}>
