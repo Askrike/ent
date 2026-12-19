@@ -5,7 +5,7 @@ import { Icon } from './icons.tsx'
 import { matchSettings, normalizeQuery, settingsIndex, textMatches, type SettingEntry } from './settings-index.ts'
 import type { PageRef } from './types.ts'
 
-const tabNames: Record<SettingEntry['tab'], string> = {
+export const tabNames: Record<SettingEntry['tab'], string> = {
   general: 'General',
   passwords: 'Password manager',
   apps: 'Apps',
@@ -31,7 +31,7 @@ function firstShownSection() {
   return document.querySelector<HTMLElement>('.settings-layout .settings-section[id]:not([hidden])')
 }
 
-function open(entry: SettingEntry) {
+export function openSetting(entry: SettingEntry) {
   let [path, hash] = entry.href.split('#')
   if (hash && location.pathname === path) {
     document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -77,7 +77,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
       }
     }
     let first = matches()[0]
-    if (first) open(first)
+    if (first) openSetting(first)
   }
 
   handle.queueTask(() => {
@@ -139,7 +139,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
                 href={entry.href}
                 mix={on('click', (event) => {
                   event.preventDefault()
-                  open(entry)
+                  openSetting(entry)
                 })}
               >
                 <Icon name={entry.icon} size={13} />

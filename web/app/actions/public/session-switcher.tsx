@@ -7,6 +7,9 @@ import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
 import { altLabel, commandModifierLabel, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
+import { Icon } from './icons.tsx'
+import { matchSettings, settingsIndex, type SettingEntry } from './settings-index.ts'
+import { openSetting, tabNames } from './settings-search.tsx'
 
 const numberedRows = 9
 
@@ -105,6 +108,45 @@ function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; sele
   }
 }
 
+function SettingRow(handle: Handle<{ entry: SettingEntry; index: number; selected: boolean; onPick: () => void; onHover: () => void }>) {
+  return () => {
+    let { entry, index, selected, onPick, onHover } = handle.props
+    return (
+      <li
+        class="switcher-row switcher-setting"
+        role="option"
+        id={`switcher-row-${index}`}
+        aria-selected={selected ? 'true' : 'false'}
+        mix={[
+          on('mousedown', (event) => event.preventDefault()),
+          on('click', onPick),
+          on('mousemove', () => {
+            if (!selected) onHover()
+          }),
+        ]}
+      >
+        <span class="switcher-status">
+          <Icon name={entry.icon} size={14} />
+        </span>
+        <span class="switcher-body">
+          <span class="switcher-title">{entry.label}</span>
+          <span class="switcher-meta">{entry.tab === 'general' ? 'Settings' : `Settings · ${tabNames[entry.tab]}`}</span>
+        </span>
+      </li>
+    )
+  }
+}
+
+function settingsLabel() {
+  return (
+    <li key="settings" class="switcher-section" role="presentation">
+      Settings
+    </li>
+  )
+}
+
+const shownSettings = 5
+
 const firstPaintRows = 14
 
 export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwitcher(handle: Handle) {
@@ -139,6 +181,31 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
 
   function filtered() {
     return paletteResults().rows
+  }
+
+  function settingMatches() {
+    return matchSettings(settingsIndex(), query).slice(0, shownSettings)
+  }
+
+  function optionCount() {
+    return filtered().length + settingMatches().length
+  }
+
+  function searchClaude() {
+    if (settingMatches().length > 0 && filtered().length === 0) claude.reset()
+    else claude.search(query)
+  }
+
+  function pickSetting(entry: SettingEntry | undefined) {
+    if (!entry) return
+    closePalette()
+    openSetting(entry)
+  }
+
+  function pickSelected() {
+    let sessions = filtered()
+    if (selected < sessions.length) pick(sessions[selected])
+    else pickSetting(settingMatches()[selected - sessions.length])
   }
 
   function cycleResults() {
@@ -191,7 +258,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
 
   function moveSelection(step: number) {
     rowLimit = Infinity
-    let count = filtered().length
+    let count = optionCount()
     if (count === 0) return
     selected = (selected + step + count) % count
     handle.update()
@@ -376,7 +443,9 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   return () => {
     let palette = paletteOpen ? paletteResults() : { rows: [], suggestedFrom: -1 }
     let rows = palette.rows.slice(0, rowLimit)
-    if (selected >= rows.length) selected = Math.max(0, rows.length - 1)
+    let settings = paletteOpen ? settingMatches() : []
+    let options = rows.length + settings.length
+    if (selected >= options) selected = Math.max(0, options - 1)
     let cycle = cycling ? cycleResults() : { rows: [], suggestedFrom: -1 }
     if (cycleIndex >= cycle.rows.length) cycleIndex = Math.max(0, cycle.rows.length - 1)
     return (
@@ -404,12 +473,12 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
               <input
                 class="switcher-search"
                 type="text"
-                placeholder="Jump to a session…"
-                aria-label="Search sessions"
+                placeholder="Jump to a session or setting…"
+                aria-label="Search sessions and settings"
                 role="combobox"
                 aria-expanded="true"
                 aria-controls="switcher-list"
-                aria-activedescendant={rows.length > 0 ? `switcher-row-${selected}` : undefined}
+                aria-activedescendant={options > 0 ? `switcher-row-${selected}` : undefined}
                 autocomplete="off"
                 spellcheck={false}
                 value={query}
@@ -417,7 +486,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   on('input', (event) => {
                     query = event.currentTarget.value
                     selected = 0
-                    claude.search(query)
+                    searchClaude()
                     handle.update()
                   }),
                   on('keydown', (event) => {
@@ -429,14 +498,14 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                       moveSelection(-1)
                     } else if (event.key === 'Enter') {
                       event.preventDefault()
-                      pick(rows[selected])
+                      pickSelected()
                     }
                   }),
                 ]}
               />
-              {rows.length === 0 ? (
+              {options === 0 ? (
                 claude.status !== 'asking' || !query.trim() ? (
-                  <p class="switcher-empty">{query.trim() ? 'No sessions match.' : 'No other sessions yet.'}</p>
+                  <p class="switcher-empty">{query.trim() ? 'No sessions or settings match.' : 'No other sessions yet.'}</p>
                 ) : null
               ) : (
                 <ul
@@ -463,6 +532,21 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                       }}
                     />,
                   ])}
+                  {settings.length > 0 && settingsLabel()}
+                  {settings.map((entry, offset) => (
+                    <SettingRow
+                      key={`setting-${entry.href}`}
+                      entry={entry}
+                      index={rows.length + offset}
+                      selected={rows.length + offset === selected}
+                      onPick={() => pickSetting(entry)}
+                      onHover={() => {
+                        if (selected === rows.length + offset) return
+                        selected = rows.length + offset
+                        handle.update()
+                      }}
+                    />
+                  ))}
                 </ul>
               )}
               <ClaudeSearchNote search={claude} query={query} />
