@@ -30,7 +30,7 @@ var (
 	promptOptionPattern   = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
 	promptChoicePattern   = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
 	promptClosesPattern   = regexp.MustCompile(`Closes in (\d+)s`)
-	promptFooterPattern   = regexp.MustCompile(`\b(Enter|Esc) to [a-z]|\besc to (cancel|close)\b`)
+	promptFooterPattern   = regexp.MustCompile(`\b(Enter|Esc) to [a-z]|\besc to (cancel|close|reject)\b|\benter to confirm\b`)
 	promptFieldPattern    = regexp.MustCompile(`^\s*>(\s|$)`)
 	promptLinkPattern     = regexp.MustCompile(`https?://\S+`)
 	promptProblemPattern  = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)

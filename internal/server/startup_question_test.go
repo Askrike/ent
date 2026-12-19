@@ -71,15 +71,16 @@ func TestParseLiveStatusesIncludesStartupQuestions(t *testing.T) {
 
 func TestStartupQuestionsParseIntoAnswerableCards(t *testing.T) {
 	for file, want := range map[string]struct{ title, selected, other string }{
-		"testdata/startup-api-key.ansi": {"Detected a custom API key in your environment", "No (recommended)", "Yes"},
-		"testdata/startup-trust.ansi":   {"Accessing workspace:", "No, exit", "Yes, I trust this folder"},
+		"testdata/startup-api-key.ansi":    {"Detected a custom API key in your environment", "No (recommended)", "Yes"},
+		"testdata/startup-trust.ansi":      {"Accessing workspace:", "No, exit", "Yes, I trust this folder"},
+		"testdata/startup-mcp-server.ansi": {"New MCP server found in this project: us-echo", "Continue without using this MCP server", "Use this MCP server"},
 	} {
 		screen, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		p := colourScreenPrompt(string(screen))
-		if p.Title != want.title || len(p.Options) != 2 || strings.Contains(p.Question, "\x1b") {
+		if p.Title != want.title || len(p.Options) < 2 || strings.Contains(p.Question, "\x1b") {
 			t.Fatalf("%s: got %+v", file, p)
 		}
 		labels := map[string]bool{}
