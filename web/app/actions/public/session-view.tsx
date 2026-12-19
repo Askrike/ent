@@ -615,10 +615,15 @@ export const SessionView = clientEntry(
       if (acting) return
       acting = action
       handle.update()
+      let neverStarted = action === 'archive' && Boolean(session.starting) && !session.lastPrompt && !session.lastMessage
       let ok = await runSessionAction(session, action)
       acting = null
       if (ok && action === 'delete') {
         location.href = '/sessions'
+        return
+      }
+      if (ok && neverStarted) {
+        navigate('/sessions')
         return
       }
       if (ok) changeLocally({ archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) })
