@@ -1375,6 +1375,7 @@ export const SessionView = clientEntry(
               onFailed={(key, problem) => {
                 let local = locals.find((candidate) => candidate.key === key)
                 if (local) local.failed = problem
+                if (!log.state.turnOpen && locals.every((candidate) => candidate.failed)) changeLocally({ working: false })
                 scheduleRender()
               }}
               onSubmit={(text, mode, key) => {
