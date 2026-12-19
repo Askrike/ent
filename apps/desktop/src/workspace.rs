@@ -1060,6 +1060,7 @@ impl Workspace {
             let store = self.store.read(cx);
             palette.read(cx).items().iter().map(|item| match &item.command {
                 Command::OpenSetting(label) => crate::settings_page::SEARCHABLE.iter().find(|(l, _)| l == label).map(|(_, words)| words.to_string()).unwrap_or_default(),
+                Command::OpenPage(page_ref) => page_ref.keywords.join(" ").to_lowercase(),
                 Command::OpenSession(a, b) | Command::RestoreSession(a, b) => store
                     .session(a, b)
                     .map(|s| format!("{} {} {}", crate::plain::plain_text(&s.last_message), crate::inbox::prompt_summary(&s.last_prompt), s.cwd))
@@ -1098,7 +1099,7 @@ impl Workspace {
             items.push(item("Command", "Templates".into(), String::new(), None, Command::Templates));
             items.push(item("Command", "Settings".into(), String::new(), Some("secondary-,"), Command::Settings));
             for page_ref in &store.ext_pages {
-                items.push(item("Command", page_ref.title.clone(), "in Settings".into(), None, Command::OpenPage(page_ref.clone())));
+                items.push(item("Command", page_ref.title.clone(), "Settings".into(), None, Command::OpenPage(page_ref.clone())));
             }
             items.push(item("Command", "Jump to what needs you".into(), String::new(), Some("secondary-j"), Command::NextAttention));
             if let Route::Session(sandbox_id, session_id) = &self.route {

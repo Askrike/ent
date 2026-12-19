@@ -83,8 +83,8 @@ const SECTIONS: [(&str, Glyph); 12] = [
     ("Claude Code", Glyph::Asterisk),
     ("Time zone", Glyph::Clock),
     ("Notifications", Glyph::Bell),
-    ("Session model", Glyph::Asterisk),
-    ("Auto-stop", Glyph::Clock),
+    ("Session model", Glyph::Sparkles),
+    ("Auto-stop", Glyph::Stop),
     ("ent in sandboxes", Glyph::Sandbox),
     ("Session search", Glyph::Search),
     ("Git identity", Glyph::Branch),
@@ -140,6 +140,7 @@ pub struct SettingsPage {
     pub scroll: ScrollHandle,
     pub section_count: usize,
     pending_section: Option<String>,
+    failure_title: Option<String>,
     pub confirm_focus: FocusHandle,
     pub menu_focus: FocusHandle,
     pub now: i64,
@@ -232,19 +233,68 @@ fn starts_a_word(text: &str, query: &str) -> bool {
     text.starts_with(query) || text.contains(&format!(" {query}")) || text.contains(&format!("-{query}"))
 }
 
-pub fn matching_settings(query: &str, labels: &[String]) -> Option<Vec<String>> {
-    let query = query.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+fn normalized_query(query: &str) -> String {
+    query.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn setting_keywords(label: &str, pages: &[(String, String)]) -> String {
+    SEARCHABLE
+        .iter()
+        .find(|(l, _)| *l == label)
+        .map(|(_, words)| words.to_string())
+        .or_else(|| pages.iter().find(|(title, _)| title == label).map(|(_, words)| words.clone()))
+        .unwrap_or_default()
+}
+
+pub fn matching_settings(query: &str, labels: &[String], pages: &[(String, String)]) -> Option<Vec<String>> {
+    let query = normalized_query(query);
     if query.is_empty() {
         return None;
     }
-    let keywords = |label: &str| SEARCHABLE.iter().find(|(l, _)| *l == label).map(|(_, words)| *words).unwrap_or("");
     let mut names: Vec<String> = labels.to_vec();
-    for (tab, _) in SEARCHABLE.iter().filter(|(l, _)| *l == "Password manager" || *l == "Apps") {
-        if !names.iter().any(|n| n == tab) {
-            names.push(tab.to_string());
+    let others = SEARCHABLE.iter().filter(|(l, _)| *l == "Password manager" || *l == "Apps").map(|(l, _)| l.to_string()).chain(pages.iter().map(|(title, _)| title.clone()));
+    for other in others {
+        if !names.contains(&other) {
+            names.push(other);
         }
     }
-    Some(names.into_iter().filter(|label| starts_a_word(label, &query) || starts_a_word(keywords(label), &query)).collect())
+    Some(names.into_iter().filter(|label| starts_a_word(label, &query) || starts_a_word(&setting_keywords(label, pages), &query)).collect())
+}
+
+pub fn best_setting(query: &str, found: &[String]) -> Option<String> {
+    let query = normalized_query(query);
+    let rank = |label: &str| {
+        let words: Vec<String> = label.to_lowercase().split(|c: char| c.is_whitespace() || c == '-').map(str::to_string).collect();
+        if label.to_lowercase() == query || words.iter().any(|w| *w == query) {
+            0
+        } else if starts_a_word(label, &query) {
+            1
+        } else {
+            2
+        }
+    };
+    found.iter().enumerate().min_by_key(|(i, label)| (rank(label), *i)).map(|(_, label)| label.clone())
+}
+
+fn task_failure(key: &str) -> &'static str {
+    match key {
+        "claude" => "Could not connect Claude",
+        "claude-account" => "Could not change the Claude account",
+        "github" => "Could not connect GitHub",
+        "env" => "Could not save the variable",
+        "tokens" => "Could not create the token",
+        _ => "Could not save the setting",
+    }
+}
+
+fn failed_confirm_title(question: &str) -> String {
+    let asked = question.trim();
+    let asked = asked.strip_suffix('?').unwrap_or(asked);
+    let mut chars = asked.chars();
+    match chars.next() {
+        Some(first) => format!("Could not {}{}", first.to_lowercase(), chars.as_str()),
+        None => "Could not do that".to_string(),
+    }
 }
 
 fn valid_env_key(key: &str) -> bool {
@@ -288,7 +338,7 @@ impl SettingsPage {
         subscriptions.push(submit(cx, window, &inputs.claude_label, Self::save_claude_label));
         subscriptions.push(submit(cx, window, &inputs.login_search, |_, _, cx| cx.notify()));
         subscriptions.push(submit(cx, window, &inputs.apps_search, |_, _, cx| cx.notify()));
-        subscriptions.push(submit(cx, window, &inputs.settings_search, |_, _, cx| cx.notify()));
+        subscriptions.push(submit(cx, window, &inputs.settings_search, Self::jump_to_best_setting));
         subscriptions.push(submit(cx, window, &inputs.app_account, Self::submit_app_account));
         subscriptions.push(submit(cx, window, &inputs.app_key, Self::submit_app_key));
         for entity in [inputs.claude_label.clone(), inputs.apps_search.clone(), inputs.settings_search.clone()] {
@@ -310,6 +360,9 @@ impl SettingsPage {
             }
             if window.is_window_active() && this.tab == SettingsTab::General {
                 this.reload_env_and_tokens(window, cx);
+                if this.repos_error.is_some() && this.integrations.as_ref().is_some_and(|i| i.github.installed) {
+                    this.load_repos(window, cx);
+                }
             }
         }));
         let mut page = Self {
@@ -338,6 +391,7 @@ impl SettingsPage {
             scroll: ScrollHandle::new(),
             section_count: 0,
             pending_section: None,
+            failure_title: None,
             confirm_focus: cx.focus_handle(),
             menu_focus: cx.focus_handle(),
             now: crate::time::now(),
@@ -392,6 +446,7 @@ impl SettingsPage {
     ) {
         let client = self.client(cx);
         let key = key.map(str::to_string);
+        let failure_title = self.failure_title.take().unwrap_or_else(|| "Something went wrong".to_string());
         if let Some(key) = &key {
             self.busy.insert(key.clone());
             self.errors.remove(key);
@@ -413,9 +468,9 @@ impl SettingsPage {
                     Ok(value) => done(this, value, window, cx),
                     Err(error) => match &key {
                         Some(key) => {
-                            this.errors.insert(key.clone(), error.message);
+                            this.errors.insert(key.clone(), api::failure_message(task_failure(key), &error));
                         }
-                        None => this.toast_error("Something went wrong", error.message, cx),
+                        None => this.toast_error(failure_title, error.message, cx),
                     },
                 }
                 cx.notify();
@@ -546,6 +601,40 @@ impl SettingsPage {
         cx.notify();
     }
 
+    fn page_keywords(&self, cx: &App) -> Vec<(String, String)> {
+        self.store.read(cx).ext_pages.iter().map(|p| (p.title.clone(), p.keywords.join(" ").to_lowercase())).collect()
+    }
+
+    fn open_other_setting(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match label {
+            "Password manager" => self.set_tab(SettingsTab::Passwords, window, cx),
+            "Apps" => self.set_tab(SettingsTab::Apps, window, cx),
+            title => {
+                if let Some(page_ref) = self.store.read(cx).ext_pages.iter().find(|p| p.title == title).cloned() {
+                    self.workspace.update(cx, |workspace, cx| workspace.open_ext_page(page_ref, window, cx)).ok();
+                }
+            }
+        }
+    }
+
+    fn jump_to_best_setting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.inputs.settings_search.read(cx).text().to_string();
+        let pages = self.page_keywords(cx);
+        let mut labels: Vec<String> = vec!["Account".to_string()];
+        labels.extend(self.store.read(cx).settings_links.iter().map(|l| l.label.clone()));
+        labels.extend(SECTIONS.iter().skip(1).map(|(label, _)| label.to_string()));
+        labels.push("This app".into());
+        let Some(found) = matching_settings(&query, &labels, &pages) else { return };
+        let Some(best) = best_setting(&query, &found) else { return };
+        window.blur(cx);
+        if labels.contains(&best) {
+            self.pending_section = Some(best);
+            cx.notify();
+        } else {
+            self.open_other_setting(&best, window, cx);
+        }
+    }
+
     pub fn show_section(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
         match label {
             "Password manager" => self.set_tab(SettingsTab::Passwords, window, cx),
@@ -567,7 +656,11 @@ impl SettingsPage {
             this.update(cx, |this, cx| {
                 match result {
                     Some(Ok(repos)) => this.repos = Some(repos),
-                    Some(Err(error)) => this.repos_error = Some(error.message),
+                    Some(Err(error)) if this.repos.is_none() => {
+                        let failure = api::failure_message("Could not load your repositories", &error);
+                        this.repos_error = Some(format!("{}. Press Refresh to try again.", failure.trim_end_matches('.')));
+                    }
+                    Some(Err(_)) => {}
                     None => {}
                 }
                 cx.notify();
@@ -580,13 +673,14 @@ impl SettingsPage {
     pub fn load_claude_accounts(&mut self, refresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         let path = if refresh { "/api/v1/integrations/claude/accounts?refresh=1" } else { "/api/v1/integrations/claude/accounts" };
         let previous = self.accounts.as_ref().and_then(|a| a.iter().find(|a| a.active).map(|a| a.id.clone()));
-        self.busy.insert("claude-usage".into());
+        self.busy.insert(if refresh { "claude-usage" } else { "claude-usage-check" }.into());
         let client = self.client(cx);
         let job = cx.background_executor().spawn(async move { client.map(|c| fetch::<Vec<ClaudeAccount>>(&c, path)) });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             this.update_in(cx, |this, window, cx| {
                 this.busy.remove("claude-usage");
+                this.busy.remove("claude-usage-check");
                 match result {
                     Some(Ok(accounts)) => {
                         let active = accounts.iter().find(|a| a.active).map(|a| a.id.clone());
@@ -668,7 +762,7 @@ impl SettingsPage {
                 match result {
                     Ok(accounts) => this.merge_accounts(accounts),
                     Err(error) => {
-                        this.errors.insert("claude-account".into(), error.message);
+                        this.errors.insert("claude-account".into(), api::failure_message("Could not change the Claude account", &error));
                         this.load_claude_accounts(false, window, cx);
                     }
                 }
@@ -969,6 +1063,7 @@ impl SettingsPage {
 
     fn do_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(confirm) = self.confirm.take() else { return };
+        self.failure_title = Some(failed_confirm_title(&self.confirm_text(&confirm).0));
         cx.notify();
         match confirm {
             Confirm::SignOut => self.command(Command::SignOut, window, cx),
@@ -1016,6 +1111,7 @@ impl SettingsPage {
             Confirm::Disconnect { app, name, account } => self.disconnect_app(app, name, account, window, cx),
             Confirm::UnlinkSlack { team, user, .. } => self.unlink_slack(team, user, window, cx),
         }
+        self.failure_title = None;
     }
 
     pub fn open_menu(&mut self, pick: Pick, options: Vec<(String, String)>, selected: String, filterable: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1424,8 +1520,9 @@ impl SettingsPage {
             cards.push(self.this_app_card(cx));
         }
         let query = self.inputs.settings_search.read(cx).text().to_string();
-        let mut elsewhere: Vec<&'static str> = Vec::new();
-        if let Some(found) = matching_settings(&query, &labels.iter().map(|(label, _)| label.clone()).collect::<Vec<_>>()) {
+        let pages = self.page_keywords(cx);
+        let mut elsewhere: Vec<String> = Vec::new();
+        if let Some(found) = matching_settings(&query, &labels.iter().map(|(label, _)| label.clone()).collect::<Vec<_>>(), &pages) {
             let mut kept_labels = Vec::new();
             let mut kept_cards = Vec::new();
             for (i, card) in cards.into_iter().enumerate() {
@@ -1434,18 +1531,19 @@ impl SettingsPage {
                     kept_cards.push(card);
                 }
             }
-            elsewhere = ["Password manager", "Apps"].into_iter().filter(|tab| found.iter().any(|f| f == tab)).collect();
-            if kept_cards.is_empty() {
-                let text = if elsewhere.is_empty() { format!("No settings match “{}”.", query.trim()) } else { format!("Nothing on this tab matches “{}”.", query.trim()) };
+            elsewhere = found.iter().filter(|f| !labels.iter().any(|(label, _)| label == *f)).cloned().collect();
+            if kept_cards.is_empty() && elsewhere.is_empty() {
+                let text = format!("No settings match “{}”", query.trim());
                 kept_cards.push(card("settings-no-match", &theme).child(card_body().child(div().text_size(px(13.)).text_color(theme.faint).child(text))).into_any_element());
             }
             labels = kept_labels;
             cards = kept_cards;
         }
         let also_in = (!elsewhere.is_empty()).then(|| {
-            div().pb_3().flex().flex_wrap().items_center().gap_2().text_size(px(13.)).text_color(theme.muted).child("Also in").children(elsewhere.into_iter().map(|tab| {
-                let target = if tab == "Apps" { SettingsTab::Apps } else { SettingsTab::Passwords };
-                btn(SharedString::from(format!("settings-also-{tab}")), tab).small().on_click(cx.listener(move |this, _, window, cx| this.set_tab(target, window, cx))).into_any_element()
+            div().pb_3().flex().flex_wrap().items_center().gap_2().text_size(px(13.)).text_color(theme.muted).child("Also in").children(elsewhere.into_iter().map(|other| {
+                let id = SharedString::from(format!("settings-also-{other}"));
+                let label = other.clone();
+                btn(id, label).small().on_click(cx.listener(move |this, _, window, cx| this.open_other_setting(&other, window, cx))).into_any_element()
             }))
         });
         self.section_count = cards.len();
@@ -1736,7 +1834,14 @@ impl SettingsPage {
                             .items_center()
                             .gap_2()
                             .child(hint(checked.map(|c| format!("Usage checked {}", sui::time_ago(Some(&c), self.now))).unwrap_or_else(|| "Usage not checked yet".into()), &theme))
-                            .child(btn("claude-refresh", "Refresh").small().ghost().glyph(Glyph::Restart).busy(self.busy("claude-usage")).on_click(cx.listener(|this, _, window, cx| this.load_claude_accounts(true, window, cx)))),
+                            .child(btn("claude-refresh", "Refresh").small().ghost().glyph(Glyph::Restart).busy(self.busy("claude-usage")).on_click(cx.listener(|this, _, window, cx| {
+                                if this.busy("claude-usage-check") {
+                                    this.busy.insert("claude-usage".into());
+                                    cx.notify();
+                                } else {
+                                    this.load_claude_accounts(true, window, cx);
+                                }
+                            }))),
                     );
                     list = list.children(self.error("claude-account", &theme));
                     list = list.child(self.auto_switch_row(cx));
@@ -2079,7 +2184,7 @@ impl SettingsPage {
         let model_select = self.select(Pick::SessionModel, model_text, models, current, false, busy, cx);
         let body = card_body()
             .child(head(
-                Some(logo_box(Glyph::Asterisk, &theme).into_any_element()),
+                Some(logo_box(Glyph::Sparkles, &theme).into_any_element()),
                 "Session model",
                 Vec::new(),
                 Some("The model new Claude sessions start with. You can pick another when starting a session, and change the session's model from inside it.".into()),
@@ -2112,7 +2217,7 @@ impl SettingsPage {
                     .flex()
                     .items_start()
                     .gap_3()
-                    .child(logo_box(Glyph::Clock, &theme))
+                    .child(logo_box(Glyph::Stop, &theme))
                     .child(
                         div()
                             .flex_1().min_w_0()
@@ -2604,14 +2709,35 @@ mod tests {
 
     #[test]
     fn finds_settings_by_label_and_by_the_words_people_search_for() {
-        assert_eq!(matching_settings("  ", &general()), None);
-        assert_eq!(matching_settings("git", &general()).unwrap(), vec!["GitHub", "Git identity"]);
-        assert_eq!(matching_settings("Sign  OUT", &general()).unwrap(), vec!["Account", "This app"]);
-        assert_eq!(matching_settings("bill", &general()).unwrap(), vec!["Billing"]);
-        assert_eq!(matching_settings("passwords", &general()).unwrap(), vec!["Password manager"]);
-        assert_eq!(matching_settings("slack", &general()).unwrap(), vec!["Apps"]);
-        assert_eq!(matching_settings("stop", &general()).unwrap(), vec!["Auto-stop"]);
-        assert!(matching_settings("zzz", &general()).unwrap().is_empty());
+        assert_eq!(matching_settings("  ", &general(), &[]), None);
+        assert_eq!(matching_settings("git", &general(), &[]).unwrap(), vec!["GitHub", "Git identity"]);
+        assert_eq!(matching_settings("Sign  OUT", &general(), &[]).unwrap(), vec!["Account", "This app"]);
+        assert_eq!(matching_settings("bill", &general(), &[]).unwrap(), vec!["Billing"]);
+        assert_eq!(matching_settings("passwords", &general(), &[]).unwrap(), vec!["Password manager"]);
+        assert_eq!(matching_settings("slack", &general(), &[]).unwrap(), vec!["Apps"]);
+        assert_eq!(matching_settings("stop", &general(), &[]).unwrap(), vec!["Auto-stop"]);
+        assert!(matching_settings("zzz", &general(), &[]).unwrap().is_empty());
+        let pages = vec![("Billing".to_string(), "plan invoice credit".to_string())];
+        assert_eq!(matching_settings("invoice", &general(), &pages).unwrap(), vec!["Billing"]);
+        let found = matching_settings("git", &general(), &[]).unwrap();
+        assert_eq!(best_setting("git", &found), Some("Git identity".to_string()));
+        let found = matching_settings("stop", &general(), &[]).unwrap();
+        assert_eq!(best_setting("stop", &found), Some("Auto-stop".to_string()));
+    }
+
+    #[test]
+    fn says_what_failed_above_a_terse_server_error() {
+        let terse = ApiError { status: 500, message: "internal error".into(), link: None, fits: None };
+        assert_eq!(api::failure_message(task_failure("env"), &terse), "Could not save the variable: internal error");
+        assert_eq!(api::failure_message(task_failure("timezone"), &terse), "Could not save the setting: internal error");
+        let sentence = ApiError { status: 400, message: "That key is reserved.".into(), link: None, fits: None };
+        assert_eq!(api::failure_message("Could not save the variable", &sentence), "That key is reserved.");
+        let empty = ApiError { status: 500, message: " ".into(), link: None, fits: None };
+        assert_eq!(api::failure_message("Upload failed", &empty), "Upload failed.");
+        let offline = ApiError { status: 0, message: "could not reach".into(), link: None, fits: None };
+        assert_eq!(api::failure_message("Upload failed", &offline), "could not reach");
+        assert_eq!(failed_confirm_title("Delete FOO?"), "Could not delete FOO");
+        assert_eq!(failed_confirm_title("Revoke “ci”?"), "Could not revoke “ci”");
     }
 
     #[test]
