@@ -11,6 +11,7 @@ import { setAISearchEnabled } from './session-search.ts'
 import { altLabel, commandModifierLabel } from './shortcuts.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { generalSections } from './settings-index.ts'
+import { settingsFilterEvent, settingsRevealEvent } from './settings-search.tsx'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
@@ -132,6 +133,23 @@ export const SettingsView = clientEntry(
       document.addEventListener('scroll', schedule, { capture: true, passive: true, signal: handle.signal })
       for (let type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) document.addEventListener(type, unpin, { capture: true, passive: true, signal: handle.signal })
       window.addEventListener('resize', schedule, { signal: handle.signal })
+      window.addEventListener(
+        settingsFilterEvent,
+        () => {
+          pinnedSection = false
+          pick()
+        },
+        { signal: handle.signal },
+      )
+      window.addEventListener(
+        settingsRevealEvent,
+        (event) => {
+          pinnedSection = true
+          currentSection = (event as CustomEvent<string>).detail
+          handle.update()
+        },
+        { signal: handle.signal },
+      )
       handle.signal.addEventListener('abort', () => cancelAnimationFrame(frame))
       pick()
     }

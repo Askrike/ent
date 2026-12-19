@@ -12,6 +12,13 @@ export const tabNames: Record<SettingEntry['tab'], string> = {
   page: 'Settings',
 }
 
+function sectionWords(section: HTMLElement) {
+  let walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT)
+  let words: string[] = []
+  while (walker.nextNode()) words.push(walker.currentNode.nodeValue ?? '')
+  return words.join(' ')
+}
+
 function filterGeneralSections(query: string, matches: SettingEntry[]) {
   let layout = document.querySelector<HTMLElement>('.settings-layout')
   if (!layout) return 0
@@ -19,7 +26,7 @@ function filterGeneralSections(query: string, matches: SettingEntry[]) {
   let named = new Set(matches.filter((entry) => entry.tab === 'general').map((entry) => entry.id))
   let shown = 0
   for (let section of layout.querySelectorAll<HTMLElement>('.settings-section[id]')) {
-    let visible = !wanted || named.has(section.id) || textMatches(section.textContent ?? '', wanted)
+    let visible = !wanted || named.has(section.id) || textMatches(sectionWords(section), wanted)
     section.hidden = !visible
     layout.querySelector<HTMLElement>(`.settings-nav a[href="#${CSS.escape(section.id)}"]`)?.toggleAttribute('hidden', !visible)
     if (visible) shown++
@@ -33,11 +40,34 @@ function firstShownSection() {
   return document.querySelector<HTMLElement>('.settings-layout .settings-section[id]:not([hidden])')
 }
 
+function markFound(target: HTMLElement | null) {
+  if (!target) return
+  target.removeAttribute('data-found')
+  target.getBoundingClientRect()
+  target.setAttribute('data-found', '')
+  let done = (event: AnimationEvent) => {
+    if (event.target !== target) return
+    target.removeAttribute('data-found')
+    target.removeEventListener('animationend', done)
+  }
+  target.addEventListener('animationend', done)
+}
+
+export const settingsRevealEvent = 'settings-reveal'
+
+export const settingsFilterEvent = 'settings-filter'
+
+function revealSection(target: HTMLElement | null) {
+  if (target) window.dispatchEvent(new CustomEvent(settingsRevealEvent, { detail: target.id }))
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  markFound(target)
+}
+
 export function openSetting(entry: SettingEntry) {
   let [path, hash] = entry.href.split('#')
   if (hash && location.pathname === path) {
     let target = document.getElementById(hash)
-    let reveal = () => target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    let reveal = () => revealSection(target)
     if (target?.hidden) {
       window.dispatchEvent(new Event(clearSearchEvent))
       requestAnimationFrame(() => requestAnimationFrame(reveal))
@@ -45,13 +75,17 @@ export function openSetting(entry: SettingEntry) {
     history.replaceState(history.state, '', `${path}#${hash}`)
     return
   }
-  if (hash) location.assign(entry.href)
-  else navigate(entry.href)
+  navigate(entry.href)
+    .then(() => {
+      if (hash && location.pathname === path) markFound(document.getElementById(hash))
+    })
+    .catch(() => {})
 }
 
 export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef[] }>) {
   let query = ''
   let shownCards = -1
+  let filteredQuery = ''
   let input: HTMLInputElement | null = null
 
   function onGeneral() {
@@ -62,9 +96,18 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
     return matchSettings(settingsIndex(handle.props.pages), query)
   }
 
+  function otherMatches() {
+    let current = handle.props.current
+    return matches().filter((entry) => entry.tab !== current && entry.href !== current)
+  }
+
   function refilter() {
     if (!onGeneral()) return
     let shown = filterGeneralSections(query, matches())
+    if (query !== filteredQuery) {
+      filteredQuery = query
+      window.dispatchEvent(new Event(settingsFilterEvent))
+    }
     if (shown === shownCards) return
     shownCards = shown
     handle.update()
@@ -76,18 +119,23 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
   }
 
   function jumpToFirst() {
-    if (onGeneral()) {
-      let first = firstShownSection()
-      if (first && normalizeQuery(query)) {
-        first.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (onGeneral() && normalizeQuery(query)) {
+      let best = matches()
+        .filter((entry) => entry.tab === 'general')
+        .map((entry) => document.getElementById(entry.id))
+        .find((section) => section && !section.hidden)
+      let target = best ?? firstShownSection()
+      if (target) {
+        revealSection(target)
         return
       }
     }
-    let first = matches()[0]
+    let first = otherMatches()[0]
     if (first) openSetting(first)
   }
 
   handle.queueTask(() => {
+    if (input?.value && !query) setQuery(input.value)
     window.addEventListener(clearSearchEvent, () => setQuery(''), { signal: handle.signal })
     document.addEventListener(
       'keydown',
@@ -107,8 +155,8 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
     handle.queueTask(refilter)
     let wanted = normalizeQuery(query)
     let found = matches()
-    let elsewhere = onGeneral() ? found.filter((entry) => entry.tab !== 'general') : found
-    let nothing = wanted && elsewhere.length === 0 && (!onGeneral() || shownCards === 0)
+    let elsewhere = otherMatches()
+    let nothing = wanted && elsewhere.length === 0 && (onGeneral() ? shownCards === 0 : found.length === 0)
     return (
       <div class="settings-search" role="search">
         <label class="filter-search">

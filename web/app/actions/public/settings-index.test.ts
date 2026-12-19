@@ -29,6 +29,8 @@ describe('settings index', () => {
     assert.equal(firstId('secrets'), 'env')
     assert.equal(firstId('saved logins'), 'passwords')
     assert.equal(firstId('mcp'), 'apps')
+    assert.equal(firstId('sign out everywhere'), 'tokens')
+    assert.equal(firstId('sign out'), 'account')
   })
 
   it('includes pages that extensions add to Settings', () => {

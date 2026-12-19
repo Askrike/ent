@@ -7,7 +7,7 @@ export type SettingTab = 'general' | 'passwords' | 'apps' | 'page'
 export type SettingEntry = { id: string; label: string; tab: SettingTab; href: string; icon: IconName; keywords: string[] }
 
 export const generalSections: { id: string; label: string; icon: IconName; keywords: string[] }[] = [
-  { id: 'account', label: 'Account', icon: 'user', keywords: ['profile', 'sign out', 'log out', 'sign out everywhere', 'username'] },
+  { id: 'account', label: 'Account', icon: 'user', keywords: ['profile', 'sign out', 'log out', 'username'] },
   { id: 'github', label: 'GitHub', icon: 'github', keywords: ['repositories', 'repos', 'clone', 'organization', 'github app', 'pull requests'] },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk', keywords: ['claude accounts', 'subscription', 'usage limits', 'switch accounts', 'anthropic', 'login'] },
   { id: 'timezone', label: 'Time zone', icon: 'clock', keywords: ['timezone', 'clock', 'region', 'schedule times'] },
@@ -18,7 +18,7 @@ export const generalSections: { id: string; label: string; icon: IconName; keywo
   { id: 'ai-search', label: 'Session search', icon: 'search', keywords: ['claude search', 'search sessions', 'ai search'] },
   { id: 'git', label: 'Git identity', icon: 'branch', keywords: ['commit author', 'name', 'email', 'git config'] },
   { id: 'env', label: 'Environment', icon: 'braces', keywords: ['env', 'environment variables', 'variables', 'secrets', 'keys'] },
-  { id: 'tokens', label: 'API tokens', icon: 'key', keywords: ['api key', 'access token', 'revoke', 'cli', 'scripts'] },
+  { id: 'tokens', label: 'API tokens', icon: 'key', keywords: ['api key', 'access token', 'revoke', 'cli', 'scripts', 'sign out everywhere', 'log out everywhere'] },
 ]
 
 const otherTabs: SettingEntry[] = [
