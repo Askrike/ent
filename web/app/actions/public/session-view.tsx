@@ -1361,6 +1361,7 @@ export const SessionView = clientEntry(
               target={target}
               working={working && !live.paused && backlogLoaded && (log.state.turnOpen || outgoing.some((item) => !item.failed))}
               waiting={waiting}
+              stoppable={!live.askingBeforeStart}
               queued={trayCount(outbox)}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
               cwd={session.cwd}

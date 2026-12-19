@@ -53,6 +53,7 @@ export function Composer(
     target: SessionTarget
     working: boolean
     waiting: boolean
+    stoppable: boolean
     queued: number
     history: string[]
     cwd?: string
@@ -327,7 +328,7 @@ export function Composer(
   })
 
   return () => {
-    let { working, waiting, queued, target, fill, insert } = handle.props
+    let { working, waiting, stoppable, queued, target, fill, insert } = handle.props
     if (insert && insert.at !== insertedAt) {
       insertedAt = insert.at
       handle.queueTask(() => {
@@ -469,7 +470,7 @@ export function Composer(
                     return
                   }
                 }
-                if (event.key === 'Escape' && (handle.props.working || handle.props.waiting) && !text) {
+                if (event.key === 'Escape' && handle.props.stoppable && (handle.props.working || handle.props.waiting) && !text) {
                   event.preventDefault()
                   stop()
                   return
@@ -491,7 +492,7 @@ export function Composer(
                 if (event.key !== 'Enter' || event.shiftKey) return
                 if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
                 event.preventDefault()
-                send(event.metaKey || event.ctrlKey ? 'interrupt' : 'queue')
+                send((event.metaKey || event.ctrlKey) && handle.props.stoppable ? 'interrupt' : 'queue')
               }),
             ]}
           />
@@ -510,7 +511,7 @@ export function Composer(
             >
               <Icon name="keyboard" size={16} />
             </button>
-            {(working || waiting) && (
+            {stoppable && (working || waiting) && (
               <button type="button" class="composer-stop" aria-label="Interrupt Claude" title="Interrupt Claude (Esc)" disabled={stopping} mix={on('click', stop)}>
                 {stoppingSlowly ? <Spinner size={13} /> : <Icon name="stop" size={13} />}
               </button>
@@ -535,7 +536,7 @@ export function Composer(
             <kbd>Shift</kbd>
             <kbd>Enter</kbd> new line
           </span>
-          {busy ? (
+          {busy && stoppable ? (
             <>
               <span>
                 <kbd>{isMac() ? '⌘' : 'Ctrl'}</kbd>
