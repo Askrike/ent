@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @AppStorage(BackgroundRefresh.enabledKey) private var alerts = false
     @AppStorage("appearance") private var appearance = Appearance.system.rawValue
+    @Environment(\.scenePhase) private var scenePhase
     @State private var settings: SettingsModel
     @State private var confirmSignOut = false
     @State private var signingOut = false
@@ -154,6 +155,9 @@ struct SettingsView: View {
                 let status = await UNUserNotificationCenter.current().notificationSettings()
                 denied = status.authorizationStatus == .denied
                 if denied { alerts = false }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await settings.reloadEnvironment() } }
             }
         }
         .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {

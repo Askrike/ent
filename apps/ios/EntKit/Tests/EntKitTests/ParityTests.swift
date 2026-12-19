@@ -553,6 +553,17 @@ import FoundationNetworking
         await stats.poll()
         #expect(stats.stats == nil)
     }
+    @Test func reloadsEnvironmentVariablesWhenAskedAgain() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"B","value":"","secret":true}]"#)
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"B","value":"","secret":true},{"key":"A","value":"","secret":true}]"#)
+        let settings = SettingsModel(account: account(transport))
+        await settings.reloadEnvironment()
+        #expect(settings.environment.map(\.key) == ["B"])
+        await settings.reloadEnvironment()
+        #expect(settings.environment.map(\.key) == ["A", "B"])
+    }
+
     @Test func saysWhatFailedAboveATerseServerError() {
         #expect(Account.failure("Could not start the session", APIError(status: 500, message: "internal error")) == "Could not start the session: internal error")
         #expect(Account.failure("Could not start the session", APIError(status: 409, message: "The sandbox is stopped.")) == "The sandbox is stopped.")

@@ -17,6 +17,8 @@ public final class SettingsModel {
     public var defaultModel = ""
     public var gitName = ""
     public var gitEmail = ""
+    private var environmentChanges = 0
+    private var reloadingEnvironment = false
 
     public var claudeSignedOut: Bool {
         !claudeAccounts.isEmpty && claudeAccounts.allSatisfy(\.signedOut)
@@ -157,11 +159,21 @@ public final class SettingsModel {
         return key.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "_" }
     }
 
+    public func reloadEnvironment() async {
+        guard !reloadingEnvironment, environmentChanges == 0 else { return }
+        reloadingEnvironment = true
+        defer { reloadingEnvironment = false }
+        guard let fresh = try? await account.client.environment(), environmentChanges == 0 else { return }
+        environment = fresh.sorted { $0.key < $1.key }
+    }
+
     public func setVariable(key: String, value: String) async -> String? {
         let name = key.trimmingCharacters(in: .whitespaces)
         guard SettingsModel.validKey(name) else {
             return "Names use letters, digits and underscores, and don't start with a digit."
         }
+        environmentChanges += 1
+        defer { environmentChanges -= 1 }
         do {
             try await account.client.setEnvironment([name: value])
             environment.removeAll { $0.key == name }
@@ -175,6 +187,8 @@ public final class SettingsModel {
     }
 
     public func deleteVariable(_ variable: EnvVar) async {
+        environmentChanges += 1
+        defer { environmentChanges -= 1 }
         let previous = environment
         environment.removeAll { $0.key == variable.key }
         do {
