@@ -96,6 +96,7 @@ export function ConsolePane(
   let pastingByHand = false
   let readingText = false
   let scrolledBack = false
+  let browserOffline = false
   let phone = typeof window !== 'undefined' && isPhone()
   let mounted = false
   let repeatTimer = 0
@@ -316,7 +317,15 @@ export function ConsolePane(
   handle.queueTask(() => {
     phone = isPhone()
     mounted = true
+    browserOffline = !navigator.onLine
     handle.update()
+    let followBrowserOnline = () => {
+      if (browserOffline === !navigator.onLine) return
+      browserOffline = !navigator.onLine
+      handle.update()
+    }
+    window.addEventListener('offline', followBrowserOnline, { signal: handle.signal })
+    window.addEventListener('online', followBrowserOnline, { signal: handle.signal })
     document.addEventListener(
       'fullscreenchange',
       () => {
@@ -362,9 +371,12 @@ export function ConsolePane(
     wasActive = handle.props.active
     let label = kind === 'terminal' ? 'Terminal' : 'Desktop'
     let opensFull = kind === 'terminal' && !docked && handle.props.active && running && !maximized && !openedOnce
+    let live = state.kind === 'connected' && !browserOffline
     let statusText =
       state.kind === 'connected'
-        ? 'Connected'
+        ? browserOffline
+          ? 'Offline'
+          : 'Connected'
         : state.kind === 'connecting'
           ? 'Connecting…'
           : state.kind === 'exited'
@@ -377,7 +389,7 @@ export function ConsolePane(
           <span class="console-status">
             {running ? (
               <StatusPill
-                state={state.kind === 'connected' ? 'running' : state.kind === 'connecting' ? 'starting' : 'stopped'}
+                state={live ? 'running' : state.kind === 'connected' ? 'offline' : state.kind === 'connecting' ? 'starting' : 'stopped'}
                 label={statusText}
               />
             ) : (
@@ -472,7 +484,7 @@ export function ConsolePane(
               >
                 <Icon name={docked && phone ? 'x' : 'minimize'} size={16} />
               </button>
-              <span class={state.kind === 'connected' ? 'console-bar-dot live' : 'console-bar-dot'} aria-hidden="true" />
+              <span class={live ? 'console-bar-dot live' : 'console-bar-dot'} aria-hidden="true" />
               <span class="console-bar-title" title={`${sandbox.name} · ${statusText}`}>
                 {sandbox.name}
               </span>
