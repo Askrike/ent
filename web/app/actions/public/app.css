@@ -9509,6 +9509,9 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   .toast .icon-btn {
     margin: -11px -6px -11px auto;
   }
+  .dialog-header > .icon-btn {
+    margin: -11px 0;
+  }
   .tab {
     height: 44px;
   }
