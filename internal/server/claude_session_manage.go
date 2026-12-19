@@ -25,8 +25,16 @@ func stopSessionScript(sid string) string {
   done
   kill -KILL "$pid" 2>/dev/null
 done
+starting="$HOME/.cache/ent/sessions/%[1]s.starting"
+if grep -q '"waiting":true' -- "$starting" 2>/dev/null; then
+  pane=$(grep -o '"tmux":"%%[0-9]*"' -- "$starting" | cut -d'"' -f4)
+  if [ -n "$pane" ] && [ "$(tmux display-message -p -t "$pane" '#{session_name}' 2>/dev/null)" = "ent-%[2]s" ]; then
+    tmux kill-session -t "=ent-%[2]s" 2>/dev/null
+    rm -f -- "$starting"
+  fi
+fi
 true
-`, sid)
+`, sid, sid[:min(len(sid), 8)])
 }
 
 func archiveSessionScript(sid string) string {

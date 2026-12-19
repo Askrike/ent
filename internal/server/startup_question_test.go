@@ -209,3 +209,34 @@ func TestSessionListingAndPushScriptsReportAStartupQuestion(t *testing.T) {
 		t.Fatalf("got %+v", found)
 	}
 }
+
+func TestStoppingASessionAskingAtStartupClosesOnlyItsOwnTmuxSession(t *testing.T) {
+	x := newStartupTmux(t)
+	other := "99999999-0000-4000-8000-000000000000"
+	own := x.pane("ent-" + sid[:8])
+	x.pane("ent-" + other[:8])
+	x.placeholder(sid, askingPlaceholder(sid, own, time.Now()))
+	x.placeholder(other, askingPlaceholder(other, own, time.Now()))
+
+	if out, err := runScript(t, x.home, stopSessionScript(other)); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if exec.Command("tmux", "has-session", "-t", "=ent-"+sid[:8]).Run() != nil {
+		t.Fatal("a placeholder pointing at another session's pane must not close it")
+	}
+	if out, err := runScript(t, x.home, archiveSessionScript(sid)); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if exec.Command("tmux", "has-session", "-t", "=ent-"+sid[:8]).Run() == nil {
+		t.Fatal("archiving a session stuck on its startup question leaves its Claude asking")
+	}
+	if exec.Command("tmux", "has-session", "-t", "=ent-"+other[:8]).Run() != nil {
+		t.Fatal("another session's tmux session was closed")
+	}
+	if _, err := os.Stat(filepath.Join(x.home, ".cache", "ent", "sessions", sid+".starting")); !os.IsNotExist(err) {
+		t.Fatalf("the question's placeholder is left behind: %v", err)
+	}
+	if out, _ := runScript(t, x.home, startupQuestionsScript); strings.Contains(string(out), sid) {
+		t.Fatalf("still listed as asking: %s", out)
+	}
+}
