@@ -123,6 +123,14 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
   }
 }
 
+function rebaseDraft(draft: RoutineDraft, before: RoutineDraft, after: RoutineDraft): RoutineDraft {
+  let rebased: RoutineDraft = { ...draft }
+  for (let key of Object.keys(after) as (keyof RoutineDraft)[]) {
+    if (JSON.stringify(draft[key]) === JSON.stringify(before[key])) Object.assign(rebased, { [key]: after[key] })
+  }
+  return rebased
+}
+
 function focusRunActions(runId: string) {
   let row = document.getElementById(`run-${runId}`)
   if (!row || row.contains(document.activeElement)) return
@@ -287,11 +295,11 @@ export const RoutineView = clientEntry(
     function adopt(next: Routine, force = false) {
       for (let trigger of next.triggers ?? []) if (trigger.url) revealed.set(trigger.id, trigger.url)
       let keepDraft = !force && dirty()
+      let before = draftFromRoutine(routine, ownZone())
       routine = { ...next, triggers: (next.triggers ?? []).map((trigger) => ({ ...trigger, url: undefined })) }
-      if (!keepDraft) {
-        draft = draftFromRoutine(routine, ownZone())
-        saved = JSON.stringify(draftToInput(draft, ownZone()))
-      }
+      let after = draftFromRoutine(routine, ownZone())
+      saved = JSON.stringify(draftToInput(after, ownZone()))
+      draft = keepDraft ? rebaseDraft(draft, before, after) : after
     }
 
     async function loadRuns(signal?: AbortSignal) {
