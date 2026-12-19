@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -202,8 +203,19 @@ func explainArgErrors(cmd *cobra.Command) {
 		if err == nil {
 			return nil
 		}
+		if len(args) > 1 && mistypedSubcommand(cmd, args[0]) {
+			return unknownSubcommand(cmd, args[0])
+		}
 		return fmt.Errorf("%s\nusage: %s", argProblem(cmd, args, validate, err), cmd.UseLine())
 	}
+}
+
+func mistypedSubcommand(cmd *cobra.Command, name string) bool {
+	if !cmd.HasSubCommands() {
+		return false
+	}
+	cmd.SuggestionsMinimumDistance = cmp.Or(cmd.SuggestionsMinimumDistance, 1)
+	return len(cmd.SuggestionsFor(name)) > 0
 }
 
 func argProblem(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, err error) string {

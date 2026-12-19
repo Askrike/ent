@@ -65,3 +65,17 @@ func TestHostAcceptsAMissingPort(t *testing.T) {
 		t.Fatal("host with three arguments was accepted")
 	}
 }
+
+func TestAMistypedSubcommandWithArgumentsIsSuggestedNotTooManyArguments(t *testing.T) {
+	sessions := &cobra.Command{Use: "sessions [session-id]", Args: cobra.MaximumNArgs(1), RunE: noop}
+	sessions.AddCommand(&cobra.Command{Use: "interrupt <session-id>...", RunE: noop})
+	commandTree(sessions)
+	err := sessions.Args(sessions, []string{"interupt", "3f9a"})
+	if err == nil || err.Error() != `unknown command "interupt" for "ent sessions"; did you mean interrupt?` {
+		t.Fatalf("got %v", err)
+	}
+	err = sessions.Args(sessions, []string{"3f9a", "b2c4"})
+	if err == nil || !strings.HasPrefix(err.Error(), "too many arguments\nusage: ent sessions") {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -65,6 +65,7 @@ func Execute() int {
 		if errors.Is(err, errPickCancelled) {
 			return 1
 		}
+		err = plainUnknownCommand(err)
 		hint := errorHint(err)
 		if jsonOutput || asksForJSON(os.Args[1:]) {
 			out := map[string]string{"error": err.Error()}
@@ -111,6 +112,16 @@ func unknownSubcommand(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("%s; did you mean %s?", msg, strings.Join(suggestions, " or "))
 	}
 	return fmt.Errorf("%s; see '%s --help'", msg, cmd.CommandPath())
+}
+
+var cobraSuggestions = regexp.MustCompile(`(?s)^(unknown command "[^"]*" for "[^"]*")\s+Did you mean this\?\s+(.*)$`)
+
+func plainUnknownCommand(err error) error {
+	m := cobraSuggestions.FindStringSubmatch(err.Error())
+	if m == nil {
+		return err
+	}
+	return fmt.Errorf("%s; did you mean %s?", m[1], strings.Join(strings.Fields(m[2]), " or "))
 }
 
 var badFlagValue = regexp.MustCompile(`^invalid argument "(.*)" for "(.+)" flag: (strconv\.Parse(Int|Uint|Float|Bool)|time: )`)
