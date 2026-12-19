@@ -57,8 +57,12 @@ export const settingsRevealEvent = 'settings-reveal'
 
 export const settingsFilterEvent = 'settings-filter'
 
-function revealSection(target: HTMLElement | null) {
+function pinSection(target: HTMLElement | null) {
   if (target) window.dispatchEvent(new CustomEvent(settingsRevealEvent, { detail: target.id }))
+}
+
+function revealSection(target: HTMLElement | null) {
+  pinSection(target)
   target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   markFound(target)
 }
@@ -77,7 +81,11 @@ export function openSetting(entry: SettingEntry) {
   }
   navigate(entry.href)
     .then(() => {
-      if (hash && location.pathname === path) markFound(document.getElementById(hash))
+      if (hash && location.pathname === path) {
+        let target = document.getElementById(hash)
+        pinSection(target)
+        markFound(target)
+      }
     })
     .catch(() => {})
 }

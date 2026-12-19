@@ -151,7 +151,12 @@ export const SettingsView = clientEntry(
         { signal: handle.signal },
       )
       handle.signal.addEventListener('abort', () => cancelAnimationFrame(frame))
-      pick()
+      let linked = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null
+      if (linked?.matches('.settings-section[id]:not([hidden])')) {
+        pinnedSection = true
+        currentSection = linked.id
+        handle.update()
+      } else pick()
     }
 
     function scrollParent(element: HTMLElement) {
