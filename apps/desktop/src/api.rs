@@ -52,6 +52,7 @@ pub struct PageRef {
     pub title: String,
     pub place: String,
     pub path: String,
+    pub keywords: Vec<String>,
 }
 
 impl PageRef {
@@ -232,6 +233,17 @@ impl std::fmt::Display for ApiError {
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
+
+pub fn failure_message(action: &str, error: &ApiError) -> String {
+    let message = error.message.trim();
+    if error.status == 0 {
+        return message.to_string();
+    }
+    if message.is_empty() {
+        return format!("{action}.");
+    }
+    if message.starts_with(|c: char| c.is_ascii_lowercase()) { format!("{action}: {message}") } else { message.to_string() }
+}
 
 #[derive(Clone)]
 pub struct Client {

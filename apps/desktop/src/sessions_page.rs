@@ -704,7 +704,7 @@ impl Workspace {
                     .child(ui::icon(Icon::Search, 18., theme.faint))
                     .child(div().max_w(px(420.)).text_center().text_size(px(13.)).text_color(theme.muted).child(text))
                     .when(filtered, |d| {
-                        d.child(ui::button("clear-filters", if searching { "Clear filters" } else { "Show all sessions" }).small().on_click(cx.listener(|this, _, _, cx| {
+                        d.child(ui::button("clear-filters", if !searching { "Show all sessions" } else if matches!(filter, Filter::All) { "Clear search" } else { "Clear search and filter" }).small().on_click(cx.listener(|this, _, _, cx| {
                             this.sessions_page.filter = Filter::All;
                             this.sessions_page.search.update(cx, |s, cx| s.set_text("", cx));
                             cx.notify();

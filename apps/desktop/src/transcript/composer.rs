@@ -336,7 +336,7 @@ impl SessionView {
         self.compose.send_when_ready = None;
         if let Some(failed) = self.compose.attachments.iter().find(|a| matches!(a.status, Status::Failed(_))) {
             let Status::Failed(error) = &failed.status else { return };
-            let detail = if failed.size > MAX_ATTACHMENT_BYTES { format!("{} is larger than {}. Remove it to send.", failed.name, format_bytes(MAX_ATTACHMENT_BYTES)) } else { format!("Could not upload {}: {error}", failed.name) };
+            let detail = if failed.size > MAX_ATTACHMENT_BYTES { format!("{} is larger than {}. Remove it to send.", failed.name, format_bytes(MAX_ATTACHMENT_BYTES)) } else { format!("{}: {error}", failed.name) };
             store.update(cx, |store, cx| store.toast("Could not attach files", Some(detail), true, cx));
             return;
         }
@@ -494,7 +494,7 @@ impl SessionView {
                 Source::Path(file) => std::fs::read(&file).map_err(|e| e.to_string())?,
                 Source::Bytes(bytes) => bytes.as_ref().clone(),
             };
-            client.upload::<api::Upload>(&path, bytes).map(|u| u.path).map_err(|e| e.message)
+            client.upload::<api::Upload>(&path, bytes).map(|u| u.path).map_err(|e| api::failure_message("Upload failed", &e))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

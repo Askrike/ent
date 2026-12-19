@@ -165,6 +165,7 @@ pub struct ShareModal {
     login: Entity<TextInput>,
     role: &'static str,
     members: Option<Vec<Member>>,
+    members_unknown: bool,
     error: Option<String>,
     busy: HashSet<String>,
     pending: bool,
@@ -179,7 +180,7 @@ impl ShareModal {
             InputEvent::Cancel => this.close(cx),
             _ => cx.notify(),
         });
-        let mut modal = Self { workspace, store, sandbox, login, role: "view", members: None, error: None, busy: HashSet::new(), pending: false, _subscriptions: vec![subscription] };
+        let mut modal = Self { workspace, store, sandbox, login, role: "view", members: None, members_unknown: false, error: None, busy: HashSet::new(), pending: false, _subscriptions: vec![subscription] };
         modal.load(cx);
         modal
     }
@@ -195,10 +196,14 @@ impl ShareModal {
             let result = task.await;
             this.update(cx, |this, cx| {
                 match result {
-                    Ok(members) => this.members = Some(members.unwrap_or_default()),
+                    Ok(members) => {
+                        this.members = Some(members.unwrap_or_default());
+                        this.members_unknown = false;
+                    }
                     Err(error) => {
                         this.members = Some(Vec::new());
-                        this.error = Some(error.message);
+                        this.members_unknown = true;
+                        this.error = Some(api::failure_message("Could not load who can use this sandbox", &error));
                     }
                 }
                 cx.notify();
@@ -218,9 +223,10 @@ impl ShareModal {
                 match result {
                     Ok(members) => {
                         this.members = Some(members.unwrap_or_default());
+                        this.members_unknown = false;
                         done(this, cx);
                     }
-                    Err(error) => this.error = Some(error.message),
+                    Err(error) => this.error = Some(api::failure_message("Could not share the sandbox", &error)),
                 }
                 this.pending = false;
                 cx.notify();
@@ -289,7 +295,7 @@ impl ShareModal {
                         let login = member.login.clone();
                         this.store.update(cx, |store, cx| store.toast(format!("{login} no longer has access"), None, false, cx));
                     }
-                    Err(error) => this.error = Some(error.message),
+                    Err(error) => this.error = Some(api::failure_message("Could not remove access", &error)),
                 }
                 cx.notify();
             })
@@ -337,6 +343,7 @@ impl Render for ShareModal {
         let mut people = div().flex().flex_col().gap_2().child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(theme.faint).child("People with access"));
         match &self.members {
             None => people = people.child(parts::hint("Loading…", &theme)),
+            Some(members) if members.is_empty() && self.members_unknown => {}
             Some(members) if members.is_empty() => {
                 people = people.child(parts::hint(format!("Not shared with anyone yet: only {owner} and the server's admins can open it."), &theme));
             }

@@ -413,7 +413,7 @@ impl NewSandboxDialog {
                 this.update(cx, |this, cx| {
                     match result {
                         Ok(list) => this.repo_list = Some(list),
-                        Err(error) => this.repo_error = Some(error.message),
+                        Err(error) => this.repo_error = Some(crate::api::failure_message("Could not load your repositories", &error)),
                     }
                     cx.notify();
                 })
@@ -727,7 +727,7 @@ impl NewSandboxDialog {
 
     fn failed(&mut self, error: ApiError, cx: &mut Context<Self>) {
         self.pending = false;
-        let mut message = error.message.clone();
+        let mut message = crate::api::failure_message("Could not create the sandbox", &error);
         if let Some(fits) = &error.fits {
             if self.custom_allowed {
                 self.size = CUSTOM.into();

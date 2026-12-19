@@ -1239,11 +1239,40 @@ impl Store {
             }
         }
         self.changed(cx);
-        for (sandbox_id, session_id, through) in unread {
-            let path = format!("{}/read", api::session_path(&sandbox_id, &session_id));
-            let body = if through.is_empty() { json!({}) } else { json!({ "through": through }) };
-            self.call(cx, move |c| c.post_unit(&path, body)).detach();
-        }
+        let tasks: Vec<_> = unread
+            .into_iter()
+            .map(|(sandbox_id, session_id, through)| {
+                let path = format!("{}/read", api::session_path(&sandbox_id, &session_id));
+                let body = if through.is_empty() { json!({}) } else { json!({ "through": through }) };
+                (sandbox_id, session_id, self.call(cx, move |c| c.post_unit(&path, body)))
+            })
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let mut failed: Vec<(String, String)> = Vec::new();
+            let mut first: Option<ApiError> = None;
+            for (sandbox_id, session_id, task) in tasks {
+                if let Err(error) = task.await {
+                    failed.push((sandbox_id, session_id));
+                    first.get_or_insert(error);
+                }
+            }
+            let Some(first) = first else { return };
+            if first.unauthorized() {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                for session in this.sessions.iter_mut() {
+                    if failed.iter().any(|(a, b)| *a == session.sandbox_id && *b == session.id) {
+                        session.unread = true;
+                    }
+                }
+                this.changed(cx);
+                let title = if failed.len() == 1 { "Could not mark a session read".to_string() } else { format!("Could not mark {} sessions read", failed.len()) };
+                this.toast(title, Some(first.message), true, cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn set_sandbox_state(&mut self, id: &str, state: &str, cx: &mut Context<Self>) {
