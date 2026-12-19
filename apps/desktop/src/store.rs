@@ -1451,6 +1451,10 @@ impl Store {
     }
 
     pub fn archive_session(&mut self, sandbox_id: String, session_id: String, archive: bool, cx: &mut Context<Self>) {
+        self.archive_session_then(sandbox_id, session_id, archive, |_, _| {}, cx);
+    }
+
+    pub fn archive_session_then(&mut self, sandbox_id: String, session_id: String, archive: bool, then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
         let path = format!("{}/{}", api::session_path(&sandbox_id, &session_id), if archive { "archive" } else { "restore" });
         if let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id) {
             session.archived = archive;
@@ -1465,6 +1469,7 @@ impl Store {
         self.act(cx, what, move |c| c.post_unit(&path, json!({})), move |this, _, cx| {
             this.toast(if archive { "Session archived" } else { "Session restored" }, None, false, cx);
             this.refresh_sessions(&sandbox_id, cx);
+            then(this, cx);
         });
     }
 
