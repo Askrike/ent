@@ -11,13 +11,14 @@ import {
 } from "./file-links.ts";
 import { Icon } from "./icons.tsx";
 import { formatBytes } from "./session-images.tsx";
+import { slowAfterMs } from "./ui.tsx";
 import type { FileLink } from "./types.ts";
 
 const inlineImageLimit = 15 * 1024 * 1024;
 const imageName = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 
-function fileStatus(file: FileLink | null | undefined) {
-  if (file === undefined) return "Checking file…";
+function fileStatus(file: FileLink | null | undefined, slow: boolean) {
+  if (file === undefined) return slow ? "Checking file…" : "\u00a0";
   if (file === null) return "Link expired or not found";
   if (file.state === "stopped") return `Sandbox ${file.sandboxName} is stopped`;
   if (file.state === "missing") return "No longer in the sandbox";
@@ -28,12 +29,19 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
   let file: FileLink | null | undefined;
   let lookedUp = "";
   let imageFailed = false;
+  let slow = false;
 
   function lookUp() {
     let { token } = handle.props.target;
     if (lookedUp === token) return;
     lookedUp = token;
+    let slowTimer = setTimeout(() => {
+      if (handle.signal.aborted || lookedUp !== token) return;
+      slow = true;
+      handle.update();
+    }, slowAfterMs);
     lookUpFile(token).then((found) => {
+      clearTimeout(slowTimer);
       if (handle.signal.aborted || lookedUp !== token) return;
       file = found;
       handle.update();
@@ -91,7 +99,7 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
             </span>
             <span class="file-card-text">
               <span class="file-card-name">{name}</span>
-              <span class="file-card-meta">{fileStatus(file)}</span>
+              <span class="file-card-meta">{fileStatus(file, slow)}</span>
             </span>
           </a>
           {ready && (
