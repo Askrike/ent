@@ -761,7 +761,7 @@ func (s *Server) handleHookEvent(ctx context.Context, rec store.SandboxRecord, e
 	case "Notification":
 		if strings.Contains(ev.NotificationType, "permission") || strings.Contains(strings.ToLower(ev.Message), "permission") {
 			for _, run := range s.openRunsOf(ctx, sess.ID) {
-				s.store.SetRunDetail(ctx, run.ID, "waiting for permission")
+				s.store.SetRunDetail(ctx, run.ID, "waiting for you")
 				s.publishRun(ctx, run.ID)
 			}
 		}
