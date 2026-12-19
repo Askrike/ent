@@ -553,6 +553,15 @@ import FoundationNetworking
         await stats.poll()
         #expect(stats.stats == nil)
     }
+    @Test func saysWhatFailedAboveATerseServerError() {
+        #expect(Account.failure("Could not start the session", APIError(status: 500, message: "internal error")) == "Could not start the session: internal error")
+        #expect(Account.failure("Could not start the session", APIError(status: 409, message: "The sandbox is stopped.")) == "The sandbox is stopped.")
+        #expect(Account.failure("Could not start the session", APIError(status: 500, message: "  ")) == "Could not start the session.")
+        #expect(Account.failure("Could not start the session", APIError(status: 0, message: "could not reach the server")) == "could not reach the server")
+        #expect(Account.failure("Upload failed", URLError(.timedOut)) == "The server took too long to answer.")
+        #expect(ShownError("Could not fork the sandbox", APIError(status: 500, message: "disk full")).message == "Could not fork the sandbox: disk full")
+    }
+
     @Test func aStartupQuestionCannotBeInterruptedAndAStoppedSandboxSettlesTheSession() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running"},{"id":"sb2","name":"beta","state":"stopped"}]"#)

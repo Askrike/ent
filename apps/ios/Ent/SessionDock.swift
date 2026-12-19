@@ -1110,7 +1110,7 @@ struct AttachmentChips: View {
 
     private var problem: String? {
         for item in tray.items {
-            if case .failed(let message) = item.state { return "\(item.name) didn't upload: \(message)" }
+            if case .failed(let message) = item.state { return "\(item.name): \(message)" }
         }
         return nil
     }

@@ -568,7 +568,7 @@ struct NewRoutineView: View {
                 let routine = try await account.create(draft)
                 onCreated(routine)
             } catch {
-                self.error = Account.describe(error)
+                self.error = Account.failure("Could not create the routine", error)
             }
         }
     }

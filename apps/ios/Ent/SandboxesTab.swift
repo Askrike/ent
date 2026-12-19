@@ -487,7 +487,7 @@ struct NewSandboxView: View {
                                     let sandbox = try await account.createSandbox(name: name, size: size, template: template.isEmpty ? nil : template, clean: clean)
                                     onCreated(sandbox)
                                 } catch {
-                                    self.error = ShownError(error)
+                                    self.error = ShownError("Could not create the sandbox", error)
                                 }
                             }
                         }
@@ -834,7 +834,7 @@ struct SandboxDetailView: View {
             guard !name.isEmpty, name != sandbox.name else { return }
             act { try await account.rename(sandbox, to: text) }
         case .fork:
-            act {
+            act("Could not fork the sandbox") {
                 let created = try await account.fork(sandbox, name: text)
                 try await Task.sleep(for: .milliseconds(400))
                 notice = "Forking into \(created.name). It shows under Sandboxes while it copies."
@@ -911,12 +911,12 @@ struct SandboxDetailView: View {
         }
     }
 
-    private func act(_ action: @escaping () async throws -> Void) {
+    private func act(_ failed: String? = nil, _ action: @escaping () async throws -> Void) {
         Task {
             do {
                 try await action()
             } catch {
-                actionError = ShownError(error)
+                actionError = failed.map { ShownError($0, error) } ?? ShownError(error)
             }
         }
     }

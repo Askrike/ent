@@ -485,6 +485,15 @@ public final class Account {
         }
         return error.localizedDescription
     }
+
+    public nonisolated static func failure(_ action: String, _ error: any Error) -> String {
+        let message = describe(error).trimmingCharacters(in: .whitespacesAndNewlines)
+        if error is URLError { return message }
+        if let api = error as? APIError, api.status == 0 { return message }
+        if message.isEmpty { return action + "." }
+        guard let first = message.unicodeScalars.first, ("a"..."z").contains(first) else { return message }
+        return action + ": " + message
+    }
 }
 
 public struct ShownError: Sendable, Equatable {
@@ -498,5 +507,8 @@ public struct ShownError: Sendable, Equatable {
 
     public init(_ error: any Error) {
         self.init(message: Account.describe(error), link: Account.link(for: error))
+    }
+    public init(_ action: String, _ error: any Error) {
+        self.init(message: Account.failure(action, error), link: Account.link(for: error))
     }
 }

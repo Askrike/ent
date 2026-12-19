@@ -86,7 +86,7 @@ public final class SettingsModel {
             integrations?.claudeAutoSwitch = try await account.client.setClaudeAutoSwitch(enabled)
         } catch {
             integrations?.claudeAutoSwitch = previous
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not save the setting", error)
         }
     }
 
@@ -103,7 +103,7 @@ public final class SettingsModel {
             if !fresh.isEmpty { claudeAccounts = fresh }
         } catch {
             claudeAccounts = previous
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not change the Claude account", error)
         }
     }
 
@@ -118,7 +118,7 @@ public final class SettingsModel {
             try await account.client.activateClaudeAccount(claude.id)
         } catch {
             claudeAccounts = previous
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not change the Claude account", error)
         }
     }
 
@@ -129,7 +129,7 @@ public final class SettingsModel {
             try await account.client.setDefaultModel(model)
         } catch {
             defaultModel = previous
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not save the setting", error)
         }
     }
 
@@ -148,7 +148,7 @@ public final class SettingsModel {
             try await account.client.setGitIdentity(identity)
             integrations?.git = identity
         } catch {
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not save the setting", error)
         }
     }
 
@@ -170,7 +170,7 @@ public final class SettingsModel {
             if let fresh = try? await account.client.environment() { environment = fresh.sorted { $0.key < $1.key } }
             return nil
         } catch {
-            return Account.describe(error)
+            return Account.failure("Could not save the variable", error)
         }
     }
 
@@ -181,7 +181,7 @@ public final class SettingsModel {
             try await account.client.deleteEnvironment(variable.key)
         } catch {
             environment = previous
-            self.error = Account.describe(error)
+            self.error = Account.failure("Could not delete \(variable.key)", error)
         }
     }
 

@@ -85,7 +85,7 @@ public final class AttachmentTray {
         do {
             state = .ready(try await client.upload(sandboxId: sandboxId, name: name, data: data, contentType: contentType))
         } catch {
-            state = .failed(Account.describe(error))
+            state = .failed(Account.failure("Upload failed", error))
         }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].state = state

@@ -512,7 +512,7 @@ import Testing
         await tray.add(name: "photo.jpg", data: Data([1, 2, 3]), contentType: "image/jpeg")
         await tray.add(name: "big.jpg", data: Data([4]), contentType: "image/jpeg")
         #expect(tray.paths == ["/home/user/uploads/20261215-020000-abc/photo.jpg"])
-        #expect(tray.items.last?.state == .failed("files can be at most 25 MB"))
+        #expect(tray.items.last?.state == .failed("Upload failed: files can be at most 25 MB"))
         await tray.retry(tray.items.last!.id)
         #expect(tray.paths.count == 2)
         #expect(tray.message(" Look at these ") == "Look at these\n\n/home/user/uploads/20261215-020000-abc/photo.jpg\n/home/user/uploads/20261215-020001-def/big.jpg")

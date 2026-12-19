@@ -220,7 +220,7 @@ public final class NewSessionModel {
             prompt = ""
             return shown
         } catch {
-            failure = ShownError(error)
+            failure = ShownError("Could not start the session", error)
             return nil
         }
     }
