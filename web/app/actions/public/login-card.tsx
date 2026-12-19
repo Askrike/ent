@@ -12,7 +12,7 @@ import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
 import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
 import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
-import { CopyButton, ErrorText, InstallCli, Spinner, Switch, prefersAutofocus } from './ui.tsx'
+import { CopyButton, ErrorText, InstallCli, Spinner, Switch, focusComposerIfLost, prefersAutofocus } from './ui.tsx'
 
 type LoginWindow = ReturnType<typeof import('./login-window.ts').openLoginWindow>
 
@@ -392,6 +392,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     handle.update()
     try {
       accept(await api<SiteLoginRequest>(`${requestPath(request)}/answer`, { method: 'POST', body }))
+      handle.queueTask(focusComposerIfLost)
     } catch (failure) {
       error = errorMessage(failure)
       if (body.action !== 'password') toast.error('Could not send that to the sandbox', error)

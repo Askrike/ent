@@ -8,7 +8,7 @@ import { pollWhileVisible } from './poll.ts'
 import { envNamePattern, findSecretRequest, secretInput } from './session-format.ts'
 import { toast } from './toast.ts'
 import type { EnvVar, SecretRequest, SessionEvent } from './types.ts'
-import { ErrorText, Spinner } from './ui.tsx'
+import { ErrorText, Spinner, focusComposerIfLost } from './ui.tsx'
 
 export function secretNameProblem(name: string) {
   if (!name) return 'Give it a name'
@@ -98,6 +98,7 @@ export function SecretCard(handle: Handle<{ event: SessionEvent; result?: Sessio
     try {
       accept(await api<SecretRequest>(`/api/v1/secret-requests/${encodeURIComponent(current.id)}`, { method: 'POST', body: { name: chosen, value } }))
       form.reset()
+      handle.queueTask(focusComposerIfLost)
     } catch (caught) {
       error = errorMessage(caught)
     }
@@ -111,6 +112,7 @@ export function SecretCard(handle: Handle<{ event: SessionEvent; result?: Sessio
     handle.update()
     try {
       accept(await api<SecretRequest>(`/api/v1/secret-requests/${encodeURIComponent(current.id)}/decline`, { method: 'POST' }))
+      handle.queueTask(focusComposerIfLost)
     } catch (caught) {
       error = errorMessage(caught)
       toast.error(`Could not decline ${current.name}`, error)

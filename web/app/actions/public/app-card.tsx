@@ -10,7 +10,7 @@ import { toast } from './toast.ts'
 import { AppSetup } from './app-setup.tsx'
 import { SlackCard } from './slack-card.tsx'
 import type { AppRequest, Sandbox, SessionEvent, SlackStatus } from './types.ts'
-import { ErrorText, Spinner } from './ui.tsx'
+import { ErrorText, Spinner, focusComposerIfLost } from './ui.tsx'
 
 export function AppMark(handle: Handle<{ id: string; name: string; small?: boolean; large?: boolean }>) {
   return () => {
@@ -105,6 +105,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
     handle.update()
     try {
       request = await api<AppRequest>(`/api/v1/apps/requests/${encodeURIComponent(current.id)}/decline`, { method: 'POST' })
+      handle.queueTask(focusComposerIfLost)
     } catch (caught) {
       error = errorMessage(caught)
       toast.error(`Could not decline ${current.appName}`, error)

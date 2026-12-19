@@ -37,6 +37,12 @@ export function prefersAutofocus() {
   return typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
 }
 
+export function focusComposerIfLost() {
+  if (!prefersAutofocus()) return
+  if (document.activeElement !== document.body && document.activeElement !== null) return
+  document.querySelector<HTMLTextAreaElement>('.transcript-dock textarea')?.focus({ preventScroll: true })
+}
+
 const doubleClickGrace = 500
 
 let lastPressed: { element: HTMLElement; at: number } | null = null
