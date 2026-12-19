@@ -454,7 +454,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
         <div class="routine-card-head">
           <span class="routine-card-dot" />
           <span class="routine-card-title">{label}</span>
-          <span class="routine-card-sub">{[when, where, outcome].filter(Boolean).join(' · ')}</span>
+          <span class="routine-card-sub routine-card-sub-line">{[when, where, outcome].filter(Boolean).join(' · ')}</span>
           <span class="spacer" />
           {!readOnly && added && (
             <span class="routine-card-actions">

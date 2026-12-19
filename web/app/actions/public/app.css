@@ -9250,6 +9250,10 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   .routine-card-actions:has(> :nth-child(2)) {
     width: 100%;
   }
+  .routine-card-sub-line {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 .routine-card-foot {
