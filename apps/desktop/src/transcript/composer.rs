@@ -164,7 +164,12 @@ fn pasted_name(format: gpui::ImageFormat) -> String {
 
 impl SessionView {
     pub(super) fn busy_for_composer(&self) -> bool {
-        self.last_session.as_ref().is_some_and(|s| s.running && (s.working || s.waiting))
+        let turn = self.turn();
+        turn.working || turn.waiting
+    }
+
+    pub(super) fn stoppable(&self) -> bool {
+        !self.asking_before_start()
     }
 
     pub(super) fn history(&self) -> Vec<String> {
@@ -287,7 +292,7 @@ impl SessionView {
                 }
                 self.submit(window, cx);
             }
-            InputEvent::SubmitInterrupt => self.send_with_mode("interrupt", cx),
+            InputEvent::SubmitInterrupt => self.send_with_mode(if self.stoppable() { "interrupt" } else { "queue" }, cx),
             InputEvent::Cancel => {
                 let text = self.composer.read(cx).text().to_string();
                 if self.menu_matches(cx).is_some_and(|m| !m.is_empty()) {
@@ -296,7 +301,7 @@ impl SessionView {
                     cx.notify();
                     return;
                 }
-                if text.is_empty() && self.busy_for_composer() {
+                if text.is_empty() && self.busy_for_composer() && self.stoppable() {
                     self.stop(cx);
                     return;
                 }
@@ -746,7 +751,7 @@ impl SessionView {
                     })),
             )
             .child(div().flex_1())
-            .when(busy, |d| {
+            .when(busy && self.stoppable(), |d| {
                 d.child(
                     div()
                         .id("composer-stop")
@@ -813,7 +818,7 @@ impl SessionView {
         };
         let mut hints = div().flex().flex_wrap().items_center().gap_x_3().gap_y_1().px_1().text_size(px(11.5)).text_color(theme.faint);
         hints = hints.child(hint(vec!["Enter"], if busy { "queue" } else { "send" }, &theme)).child(hint(vec!["Shift", "Enter"], "new line", &theme));
-        if busy {
+        if busy && self.stoppable() {
             hints = hints.child(hint(vec![if mac { "⌘" } else { "Ctrl" }, "Enter"], "interrupt and send", &theme)).child(hint(vec!["Esc"], "interrupt", &theme));
         } else {
             hints = hints.child(hint(vec!["↑"], "last message", &theme));

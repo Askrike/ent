@@ -167,6 +167,7 @@ pub struct SessionView {
     _subscriptions: Vec<Subscription>,
     pub first_ready: Option<Instant>,
     composer_empty: bool,
+    sandbox_stopped: bool,
 }
 
 impl SessionView {
@@ -275,6 +276,7 @@ impl SessionView {
             _subscriptions: Vec::new(),
             first_ready: None,
             composer_empty: true,
+            sandbox_stopped: false,
         }
     }
 
@@ -301,6 +303,11 @@ impl SessionView {
 
     fn on_store_changed(&mut self, store: Entity<Store>, cx: &mut Context<Self>) {
         let fresh = store.read(cx).session(&self.sandbox_id, &self.session_id).cloned();
+        let stopped = store.read(cx).sandbox(&self.sandbox_id).is_some_and(|s| s.state != "running");
+        if stopped != self.sandbox_stopped {
+            self.sandbox_stopped = stopped;
+            cx.notify();
+        }
         if fresh != self.last_session {
             self.last_session = fresh;
             self.sync_question(cx);
@@ -711,6 +718,9 @@ impl SessionView {
     }
 
     fn interrupt(&mut self, _: &Interrupt, _: &mut Window, cx: &mut Context<Self>) {
+        if self.asking_before_start() {
+            return;
+        }
         self.stop(cx);
     }
 
@@ -1049,6 +1059,10 @@ impl SessionView {
         if !self.sending.is_empty() && !waiting && self.backlog_loaded {
             working = true;
         }
+        let waiting = waiting && !self.sandbox_stopped;
+        if self.sandbox_stopped {
+            working = false;
+        }
         let activity = if (working || waiting) && self.backlog_loaded { self.current_activity() } else { None };
         let kind = activity.map(|e| tf::tool_kind(&e.tool));
         let question = kind == Some(ToolKind::Question);
@@ -1061,6 +1075,10 @@ impl SessionView {
             (a, b) => a.max(b),
         };
         Turn { running, working, waiting, question, signing_in, activity: phrase, since }
+    }
+
+    pub(super) fn asking_before_start(&self) -> bool {
+        !self.sandbox_stopped && self.last_session.as_ref().is_some_and(|s| s.running && s.starting && s.waiting && !s.working)
     }
 
     fn sandbox_state(&self, cx: &App) -> String {
@@ -1081,7 +1099,7 @@ impl SessionView {
     fn sync_edges(&mut self, cx: &mut Context<Self>) {
         use std::hash::{Hash, Hasher};
         let running = self.last_session.as_ref().is_some_and(|s| s.running);
-        let answering = self.banner.prompt.is_some() || self.last_session.as_ref().is_some_and(|s| s.waiting);
+        let answering = !self.asking_before_start() && (self.banner.prompt.is_some() || self.last_session.as_ref().is_some_and(|s| s.waiting));
         let sending: Vec<Instant> = self.sending.iter().map(|(_, at)| *at).collect();
         self.outgoing.retain(|at, _| sending.contains(at));
         for at in sending {
@@ -1283,7 +1301,7 @@ impl SessionView {
         let sandbox_name: String = session.as_ref().map(|s| s.sandbox_name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.sandbox_id.clone());
         let outgoing = self.outgoing_rows();
         let empty_so_far = self.items.is_empty() && outgoing.is_empty();
-        let starting = empty_so_far && session.as_ref().is_some_and(|s| s.starting);
+        let starting = empty_so_far && session.as_ref().is_some_and(|s| s.starting && s.last_prompt.is_empty() && s.last_message.is_empty());
         let overdue = self.connected_at.elapsed() > Duration::from_secs(2);
         let loading = sandbox_running && !self.backlog_loaded && !overdue && !starting && outgoing.is_empty();
         let mailbox_waiting = self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).len()).unwrap_or(0);
@@ -1472,8 +1490,8 @@ impl SessionView {
         let held = pending && message.state_detail == "waiting for the terminal draft";
         let problem = delivery_problem(&message);
         let claude_running = self.last_session.as_ref().is_some_and(|s| s.running);
-        let send_now = pending && !message.interrupts() && !held && claude_running;
-        let detail = queue_detail(&message);
+        let send_now = pending && !message.interrupts() && !held && claude_running && !self.asking_before_start();
+        let detail = queue_detail(&message, self.asking_before_start());
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
         let icon: AnyElement = if message.status == "delivering" || busy {
             items::spinner(SharedString::from(format!("mailbox-spin-{index}")), 12., theme.faint)
@@ -1519,7 +1537,7 @@ impl SessionView {
     }
 
     fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let hint = format!("Not sent · {}", message_state_text(&message));
+        let hint = format!("Not sent · {}", message_state_text(&message, false));
         let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
         div()
             .id(("troubled", index))
@@ -1669,9 +1687,10 @@ fn delivery_problem(message: &api::QueuedMessage) -> String {
 
 const TERMINAL_DRAFT_NOTE: &str = "Waits until the text typed in the terminal is sent or cleared";
 
-fn message_state_text(message: &api::QueuedMessage) -> String {
+fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool) -> String {
     let detail = message.state_detail.trim();
     match message.status.as_str() {
+        "pending" if asking_before_start => "Waiting for your answer to Claude’s question".into(),
         "expired" => "Not delivered within 24 hours".into(),
         "failed" if message.error.is_empty() => "Could not be delivered".into(),
         "failed" => upper_first(&message.error),
@@ -1686,7 +1705,7 @@ fn message_state_text(message: &api::QueuedMessage) -> String {
     }
 }
 
-fn queue_detail(message: &api::QueuedMessage) -> String {
+fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool) -> String {
     let source = match message.source.as_str() {
         "dashboard" => "dashboard",
         "api" => "API",
@@ -1697,7 +1716,7 @@ fn queue_detail(message: &api::QueuedMessage) -> String {
     };
     let source = if !source.is_empty() && message.kind == "person" { format!(" · {source}") } else { String::new() };
     let ago = crate::time::ago_phrase(&message.created_at);
-    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message)].into_iter().filter(|p| !p.is_empty()).collect();
+    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message, asking_before_start)].into_iter().filter(|p| !p.is_empty()).collect();
     parts.join(" · ")
 }
 
@@ -1740,7 +1759,7 @@ impl Render for SessionView {
             }
             None => (Vec::new(), HashSet::new()),
         };
-        let troubled = self.store.as_ref().map(|s| s.read(cx).troubled_messages(&self.session_id)).unwrap_or_default();
+        let troubled: Vec<api::QueuedMessage> = self.store.as_ref().map(|s| s.read(cx).troubled_messages(&self.session_id)).unwrap_or_default().into_iter().filter(|m| !reached_transcript(m, &self.events)).collect();
         let mut mailbox_rows: Vec<AnyElement> = mailbox
             .into_iter()
             .enumerate()
