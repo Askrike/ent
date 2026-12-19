@@ -205,7 +205,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
             ))}
           </nav>
         )}
-        {nothing && <p class="settings-search-empty">No settings match "{query.trim()}"</p>}
+        {nothing && <p class="settings-search-empty" role="status">No settings match “{query.trim()}”</p>}
       </div>
     )
   }
