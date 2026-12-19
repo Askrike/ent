@@ -21,6 +21,16 @@ func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 	}
 }
 
+func TestInstallScriptWithoutATerminalSaysANewTerminalFindsEntWhenItChangedPATH(t *testing.T) {
+	s := newTestServer(t)
+	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
+	want := `if [ -n "${ENT_NEW_PATH:-}" ]; then
+    echo "Open a new terminal, where ent is on your PATH, and run: ent login $ENT_URL"`
+	if !strings.Contains(script, want) {
+		t.Fatalf("install script lacks %q:\n%s", want, script)
+	}
+}
+
 func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()

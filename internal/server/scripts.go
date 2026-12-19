@@ -137,7 +137,11 @@ case ":$PATH:" in
 esac
 
 if ! (: </dev/tty) 2>/dev/null; then
-  echo "Run this next: ent login $ENT_URL"
+  if [ -n "${ENT_NEW_PATH:-}" ]; then
+    echo "Open a new terminal, where ent is on your PATH, and run: ent login $ENT_URL"
+  else
+    echo "Run this next: ent login $ENT_URL"
+  fi
   exit 0
 fi
 
