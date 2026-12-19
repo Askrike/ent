@@ -1325,7 +1325,11 @@ impl SessionView {
                     .when(!prompt.trim().is_empty(), |d| {
                         d.child(div().max_w(px(640.)).px(px(13.)).py(px(9.)).rounded(px(16.)).bg(theme.user_bg).border_1().border_color(theme.border).text_size(px(14.5)).line_height(px(21.5)).text_color(theme.text).line_clamp(12).child(tf::split_attachments(&prompt).0))
                     })
-                    .child(div().w_full().flex().justify_center().child(spinner_line("starting-spin", format!("Starting Claude in {sandbox_name}…")))),
+                    .child(div().w_full().flex().justify_center().child(if turn.waiting {
+                        div().flex().items_center().gap_2().text_size(px(13.)).text_color(theme.accent).child(crate::ui::icon(crate::ui::Icon::Help, 13., theme.accent)).child("Claude asks a question before it starts")
+                    } else {
+                        spinner_line("starting-spin", format!("Starting Claude in {sandbox_name}…"))
+                    })),
             )
         } else if loading {
             let text = if self.stream_problem.is_empty() { "Loading transcript…".to_string() } else { format!("Can’t load the transcript yet: {}. Retrying…", self.stream_problem) };
