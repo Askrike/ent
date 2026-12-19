@@ -210,6 +210,7 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
     case 'answered': {
       let at = Date.parse(message.deliveredAt ?? '')
       if ((live.askingBeforeStart || live.launching) && message.route === 'argument') return { kind: 'sent' }
+      if (!live.transcriptLoaded && !local) return { kind: 'sent' }
       if (reachedTranscript(state, message, local) || (Number.isFinite(at) && now - at > sentShownForMs)) return { kind: 'sent' }
       return { kind: 'sending' }
     }

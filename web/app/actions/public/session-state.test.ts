@@ -160,6 +160,18 @@ describe('message state', () => {
 })
 
 describe('session page', () => {
+  it('leaves a message Claude already took out of Sending while the transcript loads, so a reload right after sending does not flash it above an empty page', () => {
+    let state = replay()
+    let loading = { ...live, transcriptLoaded: false }
+    let delivered = message({ id: 'a', text: 'run the tests', status: 'delivered', promptId: 'p1', deliveredAt: '2026-12-17T01:00:09Z' })
+    let now = Date.parse('2026-12-17T01:00:12Z')
+    assert.deepEqual(sessionPage({ state, live: loading, messages: [delivered], locals: [], dismissed: new Set(), now }).sending, [])
+    assert.deepEqual(
+      sessionPage({ state, live, messages: [delivered], locals: [], dismissed: new Set(), now }).sending.map((item) => item.text),
+      ['run the tests'],
+    )
+  })
+
   it('replaces the optimistic copy with the server message by idempotency key', () => {
     let state = replay(event('user', { text: 'go' }))
     let locals: LocalSend[] = [{ key: 'k1', text: 'first', seenBefore: 0 }]
