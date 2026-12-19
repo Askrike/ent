@@ -257,6 +257,8 @@ func (s *Server) handleResendMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, api.SendResult{Message: &sent.Message})
 }
 
+const askingBeforeStartNoInterrupt = "Claude is asking a question before it starts, so there is nothing to interrupt yet. Answer it in the session, or archive the session to end it"
+
 func (s *Server) handleInterruptSession(w http.ResponseWriter, r *http.Request) {
 	rec, sid, ok := s.sessionTarget(w, r)
 	if !ok || s.interruptACP(w, r, rec, sid) {
@@ -264,7 +266,14 @@ func (s *Server) handleInterruptSession(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
-	pane, ok := s.answerPane(ctx, w, rec.ID, sid)
+	ls, running, err := s.findLiveSession(ctx, rec.ID, sid)
+	if err == nil && !running {
+		if _, asking := s.startupQuestionPane(ctx, rec.ID, sid); asking {
+			writeError(w, http.StatusConflict, askingBeforeStartNoInterrupt)
+			return
+		}
+	}
+	pane, ok := writePaneOf(w, ls, running, err)
 	if !ok {
 		return
 	}
