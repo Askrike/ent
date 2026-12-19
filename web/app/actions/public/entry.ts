@@ -6,9 +6,11 @@ import { installQuietTraversals } from './quiet-back.ts'
 import { installRouteAnnouncer } from './route-announcer.ts'
 import { installRowLinks } from './row-links.ts'
 import { universalZone } from './routine-format.ts'
-import { forgetOtherAccounts } from './signed-in-account.ts'
+import { followSignOutInOtherTabs, forgetOtherAccounts } from './signed-in-account.ts'
 
-forgetOtherAccounts(document.querySelector<HTMLElement>('.app[data-account]')?.dataset.account)
+const signedInAccount = document.querySelector<HTMLElement>('.app[data-account]')?.dataset.account
+forgetOtherAccounts(signedInAccount)
+followSignOutInOtherTabs(signedInAccount)
 installQuietTraversals()
 installPendingNavLinks()
 installRowLinks()

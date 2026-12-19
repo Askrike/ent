@@ -2,6 +2,7 @@ import { api } from './api.ts'
 import { disablePush } from './push-notifications.ts'
 
 const accountKey = 'ent-account'
+const signedOutKey = 'ent-signed-out'
 
 function stored(storage: Storage) {
   try {
@@ -61,5 +62,20 @@ export async function signOutThisDevice() {
   try {
     await api('/api/v1/auth/logout', { method: 'POST' })
   } catch {}
+  tellOtherTabsSignedOut()
   location.href = '/login'
+}
+
+export function tellOtherTabsSignedOut() {
+  try {
+    localStorage.setItem(signedOutKey, String(Date.now()))
+  } catch {}
+}
+
+export function followSignOutInOtherTabs(userId: string | undefined) {
+  if (!userId) return
+  window.addEventListener('storage', (event) => {
+    if (event.key !== signedOutKey || !event.newValue) return
+    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
+  })
 }
