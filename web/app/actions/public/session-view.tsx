@@ -942,6 +942,7 @@ export const SessionView = clientEntry(
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
+      let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
       let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
@@ -1364,7 +1365,7 @@ export const SessionView = clientEntry(
             ) : (
               <Composer
               target={target}
-              working={working && !live.paused && backlogLoaded && (log.state.turnOpen || outgoing.some((item) => !item.failed))}
+              working={(working || handingOver) && !live.paused && backlogLoaded && (log.state.turnOpen || handingOver)}
               waiting={waiting}
               stoppable={!live.askingBeforeStart}
               queued={trayCount(outbox)}
