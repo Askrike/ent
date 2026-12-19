@@ -620,7 +620,7 @@ export const SessionView = clientEntry(
       if (acting) return
       acting = action
       handle.update()
-      let neverStarted = action === 'archive' && Boolean(session.starting) && !session.lastPrompt && !session.lastMessage
+      let neverStarted = action === 'archive' && Boolean(session.starting) && !session.lastPrompt && !session.lastMessage && log.events.length === 0
       let ok = await runSessionAction(session, action)
       if (ok && action === 'delete') {
         location.href = '/sessions'
