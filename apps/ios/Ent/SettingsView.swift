@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var signingOut = false
     @State private var denied = false
+    @State private var query = ""
 
     init(account: Account) {
         self.account = account
@@ -21,6 +22,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let found, found.isEmpty {
+                    Section {
+                        Text(SettingsSearch.noMatch(query))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if shows(SettingsSearch.account) {
                 Section {
                     HStack(spacing: 14) {
                         Avatar(login: account.user?.login ?? account.credentials.login, url: account.user?.avatarUrl)
@@ -35,16 +43,17 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
                 }
-                if !settings.pages.isEmpty || !settings.links.isEmpty {
+                }
+                if !shownPages.isEmpty || (found == nil && !settings.links.isEmpty) {
                     Section {
-                        ForEach(settings.pages) { page in
+                        ForEach(shownPages) { page in
                             NavigationLink {
                                 ExtensionPageView(account: account, ref: page)
                             } label: {
                                 Text(page.displayTitle)
                             }
                         }
-                        ForEach(settings.links, id: \.href) { link in
+                        ForEach(found == nil ? settings.links : [], id: \.href) { link in
                             if let url = link.url {
                                 Link(destination: url) {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -60,24 +69,33 @@ struct SettingsView: View {
                         }
                     }
                 }
-                ClaudeAccountsSection(settings: settings)
+                if shows(SettingsSearch.claude) {
+                    ClaudeAccountsSection(settings: settings)
+                }
+                if shows(SettingsSearch.sessionModel) || shows(SettingsSearch.environment) || shows(SettingsSearch.git) || (shows(SettingsSearch.github) && settings.integrations?.github != nil) {
                 Section {
+                    if shows(SettingsSearch.sessionModel) {
                     Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {
                         ForEach(ModelChoice.settingsChoices(current: settings.defaultModel)) { choice in
                             Text(choice.label).tag(choice.value)
                         }
                     }
+                    }
+                    if shows(SettingsSearch.environment) {
                     NavigationLink {
                         EnvironmentView(settings: settings)
                     } label: {
                         LabeledContent("Environment variables", value: settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
                     }
+                    }
+                    if shows(SettingsSearch.git) {
                     NavigationLink {
                         GitIdentityView(settings: settings)
                     } label: {
                         LabeledContent("Git identity", value: settings.gitName.isEmpty ? (settings.gitEmail.isEmpty ? "Not set" : settings.gitEmail) : settings.gitName)
                     }
-                    if let github = settings.integrations?.github {
+                    }
+                    if shows(SettingsSearch.github), let github = settings.integrations?.github {
                         LabeledContent("GitHub", value: githubText(github))
                         if let url = URL(string: github.installURL), !github.installURL.isEmpty {
                             Link("Manage GitHub Repositories", destination: url)
@@ -88,6 +106,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("New sessions start with the default model. You can pick another when starting a session, and change the session's model from inside it. Environment variables reach every sandbox you own within seconds.")
                 }
+                }
+                if shows(SettingsSearch.notifications) {
                 Section {
                     Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))
                     if denied {
@@ -102,6 +122,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("The app checks your sessions in the background a few times an hour and tells you when one needs you or finishes. Instant alerts need push support on the server, which is coming.")
                 }
+                }
+                if shows(SettingsSearch.appearance) {
                 Section("Appearance") {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(Appearance.allCases) { option in
@@ -111,12 +133,16 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                 }
+                }
+                if found == nil {
                 Section("Connection") {
                     LabeledContent("Live updates", value: connectionText)
                     if let refreshed = account.lastRefresh {
                         LabeledContent("Last refreshed", value: refreshed.formatted(date: .omitted, time: .shortened))
                     }
                 }
+                }
+                if shows(SettingsSearch.account) {
                 Section {
                     SignedInLink(account: account, url: account.client.dashboardURL("/settings")) {
                         Label("Open Dashboard Settings", systemImage: "safari")
@@ -136,10 +162,14 @@ struct SettingsView: View {
                 } footer: {
                     Text("Signing out revokes this iPhone's sign-in on the server. API tokens and server administration are in the web dashboard.")
                 }
+                }
+                if found == nil {
                 Section {
                     LabeledContent("Version", value: version)
                 }
+                }
             }
+            .searchable(text: $query, prompt: "Search settings")
             .entPageBackground()
             .navigationTitle("Settings")
             .refreshable { await settings.load() }
@@ -165,6 +195,18 @@ struct SettingsView: View {
         } message: {
             Text(settings.error ?? "")
         }
+    }
+
+    private var found: [SettingsSearchEntry]? {
+        SettingsSearch.matches(query, pages: settings.pages)
+    }
+
+    private func shows(_ id: String) -> Bool {
+        found.map { $0.contains { $0.id == id } } ?? true
+    }
+
+    private var shownPages: [PageRef] {
+        settings.pages.filter { shows($0.id) }
     }
 
     private func githubText(_ github: Integrations.GitHub) -> String {

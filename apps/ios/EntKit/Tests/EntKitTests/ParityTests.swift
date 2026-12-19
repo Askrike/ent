@@ -564,6 +564,20 @@ import FoundationNetworking
         #expect(settings.environment.map(\.key) == ["A", "B"])
     }
 
+    @Test func searchesSettingsByLabelKeywordsAndExtensionPages() throws {
+        #expect(SettingsSearch.matches("   ") == nil)
+        #expect(SettingsSearch.matches("git")?.map(\.id) == ["git", "github"])
+        #expect(SettingsSearch.matches("Sign  OUT")?.map(\.id) == ["account"])
+        #expect(SettingsSearch.matches("dark")?.map(\.id) == ["appearance"])
+        #expect(SettingsSearch.matches("opus")?.map(\.id) == ["session-model"])
+        #expect(SettingsSearch.matches("zzz")?.isEmpty == true)
+        let page = try JSON.decoder().decode(PageRef.self, from: Data(#"{"extension":"plans","id":"billing","title":"Billing","place":"settings","keywords":["invoices","credit"]}"#.utf8))
+        #expect(page.keywords == ["invoices", "credit"])
+        #expect(SettingsSearch.matches("invoice", pages: [page])?.map(\.id) == ["plans/billing"])
+        #expect(SettingsSearch.matches("bill", pages: [page])?.map(\.id) == ["plans/billing"])
+        #expect(SettingsSearch.noMatch(" zzz ") == "No settings match \u{201C}zzz\u{201D}")
+    }
+
     @Test func saysWhatFailedAboveATerseServerError() {
         #expect(Account.failure("Could not start the session", APIError(status: 500, message: "internal error")) == "Could not start the session: internal error")
         #expect(Account.failure("Could not start the session", APIError(status: 409, message: "The sandbox is stopped.")) == "The sandbox is stopped.")

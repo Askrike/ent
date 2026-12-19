@@ -17,19 +17,21 @@ public struct PageRef: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var title: String
     public var place: String
     public var path: String
+    public var keywords: [String]
 
     enum CodingKeys: String, CodingKey {
         case extensionName = "extension"
         case page = "id"
-        case title, place, path
+        case title, place, path, keywords
     }
 
-    public init(extensionName: String, page: String, title: String, place: String = PageRef.settings, path: String = "") {
+    public init(extensionName: String, page: String, title: String, place: String = PageRef.settings, path: String = "", keywords: [String] = []) {
         self.extensionName = extensionName
         self.page = page
         self.title = title
         self.place = place
         self.path = path
+        self.keywords = keywords
     }
 
     public init(from decoder: any Decoder) throws {
@@ -39,6 +41,7 @@ public struct PageRef: Codable, Sendable, Equatable, Hashable, Identifiable {
         title = c.value(.title, or: "")
         place = c.value(.place, or: "")
         path = c.value(.path, or: "")
+        keywords = c.value(.keywords, or: [])
     }
 
     public static let settings = "settings"
