@@ -81,7 +81,7 @@ fn memory_title(memory: &Memory) -> String {
 
 fn memory_label(memory: &Memory) -> String {
     if memory.scope == "auto" && !memory.kind.is_empty() {
-        return if memory.kind == "index" { "MEMORY.md".into() } else { memory.kind.clone() };
+        return if memory.kind == "index" { "MEMORY.md".into() } else { crate::routines_page::upper_first(&memory.kind) };
     }
     match memory.scope.as_str() {
         "policy" => "Set by ent",

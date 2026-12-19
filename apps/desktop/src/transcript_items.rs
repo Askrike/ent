@@ -60,6 +60,7 @@ pub struct FileInfo {
 
 pub enum FileLookup {
     Loading,
+    SlowLoading,
     Ready(FileInfo),
     Gone,
 }
@@ -1169,7 +1170,8 @@ fn file_card(row: &Row, id: &str, token: &str, name: &SharedString, href: &str) 
     };
     let shown_name: SharedString = info.map(|i| SharedString::from(i.name.clone())).unwrap_or_else(|| name.clone());
     let status: SharedString = match lookup {
-        None | Some(FileLookup::Loading) => "Checking file…".into(),
+        None | Some(FileLookup::Loading) => "\u{a0}".into(),
+        Some(FileLookup::SlowLoading) => "Checking file…".into(),
         Some(FileLookup::Gone) => "Link expired or not found".into(),
         Some(FileLookup::Ready(info)) if info.state == "stopped" => format!("Sandbox {} is stopped", info.sandbox_name).into(),
         Some(FileLookup::Ready(info)) if info.state == "missing" => "No longer in the sandbox".into(),

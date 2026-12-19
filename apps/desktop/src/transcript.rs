@@ -890,6 +890,19 @@ impl SessionView {
         let path = format!("/api/v1/files/{}", api::escape(token));
         let token = token.to_string();
         let task = cx.background_executor().spawn(async move { client.get::<items::FileInfo>(&path) });
+        let (slow_token, slow_key) = (token.clone(), key.clone());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                if let Some(lookup @ FileLookup::Loading) = this.media.files.get_mut(&slow_token) {
+                    *lookup = FileLookup::SlowLoading;
+                    this.remeasure_for(&slow_key);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
