@@ -792,10 +792,16 @@ func unreachableCause(err error) string {
 		return "its HTTPS certificate is not valid"
 	case strings.Contains(err.Error(), "network is unreachable"), strings.Contains(err.Error(), "no route to host"):
 		return "no network"
+	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+		return "the connection closed"
 	}
 	var op *net.OpError
 	if errors.As(err, &op) && op.Err != nil {
 		return op.Err.Error()
+	}
+	var request *url.Error
+	if errors.As(err, &request) && request.Err != nil {
+		return request.Err.Error()
 	}
 	return err.Error()
 }

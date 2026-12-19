@@ -214,7 +214,7 @@ func TestListSandboxesIsYoursPlusSharedWithYou(t *testing.T) {
 func TestAWriteCutOffMidAnswerSaysItMayHaveHappened(t *testing.T) {
 	c, _ := droppingServer(t, 1)
 	err := c.Do(context.Background(), http.MethodPost, "/api/v1/things", map[string]string{"a": "b"}, nil)
-	if err == nil || !strings.Contains(err.Error(), "may already have done this") {
+	if err == nil || !strings.Contains(err.Error(), "may already have done this") || strings.Contains(err.Error(), `Post "`) {
 		t.Fatalf("post err = %v", err)
 	}
 	closed := httptest.NewServer(http.NotFoundHandler())
