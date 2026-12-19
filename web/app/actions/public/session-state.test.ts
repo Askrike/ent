@@ -133,6 +133,15 @@ describe('message state', () => {
     assert.equal(interruptible(page, state, asking), false)
   })
 
+  it('keeps a queued message Sending once Claude Code takes it from its queue, before the prompt shows', () => {
+    let now = Date.parse('2026-12-17T01:00:05Z')
+    let pending = message({ id: 'msgq1' })
+    let state = replay(event('user', { text: 'go' }), event('assistant', { text: 'ok' }), event('turn_end'), event('queued', { from: { kind: 'person', sender: 'ann', messageId: 'msgq1' } }), event('dequeued'))
+    assert.equal(state.turnOpen, true)
+    assert.deepEqual(messageState({ state, live, message: pending, ahead: false, now }), { kind: 'sending' })
+    assert.deepEqual(messageState({ state, live, message: message({ id: 'other' }), ahead: false, now }), { kind: 'up_next', reason: 'Sends when Claude finishes' })
+  })
+
   it('falls back to a new copy of its exact text when the server knows no promptId', () => {
     let state = replay(event('user', { text: 'hello' }))
     let local: LocalSend = { key: 'k', text: 'hello', seenBefore: textSeen(state, 'hello') }

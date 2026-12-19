@@ -124,6 +124,10 @@ func TestTranscriptEvents(t *testing.T) {
 	if tool.ToolUseID != "t1" || !tool.IsError || tool.Text != "boom" || tool.ID != "u5:0" {
 		t.Fatalf("unexpected tool result %+v", tool)
 	}
+	queued := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:03Z","content":"<channel source=\"plugin:ent:ent\" msg_id=\"msgabc\" kind=\"person\" sender=\"ann\">\nhi\n</channel>"}`))[0]
+	if queued.From == nil || queued.From.MessageID != "msgabc" || queued.From.Kind != "person" || queued.Text != "" {
+		t.Fatalf("a queued channel message should carry its message id: %+v", queued)
+	}
 	cmd := transcriptEvents([]byte(`{"type":"user","uuid":"u6","message":{"content":"<command-name>/model</command-name><command-args>opus</command-args>"}}`))[0]
 	if cmd.Text != "/model opus" {
 		t.Fatalf("command text %q", cmd.Text)

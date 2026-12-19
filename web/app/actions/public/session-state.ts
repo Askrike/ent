@@ -14,6 +14,7 @@ export interface TranscriptState {
   queue: ClaudeQueueItem[]
   promptIds: Set<string>
   messageIds: Set<string>
+  dequeuedIds: Set<string>
   texts: Map<string, number>
   textAt: Map<string, number>
   turns: number
@@ -23,7 +24,7 @@ export interface TranscriptState {
 }
 
 export function newTranscriptState(): TranscriptState {
-  return { turnOpen: false, openedAt: 0, closedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
+  return { turnOpen: false, openedAt: 0, closedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), dequeuedIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
 }
 
 function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
@@ -55,7 +56,8 @@ export function reduceTranscript(state: TranscriptState, event: SessionEvent) {
       return state
     case 'dequeued':
       if (state.queue.length === 0) state.unmatched++
-      state.queue.shift()
+      let taken = state.queue.shift()
+      if (taken?.from?.messageId) state.dequeuedIds.add(taken.from.messageId)
       openTurn(state, event)
       return state
     case 'unqueued': {
@@ -194,6 +196,7 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
   switch (message.status) {
     case 'pending': {
       if (state.turnOpen && joinedTheOpenTurn(state, message, local)) return { kind: 'sent' }
+      if (state.dequeuedIds.has(message.id)) return { kind: 'sending' }
       let reason = upNextReason(state, live, message, ahead)
       if (reason) return { kind: 'up_next', reason }
       if (local && seenIdle(state, live)) return { kind: 'sending' }

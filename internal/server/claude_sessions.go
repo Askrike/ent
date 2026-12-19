@@ -735,6 +735,9 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	if peer, ok := peerMessageEvent(text); ok {
 		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, From: peer.From, Reason: line.Reason}}
 	}
+	if _, from, ok := channelMessage(text); ok {
+		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, From: &from, Reason: line.Reason}}
+	}
 	text = unwrapPastedContent(text)
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		text = ""
