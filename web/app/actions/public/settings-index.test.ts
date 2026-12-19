@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { generalSections, matchSettings, settingsIndex } from './settings-index.ts'
+import { generalSections, matchSettings, settingsIndex, textMatches } from './settings-index.ts'
 import type { PageRef } from './types.ts'
 
 const billing = { extension: 'billing', id: 'billing', title: 'Billing', place: 'settings' } as PageRef
@@ -47,5 +47,13 @@ describe('settings index', () => {
     assert.deepEqual(matchSettings(settingsIndex(), '   '), [])
     assert.deepEqual(matchSettings(settingsIndex(), 'zzz'), [])
     assert.deepEqual(matchSettings(settingsIndex(), 'ification'), [])
+  })
+
+  it('matches a card by the words in it', () => {
+    let card = 'Session search  When a session search has no exact match, Haiku reads your session titles'
+    assert.equal(textMatches(card, 'haiku'), true)
+    assert.equal(textMatches(card, '  exact   MATCH '), true)
+    assert.equal(textMatches(card, 'aiku'), false)
+    assert.equal(textMatches(card, ''), false)
   })
 })

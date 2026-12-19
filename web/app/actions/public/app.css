@@ -3586,6 +3586,57 @@ html[data-console-maximized] body {
   font-size: 13.5px;
 }
 
+.settings-section[hidden],
+.settings-nav a[hidden] {
+  display: none;
+}
+
+.settings-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: -8px 0 20px;
+}
+
+.settings-search .filter-search {
+  flex: 0 1 320px;
+}
+
+.settings-search-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.settings-search-label {
+  color: var(--text-3);
+}
+
+.settings-search-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+}
+
+.settings-search-result:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.settings-search-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 .settings-nav a .icon {
   color: var(--text-3);
 }
@@ -5260,7 +5311,20 @@ html[data-terminal-docked] {
     grid-template-columns: minmax(0, 1fr);
   }
   .settings-nav {
+    position: static;
+    flex-direction: row;
+    gap: 4px;
+    margin: 0 -4px;
+    padding: 0 4px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-nav::-webkit-scrollbar {
     display: none;
+  }
+  .settings-nav a {
+    flex: none;
+    white-space: nowrap;
   }
   .hide-md {
     display: none;

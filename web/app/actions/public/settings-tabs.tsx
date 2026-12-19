@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { Icon, type IconName } from './icons.tsx'
 import { pageHref, pagesAt } from './page-format.ts'
+import { SettingsSearch } from './settings-search.tsx'
 import type { PageRef } from './types.ts'
 import { revealSelectedTab } from './ui.tsx'
 
@@ -22,7 +23,7 @@ export function SettingsTabs(handle: Handle<{ current: SettingsTab | string; adm
       ...settingsTabs.filter((tab) => !tab.admin || handle.props.admin !== false),
       ...pagesAt(handle.props.pages, 'settings').map((page) => ({ key: pageHref(page), href: pageHref(page), label: page.title, icon: 'fileText' as IconName })),
     ]
-    return (
+    return [
       <nav class="tabs" aria-label="Settings pages" mix={ref((node) => (nav = node))}>
         {tabs.map((tab) => (
           <a key={tab.key} class="tab" href={tab.href} aria-current={tab.key === handle.props.current ? 'page' : undefined} data-rmx-prefetch="intent">
@@ -30,7 +31,8 @@ export function SettingsTabs(handle: Handle<{ current: SettingsTab | string; adm
             {tab.label}
           </a>
         ))}
-      </nav>
-    )
+      </nav>,
+      <SettingsSearch current={handle.props.current} pages={handle.props.pages} />,
+    ]
   }
 }

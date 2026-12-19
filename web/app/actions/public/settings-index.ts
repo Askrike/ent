@@ -43,6 +43,12 @@ function startsAWord(text: string, query: string) {
   return haystack.startsWith(query) || haystack.includes(` ${query}`) || haystack.includes(`-${query}`)
 }
 
+export function textMatches(text: string, query: string) {
+  let wanted = normalizeQuery(query)
+  if (!wanted) return false
+  return startsAWord(text.replace(/\s+/g, ' '), wanted)
+}
+
 function rank(entry: SettingEntry, query: string) {
   let labelWords = entry.label.toLowerCase().split(/[\s-]+/)
   if (labelWords.includes(query) || entry.label.toLowerCase() === query) return 0

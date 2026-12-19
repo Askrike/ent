@@ -10,6 +10,7 @@ import { toast } from './toast.ts'
 import { setAISearchEnabled } from './session-search.ts'
 import { altLabel, commandModifierLabel } from './shortcuts.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { generalSections } from './settings-index.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
@@ -29,20 +30,7 @@ function linkSectionId(link: ServerLink) {
   return `link-${link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
 }
 
-const sections: { id: string; label: string; icon: IconName }[] = [
-  { id: 'account', label: 'Account', icon: 'user' },
-  { id: 'github', label: 'GitHub', icon: 'github' },
-  { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
-  { id: 'timezone', label: 'Time zone', icon: 'clock' },
-  { id: 'notifications', label: 'Notifications', icon: 'bell' },
-  { id: 'session-model', label: 'Session model', icon: 'asterisk' },
-  { id: 'auto-stop', label: 'Auto-stop', icon: 'clock' },
-  { id: 'sandbox-access', label: 'ent in sandboxes', icon: 'sandbox' },
-  { id: 'ai-search', label: 'Session search', icon: 'search' },
-  { id: 'git', label: 'Git identity', icon: 'branch' },
-  { id: 'env', label: 'Environment', icon: 'braces' },
-  { id: 'tokens', label: 'API tokens', icon: 'key' },
-]
+const sections = generalSections
 
 function appSettingsUrl(github: GitHubIntegration) {
   return github.settingsUrl || github.visibilityUrl?.replace(/\/advanced$/, '') || github.appUrl
