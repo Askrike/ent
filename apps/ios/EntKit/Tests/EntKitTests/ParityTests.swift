@@ -553,6 +553,21 @@ import FoundationNetworking
         await stats.poll()
         #expect(stats.stats == nil)
     }
+    @Test func aStartupQuestionCannotBeInterruptedAndAStoppedSandboxSettlesTheSession() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running"},{"id":"sb2","name":"beta","state":"stopped"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: #"[{"id":"s1","sandboxId":"sb1","running":true,"starting":true,"waiting":true},{"id":"s2","sandboxId":"sb2","running":true,"working":true}]"#)
+        let account = account(transport)
+        await account.reload()
+        let asking = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        #expect(asking.waiting)
+        #expect(asking.askingBeforeStart)
+        let stopped = SessionModel(key: SessionKey(sandboxId: "sb2", sessionId: "s2"), account: account)
+        #expect(stopped.session != nil)
+        #expect(!stopped.working)
+        #expect(!stopped.waiting)
+        #expect(!stopped.askingBeforeStart)
+    }
 }
 
 @MainActor

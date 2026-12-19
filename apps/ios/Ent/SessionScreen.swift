@@ -81,9 +81,11 @@ struct SessionScreen: View {
         .confirmationDialog("Archive this session?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive) {
                 guard let session = model.session else { return }
+                let neverStarted = session.starting && session.lastPrompt.isEmpty && session.lastMessage.isEmpty
                 Task {
                     do {
                         try await account.archive(session)
+                        if neverStarted { dismiss() }
                     } catch {
                         deleteError = "Couldn't archive it. " + Account.describe(error)
                     }

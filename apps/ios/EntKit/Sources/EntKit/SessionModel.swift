@@ -85,12 +85,21 @@ public final class SessionModel {
     public var sandbox: Sandbox? { account.sandbox(key.sandboxId) }
 
     public var working: Bool {
-        guard let session else { return false }
+        guard let session, !sandboxStopped else { return false }
         return session.activity == .working || session.activity == .starting
     }
 
     public var waiting: Bool {
-        session?.activity == .needsYou
+        !sandboxStopped && session?.activity == .needsYou
+    }
+
+    public var askingBeforeStart: Bool {
+        session?.starting == true && waiting
+    }
+
+    var sandboxStopped: Bool {
+        guard let sandbox else { return false }
+        return sandbox.state != .running && sandbox.state != .unknown
     }
 
     public var pendingQuestion: (event: SessionEvent, questions: [Question])? {

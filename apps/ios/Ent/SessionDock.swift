@@ -784,12 +784,12 @@ struct QueueStrip: View {
     }
 
     private func remoteSendNow(_ message: Message) -> (() -> Void)? {
-        guard message.status == .pending, message.mode == .queue, model.session?.running == true else { return nil }
+        guard message.status == .pending, message.mode == .queue, model.session?.running == true, !model.askingBeforeStart else { return nil }
         return { Task { await model.sendNow(message) } }
     }
 
     private func ownSendNow(_ message: OutgoingMessage) -> (() -> Void)? {
-        guard message.state == .queued, message.mode == .queue, message.messageId != nil, model.session?.running == true else { return nil }
+        guard message.state == .queued, message.mode == .queue, message.messageId != nil, model.session?.running == true, !model.askingBeforeStart else { return nil }
         return { Task { await model.sendOutgoingNow(message.id) } }
     }
 
@@ -1035,7 +1035,9 @@ struct Composer: View {
                     .accessibilityIdentifier("interrupt")
                 } else {
                     Menu {
-                        Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
+                        if !model.askingBeforeStart {
+                            Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
+                        }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.system(size: 32))
