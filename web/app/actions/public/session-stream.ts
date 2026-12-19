@@ -59,7 +59,18 @@ export function streamSessionEvents(
     })
   }
 
+  function reconnectNow() {
+    if (signal.aborted || source?.readyState === EventSource.OPEN) return
+    clearTimeout(retry)
+    source?.close()
+    source = null
+    attempts = 0
+    open()
+  }
+
+  window.addEventListener('online', reconnectNow)
   signal.addEventListener('abort', () => {
+    window.removeEventListener('online', reconnectNow)
     clearTimeout(retry)
     source?.close()
     source = null
