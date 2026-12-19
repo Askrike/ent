@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, ApiError, errorMessage } from './api.ts'
 import { FamilyToggle, familyState, mostUrgent } from './family-toggle.tsx'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -71,8 +71,10 @@ export async function runSessionAction(session: ClaudeSession, action: SessionAc
     if (action === 'restore') await restoreSession(target)
     if (action === 'delete') await deleteSession(target)
   } catch (error) {
-    toast.error(actionVerbs[action].failed, errorMessage(error))
-    return false
+    if (!(action === 'delete' && error instanceof ApiError && error.status === 404)) {
+      toast.error(actionVerbs[action].failed, errorMessage(error))
+      return false
+    }
   }
   toast.success(actionVerbs[action].done)
   return true

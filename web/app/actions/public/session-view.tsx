@@ -606,6 +606,9 @@ export const SessionView = clientEntry(
     }
 
     function leaveDeleted() {
+      confirmDelete = false
+      confirmArchive = false
+      handle.update()
       if (acting === 'delete') return
       toast.info(`${sessionTitle(session)} was deleted`)
       navigate('/sessions')
