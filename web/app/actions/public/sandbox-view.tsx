@@ -486,6 +486,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           title={`Leave ${sandbox.name}?`}
           body={`You lose access to this sandbox until ${sandbox.owner ?? 'its owner'} shares it with you again. Nothing in it changes.`}
           confirmLabel="Leave sandbox"
+          confirmIcon="logout"
           onClose={() => {
             confirmLeave = false
             handle.update()

@@ -738,6 +738,7 @@ export function ConsolePane(
             title="Start a new shell?"
             body="This ends the current shell and everything still running in it, such as dev servers or long commands, then opens a fresh one."
             confirmLabel="End shell"
+            confirmIcon="restart"
             onClose={() => {
               confirmingNewShell = false
               handle.update()

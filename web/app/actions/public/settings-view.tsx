@@ -37,7 +37,7 @@ function appSettingsUrl(github: GitHubIntegration) {
   return github.settingsUrl || github.visibilityUrl?.replace(/\/advanced$/, '') || github.appUrl
 }
 
-type Confirm = { title: string; body: string; label: string; action: () => Promise<void> }
+type Confirm = { title: string; body: string; label: string; icon?: IconName; action: () => Promise<void> }
 
 const taskFailures: Record<string, string> = {
   claude: 'Could not connect Claude',
@@ -703,7 +703,7 @@ export const SettingsView = clientEntry(
                       type="button"
                       class="btn btn-sm btn-ghost"
                       mix={on('click', () => {
-                        confirm = { title: 'Sign out?', body: signOutBody, label: 'Sign out', action: signOutThisDevice }
+                        confirm = { title: 'Sign out?', body: signOutBody, label: 'Sign out', icon: 'logout', action: signOutThisDevice }
                         handle.update()
                       })}
                     >
@@ -1560,6 +1560,7 @@ export const SettingsView = clientEntry(
                         title: 'Sign out everywhere?',
                         body: 'Signs you out of every browser and app, this one included, turns off notifications on every device, and disconnects the CLI, scripts and connected apps such as Claude until you sign in again. Your sandboxes and Claude sessions keep running.',
                         label: 'Sign out everywhere',
+                        icon: 'logout',
                         action: async () => {
                           await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
                           tellOtherTabsSignedOut()
@@ -1627,6 +1628,7 @@ export const SettingsView = clientEntry(
                                     ? `${token.name} can no longer use your ent account. To use it again, connect it again from ${token.name}.`
                                     : 'Anything using this token stops working immediately.',
                                   label: token.connector ? 'Disconnect' : 'Revoke token',
+                                  icon: token.connector ? 'x' : 'trash',
                                   action: async () => {
                                     await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
                                     tokens = tokens.filter((other) => other.id !== token.id)
@@ -1777,6 +1779,7 @@ export const SettingsView = clientEntry(
             title={confirm?.title ?? ''}
             body={confirm?.body ?? ''}
             confirmLabel={confirm?.label ?? 'Confirm'}
+            confirmIcon={confirm?.icon}
             onClose={() => {
               confirm = null
               handle.update()
