@@ -274,8 +274,7 @@ impl RoutineForm {
             InputEvent::Cancel => this.close(cx),
             InputEvent::Submit => this.submit(cx),
             InputEvent::Changed => {
-                let derived = title_from_prompt(this.prompt.read(cx).text());
-                this.name_touched = this.name.read(cx).text() != derived;
+                this.name_touched = !this.name.read(cx).text().trim().is_empty();
                 cx.notify();
             }
             _ => cx.notify(),
@@ -486,7 +485,7 @@ impl RoutineForm {
                             }
                         });
                     }
-                    Err(error) => this.error = Some(error.message),
+                    Err(error) => this.error = Some(api::failure_message(if edit { "Could not save the routine" } else { "Could not create the routine" }, &error)),
                 }
                 cx.notify();
             })
@@ -548,13 +547,9 @@ impl Render for RoutineForm {
         };
         let prompt_focused = self.prompt.read(cx).focus_handle(cx).is_focused(window);
         let name_focused = self.name.read(cx).focus_handle(cx).is_focused(window);
-        if !self.name_touched {
-            let derived = title_from_prompt(self.prompt.read(cx).text());
-            if derived != self.name.read(cx).text() {
-                self.name.update(cx, |input, cx| input.set_text(derived, cx));
-                self.name_touched = false;
-            }
-        }
+        let derived = title_from_prompt(self.prompt.read(cx).text());
+        let placeholder = if derived.is_empty() { "Named after what Claude should do".to_string() } else { derived };
+        self.name.update(cx, |input, cx| input.set_placeholder(placeholder, cx));
         let mut repeats = div().flex().flex_wrap().gap_1p5();
         let mut options: Vec<(&str, &str)> = REPEATS.to_vec();
         if self.repeat == "several" {

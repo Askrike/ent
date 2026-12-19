@@ -46,6 +46,7 @@ pub struct RoutineUi {
     pub webhook_open: bool,
     pub menu_closed: Option<std::time::Instant>,
     pub poll: Option<Task<()>>,
+    pub tick: Option<Task<()>>,
 }
 
 impl RoutineUi {
@@ -998,6 +999,26 @@ impl Workspace {
                             return false;
                         }
                         this.load_runs(cx);
+                        true
+                    })
+                    .unwrap_or(false);
+                if !still {
+                    return;
+                }
+            }
+        }));
+        let id_for_tick = id.clone();
+        self.routine_ui.tick = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let still = this
+                    .update(cx, |this, cx| {
+                        if this.route != Route::Routine(id_for_tick.clone()) {
+                            return false;
+                        }
+                        if this.routine_ui.runs.iter().any(|r| r.active() && r.started_at.is_some()) {
+                            cx.notify();
+                        }
                         true
                     })
                     .unwrap_or(false);
