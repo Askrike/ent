@@ -350,6 +350,15 @@ describe('tool rendering helpers', () => {
     assert.equal(persistedOutput('1\n2\n3'), undefined)
   })
 
+  it('says in words which login Claude created, saved or typed', () => {
+    let created = event('c', 'tool_use', { tool: 'mcp__plugin_ent_ent__create_login', input: JSON.stringify({ site: 'example.com', username: 'me' }) })
+    assert.equal(toolPhrase(created, 'done'), 'Created a login for example.com')
+    assert.equal(toolPhrase(created, 'running'), 'Creating a login for example.com')
+    let saved = event('s', 'tool_use', { tool: 'mcp__ent__save_login', input: JSON.stringify({ site: 'example.org' }) })
+    assert.equal(toolPhrase(saved, 'done'), 'Saved a login for example.org')
+    assert.equal(toolPhrase(event('f', 'tool_use', { tool: 'mcp__plugin_ent_ent__fill_secret', input: '{}' }), 'done'), 'Typed a saved login')
+  })
+
   it('names the verdict Claude reported for a routine run', () => {
     let report = event('r', 'tool_use', { tool: 'mcp__plugin_ent_ent__report_run', input: JSON.stringify({ outcome: 'fail', summary: 'The page is down.' }) })
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'ToolSearch' }), report]), '1 search, reported the run as failed')

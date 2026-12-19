@@ -468,11 +468,22 @@ export function toolSearchPhrase(input: string | undefined, active: boolean) {
   return `${active ? 'Loading' : 'Loaded'} ${names.length === 1 ? 'tool' : 'tools'} ${names.join(', ')}`
 }
 
+function ownLoginPhrase(event: SessionEvent, active: boolean) {
+  let site = loginInput(event.input).site
+  let forSite = site ? ` for ${site}` : ''
+  if (isEntTool(event.tool, 'create_login')) return active ? `Creating a login${forSite}` : `Created a login${forSite}`
+  if (isEntTool(event.tool, 'save_login')) return active ? `Saving a login${forSite}` : `Saved a login${forSite}`
+  if (isEntTool(event.tool, 'fill_secret')) return active ? 'Typing a saved login' : 'Typed a saved login'
+  return ''
+}
+
 export function toolPhrase(event: SessionEvent, status: ToolStatus) {
   let active = status === 'running'
   let path = toolPath(event.input)
   let name = path.split('/').pop() || path
   if (event.tool === 'ExitPlanMode') return active ? 'Waiting for you to approve the plan' : 'Proposed a plan'
+  let ownLogin = ownLoginPhrase(event, active)
+  if (ownLogin) return ownLogin
   switch (toolKind(event.tool)) {
     case 'screenshot':
       return active ? 'Taking screenshot' : 'Took screenshot'
