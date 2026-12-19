@@ -58,3 +58,33 @@ func TestCtrlCWhileWaitingForAReplySaysClaudeStillAnswers(t *testing.T) {
 		t.Fatalf("err = %v, stderr:\n%s", err, out)
 	}
 }
+
+func TestCtrlCWhileWaitingForARoutineRunSaysItKeepsGoing(t *testing.T) {
+	loggedOut(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(api.Run{ID: "run1", Status: api.RunRunning})
+	}))
+	defer srv.Close()
+	t.Setenv("ENT_URL", srv.URL)
+	t.Setenv("ENT_SANDBOX_ID", "")
+	t.Setenv("ENT_TOKEN", "ent_test")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	cmd := routineRunCmd()
+	cmd.SetArgs([]string{"--wait", "nightly"})
+	cmd.SetContext(ctx)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	err = cmd.Execute()
+	w.Close()
+	os.Stderr = stderr
+	out, _ := io.ReadAll(r)
+	if err == nil || !strings.Contains(string(out), "stopped waiting; run run1 keeps going without you (ent routine runs nightly shows it)") {
+		t.Fatalf("err = %v, stderr:\n%s", err, out)
+	}
+}

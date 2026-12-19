@@ -615,6 +615,7 @@ func routineRunCmd() *cobra.Command {
 			if wait {
 				run, err = waitRun(cmd, c, run, timeout)
 				if err != nil {
+					stoppedWaiting(ctx, fmt.Sprintf("run %s keeps going without you (ent routine runs %s shows it)", run.ID, args[0]))
 					return err
 				}
 			}
@@ -685,6 +686,10 @@ func routineRunsCmd() *cobra.Command {
 				return err
 			}
 			return output(runs, func() {
+				if len(runs) == 0 {
+					info("%s has not run yet: ent routine run %s runs it now", args[0], args[0])
+					return
+				}
 				rows := make([][]string, 0, len(runs))
 				for _, r := range runs {
 					where := ""
