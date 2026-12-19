@@ -113,7 +113,7 @@ export const SettingsView = clientEntry(
       let pick = () => {
         frame = 0
         if (pinnedSection) return
-        let sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]'))
+        let sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]:not([hidden])'))
         let scroller = sections[0] && scrollParent(sections[0])
         let atEnd = scroller ? scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 : false
         let top = scroller && scroller !== document.scrollingElement ? scroller.getBoundingClientRect().top : 0

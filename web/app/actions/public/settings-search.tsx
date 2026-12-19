@@ -27,6 +27,8 @@ function filterGeneralSections(query: string, matches: SettingEntry[]) {
   return shown
 }
 
+const clearSearchEvent = 'settings-search-clear'
+
 function firstShownSection() {
   return document.querySelector<HTMLElement>('.settings-layout .settings-section[id]:not([hidden])')
 }
@@ -34,7 +36,12 @@ function firstShownSection() {
 export function openSetting(entry: SettingEntry) {
   let [path, hash] = entry.href.split('#')
   if (hash && location.pathname === path) {
-    document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    let target = document.getElementById(hash)
+    let reveal = () => target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (target?.hidden) {
+      window.dispatchEvent(new Event(clearSearchEvent))
+      requestAnimationFrame(() => requestAnimationFrame(reveal))
+    } else reveal()
     history.replaceState(history.state, '', `${path}#${hash}`)
     return
   }
@@ -81,6 +88,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
   }
 
   handle.queueTask(() => {
+    window.addEventListener(clearSearchEvent, () => setQuery(''), { signal: handle.signal })
     document.addEventListener(
       'keydown',
       (event) => {

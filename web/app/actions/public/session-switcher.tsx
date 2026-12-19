@@ -10,6 +10,7 @@ import type { ClaudeSession } from './types.ts'
 import { Icon } from './icons.tsx'
 import { matchSettings, settingsIndex, type SettingEntry } from './settings-index.ts'
 import { openSetting, tabNames } from './settings-search.tsx'
+import { switcherOptions } from './switcher-options.ts'
 
 const numberedRows = 9
 
@@ -65,9 +66,9 @@ function suggestedLabel() {
   )
 }
 
-function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; selected: boolean; onPick: () => void; onHover: () => void }>) {
+function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; shortcut: number; selected: boolean; onPick: () => void; onHover: () => void }>) {
   return () => {
-    let { session, index, selected, onPick, onHover } = handle.props
+    let { session, index, shortcut, selected, onPick, onHover } = handle.props
     let state = sessionState(session)
     return (
       <li
@@ -102,7 +103,7 @@ function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; sele
             {session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
           </span>
         </span>
-        {index < numberedRows && <kbd class="switcher-key">{`${altLabel()}${index + 1}`}</kbd>}
+        {shortcut < numberedRows && <kbd class="switcher-key">{`${altLabel()}${shortcut + 1}`}</kbd>}
       </li>
     )
   }
@@ -187,8 +188,13 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     return matchSettings(settingsIndex(), query).slice(0, shownSettings)
   }
 
+  function paletteOptions() {
+    let palette = paletteResults()
+    return switcherOptions(palette.rows, palette.suggestedFrom, settingMatches()).options
+  }
+
   function optionCount() {
-    return filtered().length + settingMatches().length
+    return paletteOptions().length
   }
 
   function searchClaude() {
@@ -203,9 +209,9 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   }
 
   function pickSelected() {
-    let sessions = filtered()
-    if (selected < sessions.length) pick(sessions[selected])
-    else pickSetting(settingMatches()[selected - sessions.length])
+    let option = paletteOptions()[selected]
+    if (option?.kind === 'session') pick(option.session)
+    else if (option?.kind === 'setting') pickSetting(option.setting)
   }
 
   function cycleResults() {
@@ -239,9 +245,13 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     refreshSessions(handle.signal)
       .then((fresh) => {
         if (!paletteOpen) return
-        let current = filtered()[selected]
+        let current = paletteOptions()[selected]
         paletteSessions = fresh
-        let kept = current ? filtered().findIndex((session) => session.id === current.id && session.sandboxId === current.sandboxId) : -1
+        let kept = paletteOptions().findIndex((option) =>
+          option.kind === 'session' && current?.kind === 'session'
+            ? option.session.id === current.session.id && option.session.sandboxId === current.session.sandboxId
+            : option.kind === 'setting' && current?.kind === 'setting' && option.setting.href === current.setting.href,
+        )
         selected = Math.max(0, kept)
         handle.update()
       })
@@ -443,8 +453,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   return () => {
     let palette = paletteOpen ? paletteResults() : { rows: [], suggestedFrom: -1 }
     let rows = palette.rows.slice(0, rowLimit)
-    let settings = paletteOpen ? settingMatches() : []
-    let options = rows.length + settings.length
+    let listed = switcherOptions(rows, palette.suggestedFrom < rows.length ? palette.suggestedFrom : -1, paletteOpen ? settingMatches() : [])
+    let options = listed.options.length
     if (selected >= options) selected = Math.max(0, options - 1)
     let cycle = cycling ? cycleResults() : { rows: [], suggestedFrom: -1 }
     if (cycleIndex >= cycle.rows.length) cycleIndex = Math.max(0, cycle.rows.length - 1)
@@ -517,36 +527,38 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                     list = node
                   })}
                 >
-                  {rows.map((session, index) => [
-                    index === palette.suggestedFrom && suggestedLabel(),
-                    <SessionRow
-                      key={`${session.sandboxId}/${session.id}`}
-                      session={session}
-                      index={index}
-                      selected={index === selected}
-                      onPick={() => pick(session)}
-                      onHover={() => {
-                        if (selected === index) return
-                        selected = index
-                        handle.update()
-                      }}
-                    />,
+                  {listed.options.map((option, index) => [
+                    index === listed.settingsFrom && settingsLabel(),
+                    index === listed.suggestedFrom && suggestedLabel(),
+                    option.kind === 'session' ? (
+                      <SessionRow
+                        key={`${option.session.sandboxId}/${option.session.id}`}
+                        session={option.session}
+                        index={index}
+                        shortcut={option.sessionIndex}
+                        selected={index === selected}
+                        onPick={() => pick(option.session)}
+                        onHover={() => {
+                          if (selected === index) return
+                          selected = index
+                          handle.update()
+                        }}
+                      />
+                    ) : (
+                      <SettingRow
+                        key={`setting-${option.setting.href}`}
+                        entry={option.setting}
+                        index={index}
+                        selected={index === selected}
+                        onPick={() => pickSetting(option.setting)}
+                        onHover={() => {
+                          if (selected === index) return
+                          selected = index
+                          handle.update()
+                        }}
+                      />
+                    ),
                   ])}
-                  {settings.length > 0 && settingsLabel()}
-                  {settings.map((entry, offset) => (
-                    <SettingRow
-                      key={`setting-${entry.href}`}
-                      entry={entry}
-                      index={rows.length + offset}
-                      selected={rows.length + offset === selected}
-                      onPick={() => pickSetting(entry)}
-                      onHover={() => {
-                        if (selected === rows.length + offset) return
-                        selected = rows.length + offset
-                        handle.update()
-                      }}
-                    />
-                  ))}
                 </ul>
               )}
               <ClaudeSearchNote search={claude} query={query} />
@@ -631,6 +643,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   key={`${session.sandboxId}/${session.id}`}
                   session={session}
                   index={index}
+                  shortcut={index}
                   selected={index === cycleIndex}
                   onPick={() => {
                     cycleIndex = index
