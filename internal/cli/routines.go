@@ -48,13 +48,19 @@ func sessionStartCmd() *cobra.Command {
 				}
 				return err
 			}
-			return output(s, func() {
+			if err := output(s, func() {
 				if wait && s.LastMessage != "" {
 					fmt.Println(s.LastMessage)
 					return
 				}
 				success("started session %s in %s; open it with %s", bold(s.ID[:8]), bold(sb.Name), cyan("ent sessions "+s.ID[:8]))
-			})
+			}); err != nil {
+				return err
+			}
+			if wait && s.LastMessage == "" {
+				return noReplyInTime(s.ID)
+			}
+			return nil
 		},
 	}
 	f := cmd.Flags()
@@ -101,7 +107,7 @@ func sessionSendCmd() *cobra.Command {
 				}
 				return err
 			}
-			return output(res, func() {
+			if err := output(res, func() {
 				switch {
 				case res.Routine != nil:
 					when := ""
@@ -114,7 +120,13 @@ func sessionSendCmd() *cobra.Command {
 				case res.Message != nil:
 					success("%s", sentMessageStatus(res.Message.Status))
 				}
-			})
+			}); err != nil {
+				return err
+			}
+			if wait && res.Message != nil && res.Message.Reply == "" && stillOpen(res.Message.Status) {
+				return noReplyInTime(s.ID)
+			}
+			return nil
 		},
 	}
 	f := cmd.Flags()
@@ -768,6 +780,21 @@ func routineRemoveCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+func stillOpen(status api.MessageStatus) bool {
+	switch status {
+	case api.MessagePending, api.MessageDelivering, api.MessageDelivered:
+		return true
+	}
+	return false
+}
+
+func noReplyInTime(session string) error {
+	if !jsonOutput {
+		info("no reply yet, so it stopped waiting; Claude is still on it (ent sessions %s opens the session)", session[:min(8, len(session))])
+	}
+	return exitError(1)
 }
 
 func sentMessageStatus(status api.MessageStatus) string {
