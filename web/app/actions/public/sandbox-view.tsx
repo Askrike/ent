@@ -1210,7 +1210,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form="fork-form" class="btn btn-primary" disabled={pending || workers === null || noRoom !== null}>
+            <button type="submit" form="fork-form" class="btn btn-primary" disabled={!pending && (workers === null || noRoom !== null)} aria-disabled={pending ? 'true' : undefined}>
               {pending ? <Spinner /> : <Icon name="fork" size={14} />}
               Fork sandbox
             </button>
@@ -1222,6 +1222,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
           class="stack"
           mix={on('submit', async (event) => {
             event.preventDefault()
+            if (pending) return
             let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
             error = null
             errorHref = undefined

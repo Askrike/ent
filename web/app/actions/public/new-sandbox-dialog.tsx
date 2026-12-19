@@ -347,7 +347,8 @@ export function NewSandboxDialog(
               type="submit"
               form="new-sandbox-form"
               class="btn btn-primary"
-              disabled={slow || problem !== null}
+              disabled={!slow && problem !== null}
+              aria-disabled={slow ? 'true' : undefined}
               aria-describedby={problem ? problemId : undefined}
             >
               {slow ? <Spinner /> : <Icon name="plus" size={15} />}
