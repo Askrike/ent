@@ -417,7 +417,7 @@ impl NewSession {
         let current = self.current(pick, cx);
         let loading = pick != Pick::Model && !self.store.read(cx).loaded && !self.store.read(cx).has_cached_data();
         let label = if loading {
-            if pick == Pick::Sandbox { "Sandbox".to_string() } else { "Folder".to_string() }
+            if pick == Pick::Sandbox { if self.store.read(cx).load_error.is_some() { "No sandbox".to_string() } else { "Loading…".to_string() } } else { "Folder".to_string() }
         } else if pick == Pick::Folder && self.custom_folder {
             let typed = self.folder_input.read(cx).text().trim().to_string();
             if typed.is_empty() { "Other folder…".to_string() } else { typed }

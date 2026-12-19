@@ -1567,11 +1567,17 @@ impl SessionView {
             .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.danger).child("Not sent"))
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
             .when(!busy, |d| {
-                d.child(button(("troubled-again", index), "Retry").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_again(again_id.clone(), cx))))
+                d.child(button(("troubled-again", index), "Retry").small().ghost().on_click(cx.listener(move |this, _, window, cx| {
+                    this.send_again(again_id.clone(), cx);
+                    this.focus_composer(window, cx);
+                })))
                     .child(
                         crate::ui::icon_button(("troubled-dismiss", index), crate::ui::Icon::X, theme)
                             .tooltip(items::tip("Remove"))
-                            .on_click(cx.listener(move |this, _, _, cx| this.dismiss_message(dismiss_id.clone(), cx))),
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.dismiss_message(dismiss_id.clone(), cx);
+                                this.focus_composer(window, cx);
+                            })),
                     )
             })
             .into_any_element()

@@ -977,7 +977,7 @@ impl Workspace {
                                 this.sandbox_ui.tool_busy.remove(*key);
                                 this.store.update(cx, |store, cx| match result {
                                     Ok(_) => store.toast(format!("{name} turned {}", if next { "on" } else { "off" }), Some("New Claude Code sessions in this sandbox pick it up.".into()), false, cx),
-                                    Err(error) => store.toast(format!("Could not change {name}"), Some(error), true, cx),
+                                    Err(error) => store.toast(format!("Could not turn {name} {}", if next { "on" } else { "off" }), Some(error), true, cx),
                                 });
                             },
                             cx,
