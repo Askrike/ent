@@ -118,6 +118,7 @@ export interface Live {
   transcriptLoaded: boolean
   paused?: boolean
   askingBeforeStart?: boolean
+  launching?: boolean
 }
 
 export type MessageState =
@@ -205,7 +206,7 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
     case 'delivered':
     case 'answered': {
       let at = Date.parse(message.deliveredAt ?? '')
-      if (live.askingBeforeStart && message.route === 'argument') return { kind: 'sent' }
+      if ((live.askingBeforeStart || live.launching) && message.route === 'argument') return { kind: 'sent' }
       if (reachedTranscript(state, message, local) || (Number.isFinite(at) && now - at > sentShownForMs)) return { kind: 'sent' }
       return { kind: 'sending' }
     }

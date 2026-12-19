@@ -126,6 +126,7 @@ describe('message state', () => {
     let state = newTranscriptState()
     assert.deepEqual(messageState({ state, live, message: launched, ahead: false, now }), { kind: 'sending' })
     assert.deepEqual(messageState({ state, live: { ...live, askingBeforeStart: true }, message: launched, ahead: false, now }), { kind: 'sent' })
+    assert.deepEqual(messageState({ state, live: { ...live, launching: true }, message: launched, ahead: false, now }), { kind: 'sent' })
     let asking = { ...live, permission: true, askingBeforeStart: true }
     assert.deepEqual(messageState({ state, live: asking, message: message({ stateDetail: 'starting Claude' }), ahead: false, now }), { kind: 'up_next', reason: "Waiting for your answer to Claude's question" })
     let page = sessionPage({ state, live: asking, messages: [message({ id: 'm1' })], locals: [], dismissed: new Set(), sendingBefore: new Set(), pressed: new Map(), now })

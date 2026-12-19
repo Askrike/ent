@@ -933,7 +933,7 @@ export const SessionView = clientEntry(
         waiting = true
       }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting) }
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
