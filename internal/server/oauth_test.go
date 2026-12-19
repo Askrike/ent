@@ -365,3 +365,10 @@ func TestClientRegistrationRejectsUnsafeRedirects(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenExpiryRefusalNamesTheValueNotTheAPIField(t *testing.T) {
+	_, err := tokenExpiry("3x", time.Now())
+	if err == nil || err.Error() != `a token expiry looks like 12h, 30d or 365d, not "3x"` {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -363,7 +364,7 @@ func tokenExpiry(expiresIn string, now time.Time) (*time.Time, error) {
 	}
 	d, err := schedule.ParseEvery(expiresIn)
 	if err != nil {
-		return nil, errors.New("expiresIn must look like 12h, 30d or 365d")
+		return nil, fmt.Errorf("a token expiry looks like 12h, 30d or 365d, not %q", expiresIn)
 	}
 	if d < time.Hour || d > maxTokenLifetime {
 		return nil, errors.New("tokens can expire after at least 1 hour and at most 5 years")
