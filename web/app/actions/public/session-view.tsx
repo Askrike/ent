@@ -943,7 +943,7 @@ export const SessionView = clientEntry(
       let answeredByCard = signingIn && activity !== undefined && cardTools.has(toolKind(activity.tool))
       let emptySoFar = items.length === 0 && outgoing.length === 0
       if (!emptySoFar || backlogSettled) shownStarting = false
-      let starting = emptySoFar && (session.starting || shownStarting)
+      let starting = emptySoFar && ((session.starting && !session.lastPrompt && !session.lastMessage) || shownStarting)
       if (starting) shownStarting = true
       let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
       if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
