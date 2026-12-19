@@ -39,6 +39,26 @@ export function prefersAutofocus() {
 
 const doubleClickGrace = 500
 
+let lastPressed: { element: HTMLElement; at: number } | null = null
+
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      let element = event.target instanceof Element ? event.target.closest<HTMLElement>('button, a[href], summary, [role="button"], [role="menuitem"]') : null
+      lastPressed = element ? { element, at: performance.now() } : null
+    },
+    { capture: true, passive: true },
+  )
+}
+
+function focusedOrPressedElement() {
+  let active = document.activeElement
+  if (active instanceof HTMLElement && active !== document.body) return active
+  if (lastPressed && lastPressed.element.isConnected && performance.now() - lastPressed.at < 1000) return lastPressed.element
+  return null
+}
+
 export function Dialog(
   handle: Handle<{
     open: boolean
@@ -97,7 +117,7 @@ export function Dialog(
     if (!element) return
     if (handle.props.open) {
       if (!element.open) {
-        opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+        opener = focusedOrPressedElement()
         openerSection = opener?.closest('section, .card') ?? null
         element.showModal()
         openedAt = performance.now()
