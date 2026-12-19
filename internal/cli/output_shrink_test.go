@@ -31,3 +31,13 @@ func TestShrinkColumnsNeverCutsTheNameColumn(t *testing.T) {
 		t.Fatalf("cut the names people type: %v", widths)
 	}
 }
+
+func TestTruncateCellKeepsStylesWhereTheyWere(t *testing.T) {
+	cell := "\x1b[32msucceeded\x1b[0m 17m ago"
+	if got, want := truncateCell(cell, 16), "\x1b[32msucceeded\x1b[0m 17m a…"; got != want {
+		t.Fatalf("truncateCell(%q) = %q, want %q", cell, got, want)
+	}
+	if got := visibleWidth(truncateCell(cell, 12)); got != 12 {
+		t.Fatalf("visible width %d, want 12", got)
+	}
+}

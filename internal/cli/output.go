@@ -118,15 +118,30 @@ func shrinkColumns(widths []int, cols int) {
 	}
 }
 
-var leadingEscape = regexp.MustCompile(`^(\x1b\[[0-9;]*m)+`)
-
 func truncateCell(cell string, width int) string {
-	text := []rune(ansiEscape.ReplaceAllString(cell, ""))
-	cut := string(text[:width-1]) + "…"
-	if style := leadingEscape.FindString(cell); style != "" {
-		return style + cut + "\x1b[0m"
+	var b strings.Builder
+	styled := false
+	visible := 0
+	for rest := cell; rest != ""; {
+		if loc := ansiEscape.FindStringIndex(rest); loc != nil && loc[0] == 0 {
+			b.WriteString(rest[:loc[1]])
+			styled = rest[:loc[1]] != "\x1b[0m"
+			rest = rest[loc[1]:]
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(rest)
+		if visible == width-1 {
+			b.WriteString("…")
+			break
+		}
+		b.WriteRune(r)
+		visible++
+		rest = rest[size:]
 	}
-	return cut
+	if styled {
+		b.WriteString("\x1b[0m")
+	}
+	return b.String()
 }
 
 func gb(mb int) string {
