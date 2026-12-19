@@ -120,6 +120,14 @@ describe('message state', () => {
     assert.deepEqual(messageState({ state: mine, live, message: delivered, ahead: false, now }), { kind: 'sent' })
   })
 
+  it('leaves the launch prompt to the starting view while Claude asks a question before it starts', () => {
+    let now = Date.parse('2026-12-17T01:00:05Z')
+    let launched = message({ status: 'delivered', route: 'argument', deliveredAt: '2026-12-17T01:00:00Z' })
+    let state = newTranscriptState()
+    assert.deepEqual(messageState({ state, live, message: launched, ahead: false, now }), { kind: 'sending' })
+    assert.deepEqual(messageState({ state, live: { ...live, askingBeforeStart: true }, message: launched, ahead: false, now }), { kind: 'sent' })
+  })
+
   it('falls back to a new copy of its exact text when the server knows no promptId', () => {
     let state = replay(event('user', { text: 'hello' }))
     let local: LocalSend = { key: 'k', text: 'hello', seenBefore: textSeen(state, 'hello') }

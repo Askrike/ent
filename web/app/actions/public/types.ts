@@ -980,7 +980,7 @@ export type MessageStatus = 'pending' | 'delivering' | 'delivered' | 'answered' 
 
 export type MessageKind = 'person' | 'routine' | 'api' | 'slack'
 
-export type MessageRoute = 'paste' | 'channel'
+export type MessageRoute = 'paste' | 'channel' | 'argument'
 
 export interface Message {
   id: string
