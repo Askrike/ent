@@ -10,7 +10,7 @@ import { NewRoutineDialog, RunPill, When, rememberWebhookUrls } from './routine-
 import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, zoneLabel } from './routine-format.ts'
 import { toast } from './toast.ts'
 import type { Routine, RoutinesHealth, Run } from './types.ts'
-import { ConfirmDialog, MoreMenu, Spinner, Switch } from './ui.tsx'
+import { ConfirmDialog, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
 
 function statusRank(routine: Routine) {
   return routine.status === 'active' || routine.status === 'suggested' ? 0 : routine.status === 'paused' ? 1 : 2
@@ -136,6 +136,7 @@ export const RoutinesView = clientEntry(
     let confirmStop = false
     let automationBusy = false
     let busy = new Set<string>()
+    let pending = new Set<string>()
     let toggling = new Set<string>()
 
     async function reload() {
@@ -183,13 +184,19 @@ export const RoutinesView = clientEntry(
     })
 
     async function withBusy(routine: Routine, failure: string, work: () => Promise<void>) {
-      busy.add(routine.id)
-      handle.update()
+      if (pending.has(routine.id)) return
+      pending.add(routine.id)
+      let slowTimer = setTimeout(() => {
+        busy.add(routine.id)
+        handle.update()
+      }, slowAfterMs)
       try {
         await work()
       } catch (caught) {
         toast.error(failure, errorMessage(caught))
       }
+      clearTimeout(slowTimer)
+      pending.delete(routine.id)
       busy.delete(routine.id)
       handle.update()
     }
@@ -227,6 +234,7 @@ export const RoutinesView = clientEntry(
     }
 
     function runNow(routine: Routine) {
+      if (activeRun(routine.lastRun)) return
       return withBusy(routine, `Could not run ${routineLabel(routine)}`, async () => {
         let run = await api<Run>(`/api/v1/routines/${encodeURIComponent(routine.id)}/run`, { method: 'POST' })
         if (run.status === 'skipped') toast.success(`Skipped: ${run.reason || 'a run is still going'}`)
@@ -430,7 +438,7 @@ export const RoutinesView = clientEntry(
                               <button
                                 type="button"
                                 class="btn btn-sm btn-ghost routine-run-btn"
-                                disabled={busy.has(routine.id) || activeRun(routine.lastRun)}
+                                aria-disabled={busy.has(routine.id) || activeRun(routine.lastRun) ? 'true' : undefined}
                                 aria-label={`Run ${label} now`}
                                 mix={on('click', () => runNow(routine))}
                               >

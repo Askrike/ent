@@ -30,7 +30,7 @@ import { parseMarkdown } from './markdown.ts'
 import { Markdown } from './session-markdown.tsx'
 import { toast } from './toast.ts'
 import type { Routine, RoutineTrigger, Run } from './types.ts'
-import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, MoreMenu, Spinner, Switch } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
 
 const historyLimit = 20
 
@@ -80,12 +80,12 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
               </a>
             )}
             {activeRun(run) ? (
-              <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', onCancel)}>
+              <button type="button" class="btn btn-sm btn-ghost" aria-disabled={busy ? 'true' : undefined} mix={on('click', onCancel)}>
                 Cancel
               </button>
             ) : (
               retryable(run) && (
-                <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', onRetry)}>
+                <button type="button" class="btn btn-sm btn-ghost" aria-disabled={busy ? 'true' : undefined} mix={on('click', onRetry)}>
                   {busy && <Spinner size={12} />}
                   {run.retryAt ? 'Retry now' : 'Run again'}
                 </button>
@@ -276,6 +276,7 @@ export const RoutineView = clientEntry(
     let deletingHere = false
     let confirm: 'delete' | 'rotate' | null = null
     let busyRuns = new Set<string>()
+    let pendingRuns = new Set<string>()
     let revealed = new Map<string, string>()
     let base = `/api/v1/routines/${encodeURIComponent(routine.id)}`
 
@@ -341,7 +342,7 @@ export const RoutineView = clientEntry(
       let slowTimer = setTimeout(() => {
         slowSave = true
         handle.update()
-      }, 300)
+      }, slowAfterMs)
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: draftToInput(draft, ownZone()) }), true)
         toast.success('Routine saved')
@@ -393,7 +394,7 @@ export const RoutineView = clientEntry(
       let slowTimer = setTimeout(() => {
         slowRun = true
         handle.update()
-      }, 300)
+      }, slowAfterMs)
       try {
         let run = await api<Run>(`${base}/run`, { method: 'POST' })
         runs = upsert(runs, run, newestFirst)
@@ -433,16 +434,22 @@ export const RoutineView = clientEntry(
     }
 
     async function runAction(run: Run, action: 'cancel' | 'retry') {
+      if (pendingRuns.has(run.id)) return
       let row = document.getElementById(`run-${run.id}`)
       let hadFocus = !!row?.contains(document.activeElement)
-      busyRuns.add(run.id)
-      handle.update()
+      pendingRuns.add(run.id)
+      let slowTimer = setTimeout(() => {
+        busyRuns.add(run.id)
+        handle.update()
+      }, slowAfterMs)
       try {
         let updated = await api<Run>(`/api/v1/runs/${encodeURIComponent(run.id)}/${action}`, { method: 'POST' })
         if (updated) runs = upsert(runs, updated, newestFirst)
       } catch (caught) {
         toast.error(action === 'cancel' ? 'Could not cancel the run' : 'Could not run it again', errorMessage(caught))
       }
+      clearTimeout(slowTimer)
+      pendingRuns.delete(run.id)
       busyRuns.delete(run.id)
       handle.update()
       if (hadFocus) handle.queueTask(() => focusRunActions(run.id))
@@ -535,7 +542,7 @@ export const RoutineView = clientEntry(
                   </span>
                 )
               )}
-              <button type="button" class="btn" disabled={slowRun || suggested} mix={on('click', runNow)}>
+              <button type="button" class="btn" disabled={suggested} aria-disabled={slowRun ? 'true' : undefined} mix={on('click', runNow)}>
                 {slowRun ? <Spinner /> : <Icon name="play" size={14} />}
                 Run now
               </button>
