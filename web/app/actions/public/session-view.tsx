@@ -844,7 +844,10 @@ export const SessionView = clientEntry(
           messages = mergeMessage(messages, event.message)
           scheduleRender()
         }
-        if (event.type === 'resync' && connection) loadMessages(connection.signal)
+        if (event.type === 'resync' && connection) {
+          loadMessages(connection.signal)
+          refreshSoon(0)
+        }
         if (event.type === 'apps' && log.events.some((logged) => logged.kind === 'tool_use' && appTool(logged.tool))) reloadAppNames(() => api<AppsList>('/api/v1/apps').then((list) => list.apps)).then(scheduleRender)
         if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
         if (event.type === 'session.deleted' && event.sandboxId === handle.props.sandboxId && event.deleted === session.id) leaveDeleted()
