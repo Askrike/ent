@@ -3657,6 +3657,20 @@ html[data-console-maximized] body {
   scroll-margin-top: 28px;
 }
 
+.settings-section[data-found] {
+  animation: setting-found 1.8s ease-out;
+}
+
+@keyframes setting-found {
+  0%,
+  45% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
 .integration-head {
   display: flex;
   align-items: flex-start;
@@ -5309,6 +5323,7 @@ html[data-terminal-docked] {
   }
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
   .settings-nav {
     position: static;
@@ -6749,6 +6764,9 @@ html[data-terminal-docked] {
 }
 
 @media (max-width: 640px) {
+  .settings-search .filter-search {
+    flex-basis: 100%;
+  }
   .logins-table .login-site-col {
     width: 100%;
     max-width: 0;
