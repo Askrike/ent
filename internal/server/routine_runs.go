@@ -484,8 +484,10 @@ func (s *Server) startingDetail(sb store.SandboxRecord) string {
 }
 
 func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, run store.RunRecord) error {
-	s.store.SetRunDetail(ctx, run.ID, "preparing a sandbox")
-	s.publishRun(ctx, run.ID)
+	if rec.Place.Kind != "sandbox" && run.SandboxID == "" {
+		s.store.SetRunDetail(ctx, run.ID, "preparing a sandbox")
+		s.publishRun(ctx, run.ID)
+	}
 	sb, err := s.runSandbox(ctx, rec, &run)
 	if err != nil {
 		return err
