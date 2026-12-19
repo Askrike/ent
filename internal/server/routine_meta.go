@@ -256,7 +256,16 @@ func routineLabel(r store.RoutineRecord) string {
 	if r.Title != "" {
 		return r.Title
 	}
-	return r.Name
+	return humanRoutineName(r.Name)
+}
+
+func humanRoutineName(name string) string {
+	words := strings.TrimSpace(strings.Join(strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' }), " "))
+	if words == "" {
+		return name
+	}
+	first, size := utf8.DecodeRuneInString(words)
+	return string(unicode.ToUpper(first)) + words[size:]
 }
 
 func (s *Server) notifyRoutineCreated(ctx context.Context, view api.Routine, userID string) {
@@ -266,7 +275,7 @@ func (s *Server) notifyRoutineCreated(ctx context.Context, view api.Routine, use
 	}
 	label := view.Title
 	if label == "" {
-		label = view.Name
+		label = humanRoutineName(view.Name)
 	}
 	body := view.Describe + " · " + strings.TrimPrefix(view.Target, "→ ")
 	msg := pushMessage{Title: "Claude created routine " + label, Body: clip(body, pushBodyLimit), URL: "/routines/" + view.Name, Tag: "routine/" + view.ID}
