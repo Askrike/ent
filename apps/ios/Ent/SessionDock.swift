@@ -1033,11 +1033,19 @@ struct Composer: View {
                     }
                     .accessibilityLabel("Interrupt Claude")
                     .accessibilityIdentifier("interrupt")
+                } else if model.askingBeforeStart {
+                    Button {
+                        send(.queue)
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 32))
+                    }
+                    .disabled(!canSend || model.attachments.isUploading)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("send")
                 } else {
                     Menu {
-                        if !model.askingBeforeStart {
-                            Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
-                        }
+                        Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill")
                             .font(.system(size: 32))

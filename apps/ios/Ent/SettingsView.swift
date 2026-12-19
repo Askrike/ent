@@ -29,20 +29,20 @@ struct SettingsView: View {
                     }
                 }
                 if shows(SettingsSearch.account) {
-                Section {
-                    HStack(spacing: 14) {
-                        Avatar(login: account.user?.login ?? account.credentials.login, url: account.user?.avatarUrl)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(account.user?.displayName ?? account.credentials.login)
-                                .font(.headline)
-                            Text(account.credentials.server.host ?? account.credentials.server.absoluteString)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                    Section {
+                        HStack(spacing: 14) {
+                            Avatar(login: account.user?.login ?? account.credentials.login, url: account.user?.avatarUrl)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(account.user?.displayName ?? account.credentials.login)
+                                    .font(.headline)
+                                Text(account.credentials.server.host ?? account.credentials.server.absoluteString)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
                     }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
-                }
                 }
                 if !shownPages.isEmpty || (found == nil && !settings.links.isEmpty) {
                     Section {
@@ -73,100 +73,100 @@ struct SettingsView: View {
                     ClaudeAccountsSection(settings: settings)
                 }
                 if shows(SettingsSearch.sessionModel) || shows(SettingsSearch.environment) || shows(SettingsSearch.git) || (shows(SettingsSearch.github) && settings.integrations?.github != nil) {
-                Section {
-                    if shows(SettingsSearch.sessionModel) {
-                    Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {
-                        ForEach(ModelChoice.settingsChoices(current: settings.defaultModel)) { choice in
-                            Text(choice.label).tag(choice.value)
+                    Section {
+                        if shows(SettingsSearch.sessionModel) {
+                            Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {
+                                ForEach(ModelChoice.settingsChoices(current: settings.defaultModel)) { choice in
+                                    Text(choice.label).tag(choice.value)
+                                }
+                            }
                         }
-                    }
-                    }
-                    if shows(SettingsSearch.environment) {
-                    NavigationLink {
-                        EnvironmentView(settings: settings)
-                    } label: {
-                        LabeledContent("Environment variables", value: settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
-                    }
-                    }
-                    if shows(SettingsSearch.git) {
-                    NavigationLink {
-                        GitIdentityView(settings: settings)
-                    } label: {
-                        LabeledContent("Git identity", value: settings.gitName.isEmpty ? (settings.gitEmail.isEmpty ? "Not set" : settings.gitEmail) : settings.gitName)
-                    }
-                    }
-                    if shows(SettingsSearch.github), let github = settings.integrations?.github {
-                        LabeledContent("GitHub", value: githubText(github))
-                        if let url = URL(string: github.installURL), !github.installURL.isEmpty {
-                            Link("Manage GitHub Repositories", destination: url)
+                        if shows(SettingsSearch.environment) {
+                            NavigationLink {
+                                EnvironmentView(settings: settings)
+                            } label: {
+                                LabeledContent("Environment variables", value: settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
+                            }
                         }
+                        if shows(SettingsSearch.git) {
+                            NavigationLink {
+                                GitIdentityView(settings: settings)
+                            } label: {
+                                LabeledContent("Git identity", value: settings.gitName.isEmpty ? (settings.gitEmail.isEmpty ? "Not set" : settings.gitEmail) : settings.gitName)
+                            }
+                        }
+                        if shows(SettingsSearch.github), let github = settings.integrations?.github {
+                            LabeledContent("GitHub", value: githubText(github))
+                            if let url = URL(string: github.installURL), !github.installURL.isEmpty {
+                                Link("Manage GitHub Repositories", destination: url)
+                            }
+                        }
+                    } header: {
+                        Text("Sandboxes")
+                    } footer: {
+                        Text("New sessions start with the default model. You can pick another when starting a session, and change the session's model from inside it. Environment variables reach every sandbox you own within seconds.")
                     }
-                } header: {
-                    Text("Sandboxes")
-                } footer: {
-                    Text("New sessions start with the default model. You can pick another when starting a session, and change the session's model from inside it. Environment variables reach every sandbox you own within seconds.")
-                }
                 }
                 if shows(SettingsSearch.notifications) {
-                Section {
-                    Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))
-                    if denied {
-                        Button("Allow Notifications in Settings") {
-                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                                UIApplication.shared.open(url)
+                    Section {
+                        Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))
+                        if denied {
+                            Button("Allow Notifications in Settings") {
+                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
                             }
                         }
+                    } header: {
+                        Text("Notifications")
+                    } footer: {
+                        Text("The app checks your sessions in the background a few times an hour and tells you when one needs you or finishes. Instant alerts need push support on the server, which is coming.")
                     }
-                } header: {
-                    Text("Notifications")
-                } footer: {
-                    Text("The app checks your sessions in the background a few times an hour and tells you when one needs you or finishes. Instant alerts need push support on the server, which is coming.")
-                }
                 }
                 if shows(SettingsSearch.appearance) {
-                Section("Appearance") {
-                    Picker("Appearance", selection: $appearance) {
-                        ForEach(Appearance.allCases) { option in
-                            Text(option.label).tag(option.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                }
-                if found == nil {
-                Section("Connection") {
-                    LabeledContent("Live updates", value: connectionText)
-                    if let refreshed = account.lastRefresh {
-                        LabeledContent("Last refreshed", value: refreshed.formatted(date: .omitted, time: .shortened))
-                    }
-                }
-                }
-                if shows(SettingsSearch.account) {
-                Section {
-                    SignedInLink(account: account, url: account.client.dashboardURL("/settings")) {
-                        Label("Open Dashboard Settings", systemImage: "safari")
-                    }
-                    Button(role: .destructive) {
-                        confirmSignOut = true
-                    } label: {
-                        HStack {
-                            Text("Sign Out")
-                            if signingOut {
-                                Spacer()
-                                ProgressView()
+                    Section("Appearance") {
+                        Picker("Appearance", selection: $appearance) {
+                            ForEach(Appearance.allCases) { option in
+                                Text(option.label).tag(option.rawValue)
                             }
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
-                    .disabled(signingOut)
-                } footer: {
-                    Text("Signing out revokes this iPhone's sign-in on the server. API tokens and server administration are in the web dashboard.")
-                }
                 }
                 if found == nil {
-                Section {
-                    LabeledContent("Version", value: version)
+                    Section("Connection") {
+                        LabeledContent("Live updates", value: connectionText)
+                        if let refreshed = account.lastRefresh {
+                            LabeledContent("Last refreshed", value: refreshed.formatted(date: .omitted, time: .shortened))
+                        }
+                    }
                 }
+                if shows(SettingsSearch.account) {
+                    Section {
+                        SignedInLink(account: account, url: account.client.dashboardURL("/settings")) {
+                            Label("Open Dashboard Settings", systemImage: "safari")
+                        }
+                        Button(role: .destructive) {
+                            confirmSignOut = true
+                        } label: {
+                            HStack {
+                                Text("Sign Out")
+                                if signingOut {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(signingOut)
+                    } footer: {
+                        Text("Signing out revokes this iPhone's sign-in on the server. API tokens and server administration are in the web dashboard.")
+                    }
+                }
+                if found == nil {
+                    Section {
+                        LabeledContent("Version", value: version)
+                    }
                 }
             }
             .searchable(text: $query, prompt: "Search settings")
