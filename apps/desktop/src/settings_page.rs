@@ -72,6 +72,7 @@ pub struct Inputs {
     pub claude_label: Entity<TextInput>,
     pub login_search: Entity<TextInput>,
     pub apps_search: Entity<TextInput>,
+    pub settings_search: Entity<TextInput>,
     pub app_account: Entity<TextInput>,
     pub app_key: Entity<TextInput>,
 }
@@ -89,6 +90,24 @@ const SECTIONS: [(&str, Glyph); 12] = [
     ("Git identity", Glyph::Branch),
     ("Environment", Glyph::Braces),
     ("API tokens", Glyph::Key),
+];
+
+pub const SEARCHABLE: [(&str, &str); 15] = [
+    ("Account", "profile sign out log out sign out everywhere username"),
+    ("GitHub", "repositories repos clone organization github app pull requests"),
+    ("Claude Code", "claude accounts subscription usage limits switch accounts anthropic login"),
+    ("Time zone", "timezone clock region schedule times"),
+    ("Notifications", "alerts desktop notifications turn off mute"),
+    ("Session model", "default model opus sonnet haiku fable subagents"),
+    ("Auto-stop", "idle sleep shut down cost stop sandboxes"),
+    ("ent in sandboxes", "ent cli fan out sandbox tokens skills"),
+    ("Session search", "claude search search sessions ai search"),
+    ("Git identity", "commit author name email git config"),
+    ("Environment", "env environment variables secrets keys"),
+    ("API tokens", "api key access token revoke cli scripts"),
+    ("This app", "servers sign out theme dark mode light mode version updates"),
+    ("Password manager", "passwords saved logins credentials sign in to websites"),
+    ("Apps", "connected apps integrations mcp slack connectors"),
 ];
 
 const TOKEN_EXPIRY: [(&str, &str); 5] = [("", "Never expires"), ("7d", "Expires in 7 days"), ("30d", "Expires in 30 days"), ("90d", "Expires in 90 days"), ("365d", "Expires in 1 year")];
@@ -120,6 +139,7 @@ pub struct SettingsPage {
     pub renaming: Option<String>,
     pub scroll: ScrollHandle,
     pub section_count: usize,
+    pending_section: Option<String>,
     pub confirm_focus: FocusHandle,
     pub menu_focus: FocusHandle,
     pub now: i64,
@@ -207,6 +227,26 @@ fn auto_stop_options(current: &str) -> Vec<(String, String)> {
     values.into_iter().map(|v| (v.clone(), auto_stop_label(&v))).collect()
 }
 
+fn starts_a_word(text: &str, query: &str) -> bool {
+    let text = text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    text.starts_with(query) || text.contains(&format!(" {query}")) || text.contains(&format!("-{query}"))
+}
+
+pub fn matching_settings(query: &str, labels: &[String]) -> Option<Vec<String>> {
+    let query = query.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.is_empty() {
+        return None;
+    }
+    let keywords = |label: &str| SEARCHABLE.iter().find(|(l, _)| *l == label).map(|(_, words)| *words).unwrap_or("");
+    let mut names: Vec<String> = labels.to_vec();
+    for (tab, _) in SEARCHABLE.iter().filter(|(l, _)| *l == "Password manager" || *l == "Apps") {
+        if !names.iter().any(|n| n == tab) {
+            names.push(tab.to_string());
+        }
+    }
+    Some(names.into_iter().filter(|label| starts_a_word(label, &query) || starts_a_word(keywords(label), &query)).collect())
+}
+
 fn valid_env_key(key: &str) -> bool {
     let mut chars = key.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -226,6 +266,7 @@ impl SettingsPage {
             claude_label: input(cx, "Work, personal…"),
             login_search: input(cx, "Search site, account or sandbox"),
             apps_search: input(cx, "Search apps"),
+            settings_search: input(cx, "Search settings"),
             app_account: input(cx, "work"),
             app_key: cx.new(|cx| TextInput::new(cx, "Paste the key").masked()),
         };
@@ -247,9 +288,10 @@ impl SettingsPage {
         subscriptions.push(submit(cx, window, &inputs.claude_label, Self::save_claude_label));
         subscriptions.push(submit(cx, window, &inputs.login_search, |_, _, cx| cx.notify()));
         subscriptions.push(submit(cx, window, &inputs.apps_search, |_, _, cx| cx.notify()));
+        subscriptions.push(submit(cx, window, &inputs.settings_search, |_, _, cx| cx.notify()));
         subscriptions.push(submit(cx, window, &inputs.app_account, Self::submit_app_account));
         subscriptions.push(submit(cx, window, &inputs.app_key, Self::submit_app_key));
-        for entity in [inputs.claude_label.clone(), inputs.apps_search.clone()] {
+        for entity in [inputs.claude_label.clone(), inputs.apps_search.clone(), inputs.settings_search.clone()] {
             subscriptions.push(cx.subscribe_in(&entity, window, |this: &mut Self, entity, event: &InputEvent, window, cx| {
                 if let InputEvent::Cancel = event {
                     if *entity == this.inputs.claude_label {
@@ -295,6 +337,7 @@ impl SettingsPage {
             renaming: None,
             scroll: ScrollHandle::new(),
             section_count: 0,
+            pending_section: None,
             confirm_focus: cx.focus_handle(),
             menu_focus: cx.focus_handle(),
             now: crate::time::now(),
@@ -501,6 +544,18 @@ impl SettingsPage {
             SettingsTab::General => {}
         }
         cx.notify();
+    }
+
+    pub fn show_section(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match label {
+            "Password manager" => self.set_tab(SettingsTab::Passwords, window, cx),
+            "Apps" => self.set_tab(SettingsTab::Apps, window, cx),
+            _ => {
+                self.inputs.settings_search.update(cx, |input, cx| input.set_text("", cx));
+                self.pending_section = Some(label.to_string());
+                self.set_tab(SettingsTab::General, window, cx);
+            }
+        }
     }
 
     fn load_repos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1368,7 +1423,36 @@ impl SettingsPage {
             cards.push(self.tokens_card(window, cx));
             cards.push(self.this_app_card(cx));
         }
+        let query = self.inputs.settings_search.read(cx).text().to_string();
+        let mut elsewhere: Vec<&'static str> = Vec::new();
+        if let Some(found) = matching_settings(&query, &labels.iter().map(|(label, _)| label.clone()).collect::<Vec<_>>()) {
+            let mut kept_labels = Vec::new();
+            let mut kept_cards = Vec::new();
+            for (i, card) in cards.into_iter().enumerate() {
+                if found.contains(&labels[i].0) {
+                    kept_labels.push(labels[i].clone());
+                    kept_cards.push(card);
+                }
+            }
+            elsewhere = ["Password manager", "Apps"].into_iter().filter(|tab| found.iter().any(|f| f == tab)).collect();
+            if kept_cards.is_empty() {
+                let text = if elsewhere.is_empty() { format!("No settings match “{}”.", query.trim()) } else { format!("Nothing on this tab matches “{}”.", query.trim()) };
+                kept_cards.push(card("settings-no-match", &theme).child(card_body().child(div().text_size(px(13.)).text_color(theme.faint).child(text))).into_any_element());
+            }
+            labels = kept_labels;
+            cards = kept_cards;
+        }
+        let also_in = (!elsewhere.is_empty()).then(|| {
+            div().pb_3().flex().flex_wrap().items_center().gap_2().text_size(px(13.)).text_color(theme.muted).child("Also in").children(elsewhere.into_iter().map(|tab| {
+                let target = if tab == "Apps" { SettingsTab::Apps } else { SettingsTab::Passwords };
+                btn(SharedString::from(format!("settings-also-{tab}")), tab).small().on_click(cx.listener(move |this, _, window, cx| this.set_tab(target, window, cx))).into_any_element()
+            }))
+        });
         self.section_count = cards.len();
+        if let Some(index) = self.pending_section.as_ref().and_then(|wanted| labels.iter().position(|(label, _)| label == wanted)).filter(|i| *i < cards.len()) {
+            self.pending_section = None;
+            self.scroll.scroll_to_top_of_item(index);
+        }
         let nav = self.nav(&labels, cx);
         div()
             .flex_1().min_w_0()
@@ -1378,20 +1462,29 @@ impl SettingsPage {
             .child(div().pt_1().child(nav))
             .child(
                 div()
-                    .id("settings-scroll")
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                     .max_w(px(780.))
-                    .pb(px(240.))
-                    .pr_2()
                     .flex()
                     .flex_col()
-                    .gap_5()
-                    .children(cards),
+                    .children(also_in)
+                    .child(
+                        div()
+                            .id("settings-scroll")
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
+                            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                            .pb(px(240.))
+                            .pr_2()
+                            .flex()
+                            .flex_col()
+                            .gap_5()
+                            .children(cards),
+                    ),
             )
             .into_any_element()
     }
@@ -2447,7 +2540,10 @@ impl Render for SettingsPage {
         let theme = *cx.theme();
         let tabs = self.tabs(cx);
         let (subtitle, action, content): (String, Option<AnyElement>, AnyElement) = match self.tab {
-            SettingsTab::General => ("Your integrations and defaults, applied to every sandbox you create.".into(), None, self.render_general(window, cx)),
+            SettingsTab::General => {
+                let search = self.settings_search_box(window, cx);
+                ("Your integrations and defaults, applied to every sandbox you create.".into(), Some(search), self.render_general(window, cx))
+            }
             SettingsTab::Passwords => {
                 let action = btn("logins-add", "Add login").primary().glyph(Glyph::Plus).on_click(cx.listener(|this, _, window, cx| this.open_login_editor(crate::settings_logins::Editing::Add, window, cx))).into_any_element();
                 (
@@ -2495,5 +2591,33 @@ impl Render for SettingsPage {
 impl Focusable for SettingsPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.confirm_focus.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn general() -> Vec<String> {
+        SECTIONS.iter().map(|(label, _)| label.to_string()).chain(["Billing".to_string(), "This app".to_string()]).collect()
+    }
+
+    #[test]
+    fn finds_settings_by_label_and_by_the_words_people_search_for() {
+        assert_eq!(matching_settings("  ", &general()), None);
+        assert_eq!(matching_settings("git", &general()).unwrap(), vec!["GitHub", "Git identity"]);
+        assert_eq!(matching_settings("Sign  OUT", &general()).unwrap(), vec!["Account", "This app"]);
+        assert_eq!(matching_settings("bill", &general()).unwrap(), vec!["Billing"]);
+        assert_eq!(matching_settings("passwords", &general()).unwrap(), vec!["Password manager"]);
+        assert_eq!(matching_settings("slack", &general()).unwrap(), vec!["Apps"]);
+        assert_eq!(matching_settings("stop", &general()).unwrap(), vec!["Auto-stop"]);
+        assert!(matching_settings("zzz", &general()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn every_searchable_label_is_a_section_or_a_tab() {
+        for (label, _) in SEARCHABLE {
+            assert!(SECTIONS.iter().any(|(l, _)| *l == label) || ["This app", "Password manager", "Apps"].contains(&label), "{label}");
+        }
     }
 }

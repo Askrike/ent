@@ -1,4 +1,4 @@
-use gpui::{AnyElement, App, Context, FontWeight, Window, div, prelude::*, px};
+use gpui::{AnyElement, App, Context, Entity, FontWeight, Window, div, prelude::*, px};
 
 use crate::api;
 use crate::palette::Command;
@@ -490,6 +490,10 @@ impl Workspace {
     }
 
     pub fn render_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.settings_page_entity(window, cx)
+    }
+
+    pub fn settings_page_entity(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<crate::settings_page::SettingsPage> {
         if self.settings_page.is_none() {
             let workspace = cx.entity().downgrade();
             let store = self.store.clone();

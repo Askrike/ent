@@ -1043,7 +1043,7 @@ impl Workspace {
 
     fn open_palette(&mut self, previews_only: bool, window: &mut Window, cx: &mut Context<Self>) {
         let items = self.palette_items(previews_only, cx);
-        let placeholder = if previews_only { "Open a preview…" } else { "Search sessions, sandboxes and commands…" };
+        let placeholder = if previews_only { "Open a preview…" } else { "Search sessions, sandboxes, commands and settings…" };
         self.show_palette(items, placeholder, window, cx);
     }
 
@@ -1059,6 +1059,7 @@ impl Workspace {
         let searchable: Vec<String> = {
             let store = self.store.read(cx);
             palette.read(cx).items().iter().map(|item| match &item.command {
+                Command::OpenSetting(label) => crate::settings_page::SEARCHABLE.iter().find(|(l, _)| l == label).map(|(_, words)| words.to_string()).unwrap_or_default(),
                 Command::OpenSession(a, b) | Command::RestoreSession(a, b) => store
                     .session(a, b)
                     .map(|s| format!("{} {} {}", crate::plain::plain_text(&s.last_message), crate::inbox::prompt_summary(&s.last_prompt), s.cwd))
@@ -1186,6 +1187,9 @@ impl Workspace {
         for routine in &store.routines {
             items.push(item("Routine", format!("Run {}", routine.display_name()), routine.describe.clone(), None, Command::RunRoutine(routine.id.clone())));
         }
+        for (label, _) in crate::settings_page::SEARCHABLE {
+            items.push(item(crate::palette::SEARCHED_ONLY, label.to_string(), "Settings".into(), None, Command::OpenSetting(label.to_string())));
+        }
         items
     }
 
@@ -1246,6 +1250,13 @@ impl Workspace {
             Command::Sandboxes => self.navigate(Route::Sandboxes, window, cx),
             Command::Templates => self.navigate(Route::Templates, window, cx),
             Command::Settings => self.navigate(Route::Settings, window, cx),
+            Command::OpenSetting(label) => {
+                if self.route != Route::Settings {
+                    self.navigate(Route::Settings, window, cx);
+                }
+                let page = self.settings_page_entity(window, cx);
+                page.update(cx, |page, cx| page.show_section(&label, window, cx));
+            }
             Command::OpenPage(page_ref) => self.open_ext_page(page_ref, window, cx),
             Command::ForkSandbox(id) => self.open_fork(id, window, cx),
             Command::RestartSandbox(id) => self.confirm_power(id, true, window, cx),

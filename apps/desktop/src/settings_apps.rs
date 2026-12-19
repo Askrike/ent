@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::{AnyElement, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Entity, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
+use crate::input::TextInput;
 use serde_json::json;
 use ureq::http::Method;
 
@@ -324,8 +325,16 @@ impl SettingsPage {
     }
 
     pub fn apps_search_box(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.search_box(&self.inputs.apps_search, window, cx)
+    }
+
+    pub fn settings_search_box(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.search_box(&self.inputs.settings_search, window, cx)
+    }
+
+    fn search_box(&self, input: &Entity<TextInput>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
-        let focused = self.inputs.apps_search.read(cx).focus_handle(cx).is_focused(window);
+        let focused = input.read(cx).focus_handle(cx).is_focused(window);
         div()
             .w(px(240.))
             .flex_none()
@@ -340,7 +349,7 @@ impl SettingsPage {
             .bg(theme.app)
             .text_size(px(13.))
             .child(glyph(Glyph::Search, 14., theme.faint))
-            .child(div().flex_1().min_w_0().child(self.inputs.apps_search.clone()))
+            .child(div().flex_1().min_w_0().child(input.clone()))
             .into_any_element()
     }
 

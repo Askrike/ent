@@ -18,6 +18,7 @@ pub enum Command {
     Sandboxes,
     Templates,
     Settings,
+    OpenSetting(String),
     OpenPage(crate::api::PageRef),
     ForkSandbox(String),
     RestartSandbox(String),
@@ -54,6 +55,8 @@ pub enum Command {
     RestartToUpdate,
     Quit,
 }
+
+pub const SEARCHED_ONLY: &str = "Settings";
 
 #[derive(Clone)]
 pub struct PaletteItem {
@@ -124,7 +127,7 @@ impl Palette {
             .enumerate()
             .filter_map(|(i, item)| {
                 if query.is_empty() {
-                    return Some((0, i, Vec::new()));
+                    return (item.group != SEARCHED_ONLY).then(|| (0, i, Vec::new()));
                 }
                 let haystack = format!("{} {}", item.label, item.detail);
                 fuzzy(&query, &haystack)
@@ -182,6 +185,7 @@ impl Palette {
                     "Session" | "Needs you" | "Archived" => Icon::Message,
                     "Routine" => Icon::Repeat,
                     "Preview" => Icon::Globe,
+                    SEARCHED_ONLY => Icon::Settings,
                     _ => Icon::ChevronRight,
                 };
                 let (fg, sub, icon_color) = (theme.text, theme.faint, if item.group == "Needs you" { theme.warning } else { theme.muted });
