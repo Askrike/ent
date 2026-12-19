@@ -54,7 +54,7 @@ function offlineHost(sandbox: Sandbox, admin: boolean) {
   return admin && sandbox.nodeName ? sandbox.nodeName : 'The machine this sandbox runs on'
 }
 
-export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean; sessions?: ClaudeSession[] | null }>) {
+export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean; sessions?: ClaudeSession[] | null; tcpHost?: string }>) {
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
   let visited = new Set<Tab>([tab])
@@ -440,6 +440,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           <div role="tabpanel" id="sandbox-panel-ports" aria-labelledby="sandbox-tab-ports">
             <Ports
               sandbox={sandbox}
+              tcpHost={handle.props.tcpHost ?? ''}
               onChange={(ports) => {
                 sandbox = { ...sandbox, ports }
                 handle.update()

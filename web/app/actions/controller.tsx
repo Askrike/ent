@@ -496,6 +496,7 @@ export default createController(routes, {
             now={Date.now()}
             zone={userZone(status)}
             sessions={await sessions}
+            tcpHost={status.tcpHost ?? ''}
           />,
         )
       })

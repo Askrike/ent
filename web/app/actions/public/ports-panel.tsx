@@ -6,7 +6,7 @@ import { api, ApiError, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { snippetPort, suggestedPort } from './ports.ts'
 import { toast } from './toast.ts'
-import type { AccessUrl, ListeningPort, Port, Sandbox, Status } from './types.ts'
+import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
 import { CodeBlock, ErrorText, prefersAutofocus, Spinner, Switch, writeClipboard } from './ui.tsx'
 
 const detectInterval = 5_000
@@ -39,12 +39,11 @@ function HomeWarning() {
   )
 }
 
-export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[]) => void }>) {
+export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChange: (ports: Port[]) => void }>) {
   let error: string | null = null
   let pending = false
   let makePublic = false
   let makeTcp = false
-  let tcpHost = ''
   let typedPort: string | null = null
   let working = new Set<number>()
   let slowShares = new Set<number>()
@@ -88,13 +87,6 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     return port.public ? port.url : signedLinks.get(port.port)
   }
 
-  async function loadTcpHost() {
-    try {
-      tcpHost = (await api<Status>('/api/v1/status', { signal: handle.signal }))?.tcpHost ?? ''
-      handle.update()
-    } catch {}
-  }
-
   async function addTcp(port: Port) {
     if (working.has(port.port)) return
     working.add(port.port)
@@ -122,7 +114,6 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   handle.queueTask(() => {
     detect()
     loadLinks()
-    loadTcpHost()
     let timer = setInterval(detect, detectInterval)
     let onVisible = () => {
       if (!document.hidden) detect()
@@ -195,7 +186,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   }
 
   return () => {
-    let { sandbox } = handle.props
+    let { sandbox, tcpHost } = handle.props
     let ports = [...(sandbox.ports ?? [])].sort((a, b) => a.port - b.port)
     let hostedPorts = new Set(ports.map((port) => port.port))
     let listeners = new Map((listening ?? []).map((candidate) => [candidate.port, candidate]))
@@ -246,6 +237,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
               <tbody>
                 {ports.flatMap((port) => {
                   let listener = listeners.get(port.port)
+                  let shownPublic = wantedPublic.get(port.port) ?? port.public
                   let link = linkFor(port)
                   return [
                     <tr key={port.port} class={port.tcpAddress ? 'has-tcp' : undefined}>
@@ -265,7 +257,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                       <td>
                         <div class="row">
                           <Switch
-                            checked={wantedPublic.get(port.port) ?? port.public}
+                            checked={shownPublic}
                             label={`Make port ${port.port} public`}
                             onChange={async (checked) => {
                               if (working.has(port.port)) return
@@ -283,9 +275,9 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                               handle.update()
                             }}
                           />
-                          <span class={port.public ? 'badge accent' : 'badge'} title={port.public ? 'Public' : 'Private'}>
-                            <Icon name={port.public ? 'globe' : 'lock'} size={11} />
-                            <span class="hide-sm">{port.public ? 'Public' : 'Private'}</span>
+                          <span class={shownPublic ? 'badge accent' : 'badge'} title={shownPublic ? 'Public' : 'Private'}>
+                            <Icon name={shownPublic ? 'globe' : 'lock'} size={11} />
+                            <span class="hide-sm">{shownPublic ? 'Public' : 'Private'}</span>
                           </span>
                         </div>
                       </td>
