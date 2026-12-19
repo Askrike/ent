@@ -38,7 +38,7 @@ import { pollWhileVisible } from './poll.ts'
 import { fetchPrompt, runSteps, sendKeys, sendText, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { SessionEvent, SessionPrompt, SessionPromptOption } from './types.ts'
-import { CopyButton, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
+import { CopyButton, Spinner, focusComposerIfLost, prefersAutofocus, slowAfterMs } from './ui.tsx'
 
 const maxRenderedOutput = 20_000
 const maxDiffLines = 200
@@ -394,6 +394,7 @@ export function QuestionCard(handle: Handle<{ target: SessionTarget; questions: 
     submitting = true
     stalled = false
     handle.update()
+    handle.queueTask(focusComposerIfLost)
     try {
       await runSteps(handle.props.target, answerPlan(handle.props.questions, answers))
       retryTimer = setTimeout(() => {
