@@ -176,6 +176,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
               on('keydown', (event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
+                  if (matchMedia('(pointer: coarse)').matches) event.currentTarget.blur()
                   jumpToFirst()
                 } else if (event.key === 'Escape' && query) {
                   event.preventDefault()
