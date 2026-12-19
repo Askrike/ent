@@ -450,7 +450,7 @@ export function NewSessionComposer(
       return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
     }
     let known = recentSessions().find((session) => session.sandboxId === sandboxId)
-    return sandboxId ? [{ value: sandboxId, label: known?.sandboxName ?? 'Loading…' }] : []
+    return [{ value: sandboxId, label: known?.sandboxName ?? (error ? 'No sandbox' : 'Loading…') }]
   }
 
   function folderChoices(): Choice[] {

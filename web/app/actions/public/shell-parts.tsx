@@ -315,6 +315,7 @@ function asksForYou(session: ClaudeSession, isChild: boolean) {
 
 export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions?: ClaudeSession[]; path: string }>) {
   let sessions = handle.props.sessions ?? []
+  let sessionsKnown = handle.props.sessions !== undefined
   publishSessions(sessions)
   let fetchedAt = 0
   let openFamilies = new Set<string>()
@@ -339,6 +340,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     let cached = handle.props.sessions ? null : readInbox()
     if (cached) {
       sessions = cached
+      sessionsKnown = true
       showingCache = true
       handle.update()
     }
@@ -352,6 +354,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       }
       lastFetched = fetched
       showingCache = false
+      sessionsKnown = true
       sessions = fresh
       publishSessions(sessions)
       fetchedAt = startedAt
@@ -405,7 +408,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     return (
       <section class="working" aria-label="Sessions">
         {entries.length > 0 && <h2 class="working-heading">Needs you</h2>}
-        {entries.length === 0 && recent.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
+        {sessionsKnown && entries.length === 0 && recent.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
         <ul class="working-list" aria-label="Sessions that need you">
           {entries.map(({ family, children }) => {
             let key = familyKey(family.root)
