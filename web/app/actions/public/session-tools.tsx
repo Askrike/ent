@@ -648,9 +648,9 @@ export function PromptBanner(
     countdown = setInterval(() => handle.update(), 1000)
   }
 
-  async function load() {
+  async function load(signal?: AbortSignal) {
     try {
-      let next = await fetchPrompt(handle.props.target)
+      let next = await fetchPrompt(handle.props.target, signal)
       if (handle.signal.aborted) return
       let signature = promptSignature(next)
       if (!signature && promptSignature(prompt)) {

@@ -617,7 +617,6 @@ export const SessionView = clientEntry(
       handle.update()
       let neverStarted = action === 'archive' && Boolean(session.starting) && !session.lastPrompt && !session.lastMessage
       let ok = await runSessionAction(session, action)
-      acting = null
       if (ok && action === 'delete') {
         location.href = '/sessions'
         return
@@ -626,6 +625,7 @@ export const SessionView = clientEntry(
         navigate('/sessions')
         return
       }
+      acting = null
       if (ok) changeLocally({ archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) })
       handle.update()
       refreshSoon(800)
@@ -1308,7 +1308,7 @@ export const SessionView = clientEntry(
                 Waiting for your answer
               </div>
             )}
-            {waiting && !question && !answeredByCard && (
+            {waiting && !question && !answeredByCard && acting !== 'archive' && (
               <PromptBanner
                 target={target}
                 detail={session.waitingFor}

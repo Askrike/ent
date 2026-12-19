@@ -81,8 +81,8 @@ export async function sendKeys(target: SessionTarget, keys: string[], expect?: P
   await api(endpoint(target, 'keys'), { method: 'POST', body: expect ? { keys, expect } : { keys } })
 }
 
-export async function fetchPrompt(target: SessionTarget) {
-  return (await api<SessionPrompt>(endpoint(target, 'prompt'))) ?? { options: [] }
+export async function fetchPrompt(target: SessionTarget, signal?: AbortSignal) {
+  return (await api<SessionPrompt>(endpoint(target, 'prompt'), { signal })) ?? { options: [] }
 }
 
 export async function runSteps(target: SessionTarget, steps: InputStep[]) {
