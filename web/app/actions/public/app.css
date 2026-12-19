@@ -2797,6 +2797,7 @@ a.tab {
 
 .detail-title h1 {
   min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.035em;

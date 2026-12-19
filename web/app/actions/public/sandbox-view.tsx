@@ -193,7 +193,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           <div class="detail-title">
             <div style={{ minWidth: 0 }}>
               <div class="row title-row">
-                <h1 class="truncate" title={sandbox.name}>{sandbox.name}</h1>
+                <h1>{sandbox.name}</h1>
                 {owns && <button
                   type="button"
                   class="icon-btn"
