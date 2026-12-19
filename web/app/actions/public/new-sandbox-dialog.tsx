@@ -41,6 +41,8 @@ const repoPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const desktopMemoryGB = 2
 const loadRetries = 5
 const loadRetryDelayMs = 3000
+const shownRepos = 100
+const firstPaintRepos = 8
 
 export function NewSandboxDialog(
   handle: Handle<{
@@ -76,6 +78,18 @@ export function NewSandboxDialog(
   let error: string | null = null
   let errorHref: ServerLink | undefined
   let wasOpen = false
+  let repoBudget = shownRepos
+
+  function showAllReposAfterFirstPaint() {
+    repoBudget = firstPaintRepos
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (handle.signal.aborted || repoBudget === shownRepos) return
+        repoBudget = shownRepos
+        if (handle.props.open && repoList?.length) handle.update()
+      }),
+    )
+  }
 
   function customAllowed() {
     return handle.props.customSizes !== false
@@ -310,12 +324,13 @@ export function NewSandboxDialog(
     let { open, sizes, workers, githubInstalled } = handle.props
     if (open && !wasOpen) {
       reset()
+      showAllReposAfterFirstPaint()
       handle.queueTask(() => loadRepos())
       handle.queueTask(() => loadTemplates())
     }
     wasOpen = open
     let query = repoQuery.trim().toLowerCase()
-    let visibleRepos = (repoList ?? []).filter((repo) => !query || repo.fullName.toLowerCase().includes(query)).slice(0, 100)
+    let visibleRepos = (repoList ?? []).filter((repo) => !query || repo.fullName.toLowerCase().includes(query)).slice(0, repoBudget)
     if (activeRepo >= visibleRepos.length) activeRepo = visibleRepos.length - 1
     let activeRepoId = activeRepo >= 0 ? `${repoListId}-${activeRepo}` : undefined
     let schedulable = workers.filter((worker) => worker.schedulable)
