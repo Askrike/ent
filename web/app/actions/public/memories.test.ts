@@ -37,7 +37,7 @@ describe('labels', () => {
     assert.equal(memoryTitle(budget), 'gcp-budget')
     assert.equal(memoryTitle(index), 'Index')
     assert.equal(memoryTitle(memory({ scope: 'project', path: '/home/user/app/CLAUDE.md' })), '~/app/CLAUDE.md')
-    assert.equal(memoryLabel(budget), 'project')
+    assert.equal(memoryLabel(budget), 'Project')
     assert.equal(memoryLabel(memory({ scope: 'policy', path: '/etc/claude-code/CLAUDE.md' })), 'Set by ent')
     assert.equal(shortPath('/home/user'), '~')
     assert.equal(shortPath('/home/username'), '/home/username')

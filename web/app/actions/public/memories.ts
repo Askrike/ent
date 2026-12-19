@@ -34,7 +34,7 @@ const scopeLabels: Record<ClaudeMemory['scope'], string> = {
 }
 
 export function memoryLabel(memory: ClaudeMemory) {
-  if (memory.scope === 'auto' && memory.type) return memory.type === 'index' ? 'MEMORY.md' : memory.type
+  if (memory.scope === 'auto' && memory.type) return memory.type === 'index' ? 'MEMORY.md' : memory.type.charAt(0).toUpperCase() + memory.type.slice(1)
   return scopeLabels[memory.scope]
 }
 
