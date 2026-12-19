@@ -955,7 +955,7 @@ export const SessionView = clientEntry(
       let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
       let answeredByCard = signingIn && activity !== undefined && cardTools.has(toolKind(activity.tool))
       let emptySoFar = items.length === 0 && outgoing.length === 0
-      if (!emptySoFar || backlogSettled) shownStarting = false
+      if (!emptySoFar || (backlogSettled && !(session.firstPrompt && session.running))) shownStarting = false
       let starting = emptySoFar && ((session.starting && !session.lastPrompt && !session.lastMessage) || shownStarting)
       if (starting) shownStarting = true
       let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
