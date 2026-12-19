@@ -80,7 +80,7 @@ func startFirstSandbox(ctx context.Context, c *client.Client) (<-chan firstSandb
 
 var errSetupStopped = exitError(1)
 
-var errServerFull = errors.New("there's no room for a new sandbox right now because the server is full. Try again in a few minutes; if it stays full, tell whoever runs your ent server")
+var errServerFull = errors.New("There's no room for a new sandbox right now. Try again in a few minutes.")
 
 func createFirstSandbox(ctx context.Context, c *client.Client) (api.Sandbox, error) {
 	sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{})

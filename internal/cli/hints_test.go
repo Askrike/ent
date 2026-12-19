@@ -100,3 +100,12 @@ func TestErrorHintForAnUnknownSizePointsAtEntSizes(t *testing.T) {
 		t.Errorf("hint = %q", got)
 	}
 }
+
+func TestFirstSandboxRefusalMatchesEntNewForSomeoneWithNothingRunning(t *testing.T) {
+	if errServerFull.Error() != "There's no room for a new sandbox right now. Try again in a few minutes." {
+		t.Fatalf("got %q", errServerFull)
+	}
+	if got := errorHint(errServerFull); got != "" {
+		t.Fatalf("hint %q: a first-time user has nothing to stop", got)
+	}
+}
