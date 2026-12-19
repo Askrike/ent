@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +44,7 @@ func billingPages() *pageExtension {
 	return &pageExtension{
 		fakeExtension: fakeExtension{name: "billing"},
 		entries: []extend.PageEntry{
-			{ID: "billing", Title: "Billing", Place: extend.PlaceSettings},
+			{ID: "billing", Title: "Billing", Place: extend.PlaceSettings, Keywords: []string{"plan", "invoices"}},
 			{ID: "customers", Title: "Billing", Place: extend.PlaceAdmin},
 			{ID: "customer", Title: "Billing", Place: extend.PlaceAdminUser},
 		},
@@ -72,7 +73,7 @@ func TestExtensionPagesAreListedByPlaceAndRenderedSafely(t *testing.T) {
 	aliceToken := userToken(t, s, alice)
 
 	st := statusWith(t, s, sessionFor(t, s, alice))
-	if len(st.Pages) != 1 || st.Pages[0] != (api.PageRef{Extension: "billing", ID: "billing", Title: "Billing", Place: "settings", Path: "/settings/x/billing/billing"}) {
+	if len(st.Pages) != 1 || !reflect.DeepEqual(st.Pages[0], api.PageRef{Extension: "billing", ID: "billing", Title: "Billing", Place: "settings", Path: "/settings/x/billing/billing", Keywords: []string{"plan", "invoices"}}) {
 		t.Fatalf("member pages %+v", st.Pages)
 	}
 	if st := statusWith(t, s, sessionFor(t, s, admin)); len(st.Pages) != 3 || st.Pages[1].Path != "/admin/x/billing/customers" || st.Pages[2].Path != "" {
@@ -231,7 +232,7 @@ func TestPublicPagesOpenForEveryoneWithoutActions(t *testing.T) {
 	want := api.PageRef{Extension: "billing", ID: "terms", Title: "Terms", Place: "public", Path: "/pages/terms"}
 	for _, cookie := range []*http.Cookie{nil, sessionFor(t, s, alice)} {
 		st := statusWith(t, s, cookie)
-		if len(st.PublicPages) != 1 || st.PublicPages[0] != want {
+		if len(st.PublicPages) != 1 || !reflect.DeepEqual(st.PublicPages[0], want) {
 			t.Fatalf("public pages %+v", st.PublicPages)
 		}
 		for _, ref := range st.Pages {

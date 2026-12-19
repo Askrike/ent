@@ -568,7 +568,7 @@ type Status struct {
 	SignInNote    string    `json:"signInNote,omitempty"`
 	SignInLinks   []Link    `json:"signInLinks,omitempty"`
 	UpdatesNeeded int       `json:"updatesNeeded,omitempty"`
-	TCPHost       string `json:"tcpHost,omitempty"`
+	TCPHost       string    `json:"tcpHost,omitempty"`
 }
 
 type Quota struct {
@@ -895,11 +895,12 @@ type TimezoneRequest struct {
 }
 
 type PageRef struct {
-	Extension string `json:"extension"`
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Place     string `json:"place"`
-	Path      string `json:"path,omitempty"`
+	Extension string   `json:"extension"`
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Place     string   `json:"place"`
+	Path      string   `json:"path,omitempty"`
+	Keywords  []string `json:"keywords,omitempty"`
 }
 
 type Page struct {

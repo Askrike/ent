@@ -182,9 +182,10 @@ const (
 )
 
 type PageEntry struct {
-	ID    string
-	Title string
-	Place Place
+	ID       string
+	Title    string
+	Place    Place
+	Keywords []string
 }
 
 type PageRequest struct {

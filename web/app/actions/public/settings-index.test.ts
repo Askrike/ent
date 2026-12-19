@@ -39,6 +39,13 @@ describe('settings index', () => {
     assert.equal(match?.tab, 'page')
   })
 
+  it('finds extension pages by the keywords their extension gives them', () => {
+    let withKeywords = { ...billing, keywords: ['plan', 'credit', 'invoices'] }
+    assert.equal(firstId('credit', [withKeywords]), '/settings/x/billing/billing')
+    assert.equal(firstId('invoice', [withKeywords]), '/settings/x/billing/billing')
+    assert.equal(firstId('credit', [billing]), undefined)
+  })
+
   it('puts a label match before a keyword match', () => {
     let ids = matchSettings(settingsIndex(), 'git').map((entry) => entry.id)
     assert.equal(ids[0], 'git')

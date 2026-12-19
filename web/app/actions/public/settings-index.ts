@@ -30,7 +30,7 @@ export function settingsIndex(pages?: PageRef[]): SettingEntry[] {
   return [
     ...generalSections.map((section) => ({ ...section, tab: 'general' as const, href: `/settings#${section.id}` })),
     ...otherTabs,
-    ...pagesAt(pages, 'settings').map((page) => ({ id: pageHref(page), label: page.title, tab: 'page' as const, href: pageHref(page), icon: 'fileText' as IconName, keywords: [] })),
+    ...pagesAt(pages, 'settings').map((page) => ({ id: pageHref(page), label: page.title, tab: 'page' as const, href: pageHref(page), icon: 'fileText' as IconName, keywords: page.keywords ?? [] })),
   ]
 }
 

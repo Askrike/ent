@@ -121,7 +121,7 @@ func (s *Server) pageRefs(admin bool) []api.PageRef {
 		if p.entry.Place == extend.PlacePublic || (p.entry.Place != extend.PlaceSettings && !admin) {
 			continue
 		}
-		out = append(out, api.PageRef{Extension: p.extension, ID: p.entry.ID, Title: strings.TrimSpace(p.entry.Title), Place: string(p.entry.Place), Path: pagePath(p)})
+		out = append(out, api.PageRef{Extension: p.extension, ID: p.entry.ID, Title: strings.TrimSpace(p.entry.Title), Place: string(p.entry.Place), Path: pagePath(p), Keywords: p.entry.Keywords})
 	}
 	return out
 }

@@ -253,6 +253,7 @@ export interface PageRef {
   title: string
   place: PagePlace
   path?: string
+  keywords?: string[]
 }
 
 export type PageTone = '' | 'info' | 'success' | 'warning' | 'error'
