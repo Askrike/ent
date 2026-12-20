@@ -38,11 +38,52 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     return true
   }
 
+  let heldFrame: HTMLCanvasElement | null = null
+
+  function releaseHeldFrame() {
+    heldFrame?.remove()
+    heldFrame = null
+  }
+
+  function holdLastFrame() {
+    releaseHeldFrame()
+    let shown = container.querySelector('canvas')
+    if (!shown?.width || !shown.height) return
+    let still = document.createElement('canvas')
+    still.width = shown.width
+    still.height = shown.height
+    still.getContext('2d')?.drawImage(shown, 0, 0)
+    let box = shown.getBoundingClientRect()
+    let host = container.getBoundingClientRect()
+    still.setAttribute('aria-hidden', 'true')
+    still.style.cssText = `position:absolute;left:${box.left - host.left}px;top:${box.top - host.top}px;width:${box.width}px;height:${box.height}px;pointer-events:none`
+    heldFrame = still
+  }
+
+  function releaseWhenPainted(client: RFB) {
+    let started = performance.now()
+    let check = () => {
+      if (!heldFrame || rfb !== client || disposed) return
+      let fresh = container.querySelector<HTMLCanvasElement>('canvas:not([aria-hidden])')
+      if (fresh?.width || performance.now() - started > 5000) {
+        setTimeout(() => {
+          if (rfb === client) releaseHeldFrame()
+        }, 120)
+        return
+      }
+      requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  }
+
   function connect(silent = false) {
     clearTimeout(retryTimer)
     retryTimer = undefined
+    if (silent) holdLastFrame()
+    else releaseHeldFrame()
     rfb?.disconnect()
     container.replaceChildren()
+    if (heldFrame) container.append(heldFrame)
     if (!silent) {
       silentAttempts = 0
       onState({ kind: 'connecting' })
@@ -54,7 +95,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     client.viewOnly = viewOnly
     client.resizeSession = false
     client.background = '#0a0a0a'
-    if (describedBy) container.querySelector('canvas')?.setAttribute('aria-describedby', describedBy)
+    if (describedBy) container.querySelector('canvas:not([aria-hidden])')?.setAttribute('aria-describedby', describedBy)
     client.addEventListener('connect', () => {
       connected = true
       silentAttempts = 0
@@ -94,6 +135,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     })
     container.append(pasteTarget)
     rfb = client
+    if (heldFrame) releaseWhenPainted(client)
   }
 
   connect()
