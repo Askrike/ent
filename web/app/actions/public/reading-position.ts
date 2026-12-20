@@ -57,3 +57,8 @@ export function loadedByBackOrForward() {
   let [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
   return entry?.type === 'back_forward'
 }
+
+export function loadedByReloadOrHistory() {
+  let [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  return entry?.type === 'reload' || entry?.type === 'back_forward'
+}

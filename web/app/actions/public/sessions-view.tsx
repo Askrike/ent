@@ -13,7 +13,7 @@ import { sessionFamilies, sessionKey, type Family } from './session-family.ts'
 import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './unread-rows.ts'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
-import { traversedWithinPage } from './reading-position.ts'
+import { historyEntryKey, loadedByReloadOrHistory, readingPosition, rememberReadingPosition, traversedWithinPage } from './reading-position.ts'
 import { toast } from './toast.ts'
 
 const pinnedUnreadRows = 3
@@ -146,6 +146,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let rowBudget = traversedWithinPage() ? Infinity : firstPaintRows
   let rowsWanted = 0
   let revealing = 0
+  let restoreTo: number | undefined
+
+  function restoreScrollAfterReveal() {
+    let target = restoreTo
+    restoreTo = undefined
+    if (target === undefined || target <= window.scrollY) return
+    window.scrollTo({ top: target, behavior: 'instant' })
+  }
 
   function afterNextPaint(task: () => void) {
     requestAnimationFrame(() => setTimeout(task))
@@ -153,9 +161,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
   function revealMoreRows(reveal: number) {
     if (handle.signal.aborted || reveal !== revealing || rowBudget === Infinity) return
-    rowBudget = rowBudget + revealStepRows >= rowsWanted ? Infinity : rowBudget + revealStepRows
+    rowBudget = restoreTo !== undefined || rowBudget + revealStepRows >= rowsWanted ? Infinity : rowBudget + revealStepRows
     handle.update()
     if (rowBudget !== Infinity) afterNextPaint(() => revealMoreRows(reveal))
+    else if (restoreTo !== undefined) handle.queueTask(restoreScrollAfterReveal)
   }
 
   function paintFewRowsFirst() {
@@ -207,6 +216,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   handle.signal.addEventListener('abort', () => clearTimeout(typingPause))
 
   handle.queueTask(() => {
+    if (rowBudget !== Infinity && loadedByReloadOrHistory()) restoreTo = readingPosition(historyEntryKey())
+    let forgetRestore = () => (restoreTo = undefined)
+    for (let type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(type, forgetRestore, { once: true, passive: true, signal: handle.signal })
+    window.addEventListener('pagehide', () => rememberReadingPosition(historyEntryKey(), window.scrollY), { signal: handle.signal })
     afterNextPaint(() => revealMoreRows(revealing))
     document.addEventListener(
       'keydown',
