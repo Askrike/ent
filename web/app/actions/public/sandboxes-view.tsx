@@ -8,7 +8,7 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
 import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, stillListed } from './sandbox-actions.ts'
-import { listUsageSeconds, pollSandboxStats, type LiveStats } from './sandbox-stats.ts'
+import { listUsageSeconds, liveStatsOf, pollSandboxStats, type LiveStats } from './sandbox-stats.ts'
 import { Sparkline } from './usage-chart.tsx'
 import { quotaRoom } from './capacity.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
@@ -173,7 +173,7 @@ export const SandboxesView = clientEntry(
         let isBusy = busy.has(sandbox.id)
         let ports = sandbox.ports ?? []
         let repos = sandbox.repos ?? []
-        let live = running ? stats.get(sandbox.id) : undefined
+        let live = running ? liveStatsOf(stats, sandbox) : undefined
         let origin = repos.length > 0 ? repos.join(', ') : sandbox.template ? `from ${sandbox.template}` : ''
         let uptime = running ? since(sandbox.startedAt, now) : null
         let usageTo = Date.now() / 1000

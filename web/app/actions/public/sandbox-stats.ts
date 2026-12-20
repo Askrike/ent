@@ -7,6 +7,12 @@ import { mergeUsage } from './usage-data.ts'
 export interface LiveStats {
   latest: SandboxStats
   usage: UsageSample[]
+  startedAt?: string
+}
+
+export function liveStatsOf(stats: Map<string, LiveStats>, sandbox: Pick<Sandbox, 'id' | 'startedAt'>) {
+  let live = stats.get(sandbox.id)
+  return live && live.startedAt === sandbox.startedAt ? live : undefined
 }
 
 export const listUsageSeconds = 3600
@@ -17,14 +23,14 @@ export function pollSandboxStats(current: () => Sandbox[], onChange: (stats: Map
   let stats = new Map<string, LiveStats>()
 
   async function fetchOne(sandbox: Sandbox, roundSignal: AbortSignal) {
-    let previous = stats.get(sandbox.id)
+    let previous = liveStatsOf(stats, sandbox)
     let now = Date.now() / 1000
     let from = previous?.usage.length ? previous.usage[previous.usage.length - 1].t : Math.floor(now - listUsageSeconds)
     try {
       let latest = await api<SandboxStats>(`/api/v1/sandboxes/${sandbox.id}/stats?usageFrom=${from}`, { signal: roundSignal })
       let usage = mergeUsage(previous?.usage ?? [], latest.usage ?? [], now).filter((sample) => sample.t >= now - listUsageSeconds)
       if (!current().some((candidate) => candidate.id === sandbox.id && reachable(candidate))) return
-      stats.set(sandbox.id, { latest, usage })
+      stats.set(sandbox.id, { latest, usage, startedAt: sandbox.startedAt })
       return true
     } catch {}
     return false
@@ -36,7 +42,7 @@ export function pollSandboxStats(current: () => Sandbox[], onChange: (stats: Map
       let running = current().filter(reachable)
       let changed = false
       for (let id of stats.keys())
-        if (!running.some((sandbox) => sandbox.id === id)) {
+        if (!running.some((sandbox) => sandbox.id === id && liveStatsOf(stats, sandbox))) {
           stats.delete(id)
           changed = true
         }
