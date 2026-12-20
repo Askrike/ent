@@ -325,7 +325,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
     if (kind === 'schedule') {
       let input = parseToolInput<ScheduleInput>(event.input)
-      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time)
+      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? (gone ? undefined : scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time))
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
       let unsettledPast = state === 'loading' && !routine && !!at && Date.parse(at) <= now
