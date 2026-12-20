@@ -74,9 +74,12 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
     return access.url
   }
 
+  let linksLoading = new Set<number>()
+
   async function loadLinks() {
     for (let port of handle.props.sandbox.ports ?? []) {
-      if (port.public || signedLinks.has(port.port)) continue
+      if (port.public || signedLinks.has(port.port) || linksLoading.has(port.port)) continue
+      linksLoading.add(port.port)
       try {
         await freshLink(port.port)
       } catch {}
@@ -195,6 +198,12 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
     let example = snippetPort(suggested, ports)
     let inputValue = typedPort ?? (suggested ? String(suggested) : '')
     let stopped = sandbox.state !== 'running'
+    for (let known of [...signedLinks.keys(), ...linksLoading]) {
+      if (hostedPorts.has(known)) continue
+      signedLinks.delete(known)
+      linksLoading.delete(known)
+    }
+    if (ports.some((port) => !port.public && !signedLinks.has(port.port) && !linksLoading.has(port.port))) handle.queueTask(loadLinks)
     return (
       <div class="stack" mix={ref((node) => (panel = node))}>
         <section class="card">
