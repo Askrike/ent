@@ -390,7 +390,7 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
     else if (draft.repeat === 'github')
       hint =
         githubProblem(draft.githubRepo, draft.githubEvents) ??
-        `${describeGitHub(githubRepoName(draft.githubRepo), draft.githubEvents, draft.githubEvents.length === 1 && draft.githubEvents[0] === 'tag' ? '' : draft.githubBranch.trim())}. Pull requests from forks never run it, and the repository must be one ent’s GitHub App can reach.`
+        `${describeGitHub(githubRepoName(draft.githubRepo), draft.githubEvents, draft.githubEvents.length === 1 && draft.githubEvents[0] === 'tag' ? '' : draft.githubBranch.trim())}. ${draft.githubEvents.includes('pull_request') ? 'Pull requests from forks never run it, and the' : 'The'} repository must be one ent’s GitHub App can reach.`
     else if (draft.repeat === 'manual') hint = 'It has no schedule and runs only when you press Run now.'
     else if (draft.repeat === 'several')
       hint = `${draft.triggers.map((trigger) => describeTrigger({ ...trigger, at: zonedWallTimeToISO(trigger.at, zone) ?? undefined }, zone, Date.now())).join(' · ')}. Change them under Advanced.`
