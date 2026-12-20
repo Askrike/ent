@@ -94,9 +94,9 @@ const SECTIONS: [(&str, Glyph); 12] = [
 
 pub const SEARCHABLE: [(&str, &str); 15] = [
     ("Account", "profile sign out log out sign out everywhere username"),
-    ("GitHub", "repositories repos clone organization github app pull requests"),
+    ("GitHub", "repositories repos clone organization github app pull requests webhook"),
     ("Claude Code", "claude accounts subscription usage limits switch accounts anthropic login"),
-    ("Time zone", "timezone clock region schedule times"),
+    ("Time zone", "timezone clock region schedule times routines"),
     ("Notifications", "alerts desktop notifications turn off mute"),
     ("Session model", "default model opus sonnet haiku fable subagents"),
     ("Auto-stop", "idle sleep shut down cost stop sandboxes"),
@@ -2720,6 +2720,8 @@ mod tests {
         assert_eq!(matching_settings("passwords", &general(), &[]).unwrap(), vec!["Password manager"]);
         assert_eq!(matching_settings("slack", &general(), &[]).unwrap(), vec!["Apps"]);
         assert_eq!(matching_settings("stop", &general(), &[]).unwrap(), vec!["Auto-stop"]);
+        assert_eq!(matching_settings("webhook", &general(), &[]).unwrap().first().map(String::as_str), Some("GitHub"));
+        assert_eq!(matching_settings("routine", &general(), &[]).unwrap().first().map(String::as_str), Some("Time zone"));
         assert!(matching_settings("zzz", &general(), &[]).unwrap().is_empty());
         let pages = vec![("Billing".to_string(), "plan invoice credit".to_string())];
         assert_eq!(matching_settings("invoice", &general(), &pages).unwrap(), vec!["Billing"]);
