@@ -104,7 +104,7 @@ struct SandboxesTab: View {
                 sandbox: sandbox,
                 sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count,
                 busy: account.busySandboxes.contains(sandbox.id),
-                live: fleet.live[sandbox.id]
+                live: fleet.live(for: sandbox)
             ) {
                 act { try await account.start(sandbox) }
             }

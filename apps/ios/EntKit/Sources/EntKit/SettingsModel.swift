@@ -253,6 +253,7 @@ public final class FleetStatsModel {
     public struct Live: Equatable, Sendable {
         public var latest: SandboxStats
         public var usage: [UsageSample]
+        public var startedAt: Date?
     }
 
     public let account: Account
@@ -279,10 +280,15 @@ public final class FleetStatsModel {
         task = nil
     }
 
+    public func live(for sandbox: Sandbox) -> Live? {
+        guard let entry = live[sandbox.id], sandbox.state == .running, entry.startedAt == sandbox.startedAt else { return nil }
+        return entry
+    }
+
     public func poll(now: Date = Date()) async {
         let running = account.sandboxes.filter { $0.state == .running }
-        let ids = Set(running.map(\.id))
-        live = live.filter { ids.contains($0.key) }
+        let boots = Dictionary(running.map { ($0.id, $0.startedAt) }, uniquingKeysWith: { first, _ in first })
+        live = live.filter { boots[$0.key] == $0.value.startedAt }
         let client = account.client
         let requests = running.map { ($0.id, Usage.from(live[$0.id]?.usage ?? [], now: now)) }
         await withTaskGroup(of: (String, SandboxStats?).self) { group in
@@ -290,8 +296,9 @@ public final class FleetStatsModel {
                 group.addTask { (id, try? await client.stats(id, usageFrom: from)) }
             }
             for await (id, fresh) in group {
-                guard let fresh, account.sandbox(id)?.state == .running else { continue }
-                live[id] = Live(latest: fresh, usage: Usage.merge(live[id]?.usage ?? [], fresh.usage, now: now))
+                guard let fresh, let current = account.sandbox(id), current.state == .running, current.startedAt == boots[id] else { continue }
+                let previous = live[id]?.startedAt == current.startedAt ? live[id]?.usage ?? [] : []
+                live[id] = Live(latest: fresh, usage: Usage.merge(previous, fresh.usage, now: now), startedAt: current.startedAt)
             }
         }
     }

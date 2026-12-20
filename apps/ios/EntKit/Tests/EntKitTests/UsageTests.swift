@@ -79,6 +79,25 @@ import Testing
         #expect(fleet.live.isEmpty)
     }
 
+    @Test func showsTheListsCPUAndMemoryOnlyFromTheCurrentBoot() async {
+        let transport = MockTransport()
+        let t = Int(now.timeIntervalSince1970)
+        transport.on("GET", "/api/v1/sandboxes/sb1/stats", json: #"{"memTotalMB":4096,"memUsedMB":1024,"diskTotalGB":30,"diskUsedGB":3,"cpu":25,"usage":[{"t":\#(t),"cpu":25,"memUsedMB":1024}]}"#)
+        let account = account(transport)
+        var first = sandbox("sb1", .running)
+        first.startedAt = now.addingTimeInterval(-600)
+        account.upsert(first)
+        let fleet = FleetStatsModel(account: account)
+        await fleet.poll(now: now)
+        #expect(fleet.live(for: first)?.latest.cpu == 25)
+        var again = first
+        again.startedAt = now.addingTimeInterval(-5)
+        account.upsert(again)
+        #expect(fleet.live(for: again) == nil)
+        await fleet.poll(now: now)
+        #expect(fleet.live(for: again)?.startedAt == again.startedAt)
+    }
+
     @Test func sendsAQueuedMessageNow() async throws {
         let transport = MockTransport()
         transport.on("POST", "/api/v1/sandboxes/sb1/sessions/c1/messages/m1/now", json: #"{"message":{"id":"m1","status":"delivering"}}"#)
