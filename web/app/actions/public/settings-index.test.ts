@@ -31,6 +31,8 @@ describe('settings index', () => {
     assert.equal(firstId('mcp'), 'apps')
     assert.equal(firstId('sign out everywhere'), 'tokens')
     assert.equal(firstId('sign out'), 'account')
+    assert.equal(firstId('routine'), 'timezone')
+    assert.equal(firstId('webhook'), 'github')
   })
 
   it('includes pages that extensions add to Settings', () => {

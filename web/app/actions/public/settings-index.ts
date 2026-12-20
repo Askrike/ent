@@ -8,9 +8,9 @@ export type SettingEntry = { id: string; label: string; tab: SettingTab; href: s
 
 export const generalSections: { id: string; label: string; icon: IconName; keywords: string[] }[] = [
   { id: 'account', label: 'Account', icon: 'user', keywords: ['profile', 'sign out', 'log out', 'username'] },
-  { id: 'github', label: 'GitHub', icon: 'github', keywords: ['repositories', 'repos', 'clone', 'organization', 'github app', 'pull requests'] },
+  { id: 'github', label: 'GitHub', icon: 'github', keywords: ['repositories', 'repos', 'clone', 'organization', 'github app', 'pull requests', 'webhook'] },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk', keywords: ['claude accounts', 'subscription', 'usage limits', 'switch accounts', 'anthropic', 'login'] },
-  { id: 'timezone', label: 'Time zone', icon: 'clock', keywords: ['timezone', 'clock', 'region', 'schedule times'] },
+  { id: 'timezone', label: 'Time zone', icon: 'clock', keywords: ['timezone', 'clock', 'region', 'schedule times', 'routines'] },
   { id: 'notifications', label: 'Notifications', icon: 'bell', keywords: ['push', 'alerts', 'browser notifications', 'turn off', 'mute', 'desktop notifications'] },
   { id: 'session-model', label: 'Session model', icon: 'sparkles', keywords: ['default model', 'opus', 'sonnet', 'haiku', 'model'] },
   { id: 'auto-stop', label: 'Auto-stop', icon: 'stop', keywords: ['idle', 'sleep', 'shut down', 'cost', 'stop sandboxes'] },
