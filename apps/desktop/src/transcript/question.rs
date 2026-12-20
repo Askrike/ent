@@ -184,6 +184,7 @@ impl SessionView {
             let result = task.await;
             this.update(cx, |this, cx| match result {
                 Ok(()) => {
+                    this.refocus_composer_once_answered(cx);
                     this.question._retry = Some(cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(Duration::from_secs(8)).await;
                         this.update(cx, |this, cx| {

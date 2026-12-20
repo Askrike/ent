@@ -503,7 +503,10 @@ impl SessionView {
             this.update(cx, |this, cx| {
                 this.requests.busy.remove(&busy_key);
                 match result {
-                    Ok(value) => done(this, value, cx),
+                    Ok(value) => {
+                        done(this, value, cx);
+                        this.refocus_composer_once_answered(cx);
+                    }
                     Err(error) => {
                         this.requests.errors.insert(busy_key, error.message.clone());
                         if !failure.is_empty() {

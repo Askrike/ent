@@ -126,6 +126,7 @@ pub struct SessionView {
     store: Option<Entity<Store>>,
     client: Option<Client>,
     focus_handle: FocusHandle,
+    refocus_composer: bool,
     list_state: ListState,
     items: Vec<Item>,
     item_ids: Vec<String>,
@@ -236,6 +237,7 @@ impl SessionView {
             store: None,
             client: None,
             focus_handle: cx.focus_handle(),
+            refocus_composer: false,
             list_state,
             items: Vec::new(),
             item_ids: Vec::new(),
@@ -292,6 +294,11 @@ impl SessionView {
 
     pub fn composer(&self) -> &Entity<TextInput> {
         &self.composer
+    }
+
+    pub(crate) fn refocus_composer_once_answered(&mut self, cx: &mut Context<Self>) {
+        self.refocus_composer = true;
+        cx.notify();
     }
 
     pub fn focus_composer(&self, window: &mut Window, cx: &mut App) {
@@ -1778,6 +1785,9 @@ impl Drop for SessionView {
 impl Render for SessionView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
+        if std::mem::take(&mut self.refocus_composer) && window.focused(cx).is_none() {
+            self.focus_composer(window, cx);
+        }
         let now = Instant::now();
         self.sending.retain(|(_, at)| now.duration_since(*at) < Duration::from_secs(45));
         if self.list_state.is_following_tail() {
