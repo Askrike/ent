@@ -456,6 +456,25 @@ import Testing
         #expect(model.turnShown)
     }
 
+    @Test func keepsInterruptWhileASentMessageIsHandedOver() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 201, json: #"{"message":{"id":"m1","claudeId":"s1","sandboxId":"sb1","text":"next","status":"pending","mode":"interrupt","seq":1}}"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: false))
+        let model = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        model.handle(.backlog([event("1", .user, text: "hi", at: 10), event("2", .turnEnd, at: 11)], earlier: false))
+        #expect(!model.turnShown)
+        model.send("next", mode: .interrupt)
+        #expect(model.turnShown)
+        await until { model.outgoing.first?.state != .sending }
+        #expect(model.turnShown)
+        model.handle(.live([event("3", .user, text: "next", at: 12)]))
+        #expect(model.outgoing.isEmpty)
+        #expect(model.turnShown)
+        model.handle(.live([event("4", .turnEnd, at: 13)]))
+        #expect(!model.turnShown)
+    }
+
     @Test func showsAndDeclinesAppConnectRequests() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

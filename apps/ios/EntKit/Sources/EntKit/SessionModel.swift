@@ -90,8 +90,10 @@ public final class SessionModel {
     }
 
     public var turnShown: Bool {
-        guard working else { return false }
+        guard session != nil, !sandboxStopped, !askingBeforeStart else { return false }
         let handingOver = outgoing.contains { if case .failed = $0.state { return false } else { return true } }
+            || serverQueue.contains { $0.mode == .interrupt }
+        guard working || handingOver else { return false }
         return session?.activity == .starting || !backlogLoaded || log.turnOpen || handingOver
     }
 
