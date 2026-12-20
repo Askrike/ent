@@ -32,6 +32,7 @@ import {
 } from './saved-logins.ts'
 import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
+import { whenQuietBacksSettle } from './quiet-back.ts'
 import { toast } from './toast.ts'
 import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret, PageRef } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, prefersAutofocus } from './ui.tsx'
@@ -212,14 +213,33 @@ export const LoginsView = clientEntry(
       handle.update()
     }
 
+    function focusTargetAfterDeleting(login: SavedLogin) {
+      let label = `Delete the ${siteName(login.site)} login`
+      let row = Array.from(document.querySelectorAll<HTMLElement>('button.danger')).find((button) => button.getAttribute('aria-label') === label)?.closest('tr')
+      let rows = Array.from(row?.parentElement?.querySelectorAll<HTMLElement>(':scope > tr') ?? [])
+      let index = row ? rows.indexOf(row) : -1
+      for (let other of [...rows.slice(index + 1), ...rows.slice(0, Math.max(index, 0)).reverse()]) {
+        let target = other.querySelector<HTMLElement>('button.danger')
+        if (target) return target
+      }
+      return document.querySelector<HTMLElement>('.settings-intro .btn-primary')
+    }
+
     async function confirm() {
       if (!pending) return
       let current = pending
       try {
         if (current.kind === 'delete') {
           await api(loginPath(current.login), { method: 'DELETE' }).catch(ignoreAlreadyGone)
+          let next = focusTargetAfterDeleting(current.login)
           logins = logins.filter((login) => login.id !== current.login.id)
           toast.success(`Deleted the ${siteName(current.login.site)} login`, 'No sandbox can use it any more.')
+          pending = null
+          await handle.update()
+          whenQuietBacksSettle(() => {
+            if (next?.isConnected && !document.querySelector('dialog[open]')) next.focus({ preventScroll: true })
+          })
+          return
         } else {
           await api(`${loginPath(current.login)}/sandboxes/${encodeURIComponent(current.sandboxId)}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
           logins = logins.map((login) => (login.id === current.login.id ? { ...login, sandboxes: login.sandboxes.filter((id) => id !== current.sandboxId) } : login))
