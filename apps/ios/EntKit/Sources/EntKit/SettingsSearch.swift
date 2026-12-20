@@ -24,7 +24,7 @@ public enum SettingsSearch {
 
     public static let sections: [SettingsSearchEntry] = [
         SettingsSearchEntry(id: account, label: "Account", keywords: ["profile", "sign out", "log out", "username"]),
-        SettingsSearchEntry(id: github, label: "GitHub", keywords: ["repositories", "repos", "clone", "organization", "github app", "pull requests"]),
+        SettingsSearchEntry(id: github, label: "GitHub", keywords: ["repositories", "repos", "clone", "organization", "github app", "pull requests", "webhook"]),
         SettingsSearchEntry(id: claude, label: "Claude Code", keywords: ["claude accounts", "subscription", "usage limits", "switch accounts", "anthropic", "login"]),
         SettingsSearchEntry(id: notifications, label: "Notifications", keywords: ["push", "alerts", "turn off", "mute"]),
         SettingsSearchEntry(id: sessionModel, label: "Session model", keywords: ["default model", "opus", "sonnet", "haiku", "model"]),

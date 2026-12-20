@@ -582,6 +582,7 @@ import FoundationNetworking
         #expect(SettingsSearch.matches("Sign  OUT")?.map(\.id) == ["account"])
         #expect(SettingsSearch.matches("dark")?.map(\.id) == ["appearance"])
         #expect(SettingsSearch.matches("opus")?.map(\.id) == ["session-model"])
+        #expect(SettingsSearch.matches("webhook")?.first?.id == "github")
         #expect(SettingsSearch.matches("zzz")?.isEmpty == true)
         let page = try JSON.decoder().decode(PageRef.self, from: Data(#"{"extension":"plans","id":"billing","title":"Billing","place":"settings","keywords":["invoices","credit"]}"#.utf8))
         #expect(page.keywords == ["invoices", "credit"])
