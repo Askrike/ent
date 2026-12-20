@@ -66,6 +66,7 @@ interface Group {
 const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
 
 const firstPaintRows = 20
+const revealStepRows = 25
 const typingPauseMs = 250
 const labelRefreshMs = 60_000
 
@@ -143,29 +144,33 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let filterList: HTMLElement | null = null
   let changedAt = 0
   let rowBudget = traversedWithinPage() ? Infinity : firstPaintRows
+  let rowsWanted = 0
+  let revealing = 0
 
   function afterNextPaint(task: () => void) {
     requestAnimationFrame(() => setTimeout(task))
   }
 
-  function revealMoreRows() {
-    if (handle.signal.aborted || rowBudget === Infinity) return
-    rowBudget = Infinity
+  function revealMoreRows(reveal: number) {
+    if (handle.signal.aborted || reveal !== revealing || rowBudget === Infinity) return
+    rowBudget = rowBudget + revealStepRows >= rowsWanted ? Infinity : rowBudget + revealStepRows
     handle.update()
+    if (rowBudget !== Infinity) afterNextPaint(() => revealMoreRows(reveal))
   }
 
   function paintFewRowsFirst() {
-    let revealing = rowBudget !== Infinity
     rowBudget = firstPaintRows
-    if (!revealing) afterNextPaint(revealMoreRows)
+    let reveal = ++revealing
+    afterNextPaint(() => revealMoreRows(reveal))
   }
 
   let typingPause: ReturnType<typeof setTimeout> | undefined
 
   function paintFewRowsWhileTyping() {
     rowBudget = firstPaintRows
+    let reveal = ++revealing
     clearTimeout(typingPause)
-    typingPause = setTimeout(revealMoreRows, typingPauseMs)
+    typingPause = setTimeout(() => revealMoreRows(reveal), typingPauseMs)
   }
 
   function changeLocally(next: ClaudeSession[]) {
@@ -202,7 +207,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   handle.signal.addEventListener('abort', () => clearTimeout(typingPause))
 
   handle.queueTask(() => {
-    afterNextPaint(revealMoreRows)
+    afterNextPaint(() => revealMoreRows(revealing))
     document.addEventListener(
       'keydown',
       (event) => {
@@ -290,6 +295,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let groups = sort === 'opened' ? groupByOpened(roots, now, membersOf) : groupSessions(roots, now, filter === 'all', membersOf)
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
+    rowsWanted = groups.reduce((total, group) => total + (isOpen(group) ? group.rows.length : 0), 0)
 
     return (
       <div class="page sessions-page">
