@@ -424,7 +424,7 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	case req.Confirmed:
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in ent.", view.ID, label, view.Describe, where)
 	default:
-		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on ent's Routines page. The card has Create routine and Dismiss buttons, so ask the user to press one or reply yes; when they reply yes, call create_routine again with confirmed: true. The buttons do not tell you, so check list_routines before you mention the routine again.", view.ID, label, view.Describe, where)
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on ent's Routines page. The card has Create routine, Change… and Dismiss buttons, so ask the user to press one or reply yes; when they reply yes, call create_routine again with confirmed: true. The buttons do not tell you, so check list_routines before you mention the routine again.", view.ID, label, view.Describe, where)
 	}
 	if req.Webhook && !honored {
 		text += " If the user clicks Create routine on the card instead of replying, its link is made with Make a new link on the routine's page."
