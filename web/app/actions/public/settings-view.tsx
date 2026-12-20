@@ -15,7 +15,7 @@ import { settingsFilterEvent, settingsRevealEvent } from './settings-search.tsx'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import { permissionRows, permissionsFor, tokenAccessHint, tokenAccessLabel, tokenReachHint, tokenScopeBlocked, type TokenAccess, type TokenReach } from './token-scope.ts'
+import { permissionRowsFor, permissionsFor, tokenAccessHint, tokenAccessLabel, tokenReachHint, tokenScopeBlocked, type TokenAccess, type TokenReach } from './token-scope.ts'
 import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice, tellOtherTabsSignedOut } from './signed-in-account.ts'
@@ -1667,7 +1667,7 @@ export const SettingsView = clientEntry(
                       handle.update()
                       return
                     }
-                    let body = { name, expiresIn, permissions: permissionsFor(tokenAccess, tokenChoices), limited: tokenReach !== 'all', sandboxes }
+                    let body = { name, expiresIn, permissions: permissionsFor(tokenAccess, tokenChoices, tokenReach), limited: tokenReach !== 'all', sandboxes }
                     task('tokens', async () => {
                       let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body })
                       newToken = created
@@ -1720,7 +1720,7 @@ export const SettingsView = clientEntry(
                   </select>
                   {tokenAccess === 'custom' && (
                     <div class="token-permissions" role="group" aria-label="Permissions">
-                      {permissionRows.map((row) => (
+                      {permissionRowsFor(tokenReach).map((row) => (
                         <label key={row.id} class="token-permission">
                           <span>{row.label}</span>
                           <select
@@ -1762,10 +1762,10 @@ export const SettingsView = clientEntry(
                     </div>
                   )}
                   <p class="hint" style={{ width: '100%', margin: 0 }}>
-                    {[tokenAccessHint(tokenAccess, permissionsFor(tokenAccess, tokenChoices)), tokenReachHint(tokenReach, permissionsFor(tokenAccess, tokenChoices))].filter(Boolean).join(' ')}
-                    {(tokenAccess !== 'full' || tokenReach !== 'all') && !tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices)) && ' Admin sandboxes and admin rights stay out of its reach.'}
+                    {[tokenAccessHint(tokenAccess, permissionsFor(tokenAccess, tokenChoices, tokenReach), tokenReach), tokenReachHint(tokenReach, permissionsFor(tokenAccess, tokenChoices, tokenReach))].filter(Boolean).join(' ')}
+                    {(tokenAccess !== 'full' || tokenReach !== 'all') && !tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices, tokenReach)) && ' Admin sandboxes and admin rights stay out of its reach.'}
                   </p>
-                  <button type="submit" class="btn btn-primary" disabled={slow.has('tokens') || tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices))}>
+                  <button type="submit" class="btn btn-primary" disabled={slow.has('tokens') || tokenScopeBlocked(tokenAccess, tokenReach, permissionsFor(tokenAccess, tokenChoices, tokenReach))}>
                     {slow.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token
                   </button>

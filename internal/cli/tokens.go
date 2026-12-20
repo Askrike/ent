@@ -138,7 +138,7 @@ func tokenCreateHelp() string {
 	for _, p := range api.TokenPermissions {
 		fmt.Fprintf(&b, "  %-17s %s\n", p.Name, p.Description)
 	}
-	b.WriteString("\nA write permission includes its read, and every sandbox and session permission includes sandboxes:read. Account settings, environment variables, saved logins, apps and tokens stay with full-access tokens.\n\nLimit where it reaches with --sandbox (only the sandboxes you name, plus the ones it creates) or --isolated (only the ones it creates).\n\nTokens with limited permissions or sandboxes never carry admin rights, and admin sandboxes are out of their reach.")
+	b.WriteString("\nA write permission includes its read, and every sandbox and session permission includes sandboxes:read. Account settings, environment variables, saved logins, apps and tokens stay with full-access tokens.\n\nLimit where it reaches with --sandbox (only the sandboxes you name, plus the ones it creates) or --isolated (only the ones it creates). Such tokens never reach routines.\n\nTokens with limited permissions or sandboxes never carry admin rights, and admin sandboxes are out of their reach.")
 	return b.String()
 }
 

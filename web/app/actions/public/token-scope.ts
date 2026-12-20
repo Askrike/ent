@@ -12,6 +12,8 @@ export interface PermissionRow {
 
 export const readPermissions = ['sandboxes:read', 'sessions:read', 'templates:read', 'routines:read']
 
+const limitedReadPermissions = readPermissions.filter((permission) => !permission.startsWith('routines:'))
+
 export const permissionRows: PermissionRow[] = [
   {
     id: 'sandboxes',
@@ -53,10 +55,16 @@ export const permissionRows: PermissionRow[] = [
   },
 ]
 
-export function permissionsFor(access: TokenAccess, choices: Record<string, string>) {
+export function permissionRowsFor(reach: TokenReach) {
+  return reach === 'all' ? permissionRows : permissionRows.filter((row) => row.id !== 'routines')
+}
+
+export function permissionsFor(access: TokenAccess, choices: Record<string, string>, reach: TokenReach = 'all') {
   if (access === 'full') return []
-  if (access === 'read') return readPermissions
-  return permissionRows.map((row) => choices[row.id]).filter((value): value is string => Boolean(value))
+  if (access === 'read') return reach === 'all' ? readPermissions : limitedReadPermissions
+  return permissionRowsFor(reach)
+    .map((row) => choices[row.id])
+    .filter((value): value is string => Boolean(value))
 }
 
 export function canCreateSandboxes(permissions: string[]) {
@@ -69,7 +77,7 @@ function sameSet(a: string[], b: string[]) {
 
 export function permissionsLabel(permissions: string[] | undefined) {
   if (!permissions?.length) return 'Full access'
-  if (sameSet(permissions, readPermissions)) return 'Read-only'
+  if (sameSet(permissions, readPermissions) || sameSet(permissions, limitedReadPermissions)) return 'Read-only'
   let parts: string[] = []
   for (let row of permissionRows) {
     let choice = row.choices.find((option) => permissions.includes(option.value))
@@ -92,9 +100,9 @@ export function tokenAccessLabel(token: ApiToken) {
   return `${access}; ${reach}`
 }
 
-export function tokenAccessHint(access: TokenAccess, permissions: string[]) {
+export function tokenAccessHint(access: TokenAccess, permissions: string[], reach: TokenReach = 'all') {
   if (access === 'full') return 'It can do everything you can.'
-  if (access === 'read') return 'It can list and read your sandboxes, sessions, templates and routines, and change nothing.'
+  if (access === 'read') return reach === 'all' ? 'It can list and read your sandboxes, sessions, templates and routines, and change nothing.' : 'It can list and read sandboxes, their sessions and your templates, and change nothing.'
   if (permissions.length === 0) return 'Pick at least one permission.'
   return 'It can only do what you allow here. Settings, environment variables, saved logins, apps and tokens stay with full-access tokens.'
 }
@@ -107,7 +115,9 @@ export function tokenReachHint(reach: TokenReach, permissions: string[]) {
         ? 'It starts with no sandboxes and reaches only the ones it creates, never your other sandboxes, settings or routines.'
         : 'Without permission to create sandboxes it would reach none. Pick sandboxes instead, or let it manage sandboxes.'
     case 'chosen':
-      return creates ? 'It reaches only the sandboxes you pick and the ones it creates.' : 'It reaches only the sandboxes you pick.'
+      return creates
+        ? 'It reaches only the sandboxes you pick and the ones it creates, never your other sandboxes, settings or routines.'
+        : 'It reaches only the sandboxes you pick, never your other sandboxes, settings or routines.'
   }
   return ''
 }

@@ -109,6 +109,12 @@ func (s *Server) tokenScope(ctx context.Context, p principal, req api.CreateAPIT
 		}
 	}
 	scope.Permissions = api.CanonicalPermissions(requested)
+	if scope.Limited {
+		if slices.ContainsFunc(req.Permissions, routinePermission) {
+			return scope, failWith(http.StatusBadRequest, "a token limited to certain sandboxes can't reach routines, so it can't have routines:read or routines:write: leave them out, or let the token reach all your sandboxes")
+		}
+		scope.Permissions = slices.DeleteFunc(scope.Permissions, routinePermission)
+	}
 	if len(req.Sandboxes) > maxTokenSandboxes {
 		return scope, failWith(http.StatusBadRequest, fmt.Sprintf("a token can be limited to at most %d sandboxes", maxTokenSandboxes))
 	}
@@ -132,6 +138,10 @@ func (s *Server) tokenScope(ctx context.Context, p principal, req api.CreateAPIT
 		scope.Sandboxes = append(scope.Sandboxes, api.TokenSandbox{ID: rec.ID, Name: rec.Name})
 	}
 	return scope, nil
+}
+
+func routinePermission(name string) bool {
+	return name == api.PermRoutinesRead || name == api.PermRoutinesWrite
 }
 
 func permissionNames() []string {

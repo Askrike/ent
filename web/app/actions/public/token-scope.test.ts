@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { permissionsFor, permissionsLabel, readPermissions, tokenAccessLabel, tokenReachHint, tokenScopeBlocked } from './token-scope.ts'
+import { permissionRowsFor, permissionsFor, permissionsLabel, readPermissions, tokenAccessLabel, tokenReachHint, tokenScopeBlocked } from './token-scope.ts'
 
 let base = { id: 't', name: 'ci', prefix: 'ent_abc', createdAt: '2026-12-16T00:00:00Z' }
 
@@ -26,6 +26,15 @@ describe('token scope labels', () => {
     assert.deepEqual(permissionsFor('full', { sandboxes: 'sandboxes:read' }), [])
     assert.deepEqual(permissionsFor('read', {}), readPermissions)
     assert.deepEqual(permissionsFor('custom', { sessions: 'sessions:write', sandboxes: '', exec: 'sandboxes:exec' }), ['sandboxes:exec', 'sessions:write'])
+  })
+
+  it('leaves routines out of tokens limited to some sandboxes, since those never reach routines', () => {
+    assert.equal(permissionRowsFor('all').some((row) => row.id === 'routines'), true)
+    assert.equal(permissionRowsFor('chosen').some((row) => row.id === 'routines'), false)
+    assert.deepEqual(permissionsFor('read', {}, 'chosen'), ['sandboxes:read', 'sessions:read', 'templates:read'])
+    assert.deepEqual(permissionsFor('custom', { sessions: 'sessions:read', routines: 'routines:write' }, 'chosen'), ['sessions:read'])
+    assert.equal(permissionsLabel(permissionsFor('read', {}, 'chosen')), 'Read-only')
+    assert.match(tokenReachHint('chosen', ['sessions:read']), /never your other sandboxes, settings or routines/)
   })
 
   it('stops scopes that could reach nothing', () => {
