@@ -19,6 +19,18 @@ import FoundationNetworking
         #expect(routines[1].whereText == "Messages a session in alpha")
     }
 
+    @Test func foldsABurstOfSkippedRunsIntoOneRow() {
+        func skipped(_ id: String, _ reason: String = "a run is still going") -> RoutineRun {
+            var run = RoutineRun(id: id, routineId: "r", status: .skipped)
+            run.reason = reason
+            return run
+        }
+        let runs = [skipped("1"), skipped("2"), skipped("3"), RoutineRun(id: "4", routineId: "r", status: .succeeded), skipped("5"), skipped("6", "paused")]
+        let entries = RoutineRun.foldSkipped(runs)
+        #expect(entries.map(\.id) == ["1", "4", "5", "6"])
+        #expect(entries.map(\.alsoSkipped) == [2, 0, 0, 0])
+    }
+
     @Test func labelsUntitledRemindersByTheirText() {
         var reminder = Routine(id: "r", name: "merge-412-at-1600", prompt: "Merge PR #412 if its checks are green, otherwise tell me which failed.")
         reminder.reminder = true

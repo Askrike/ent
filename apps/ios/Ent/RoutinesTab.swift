@@ -328,8 +328,8 @@ struct RoutineDetailView: View {
                 } else if runs.isEmpty {
                     Text("It hasn't run yet.").foregroundStyle(.secondary)
                 }
-                ForEach(runs) { run in
-                    RunRow(run: run) { key in router.show(key) }
+                ForEach(RoutineRun.foldSkipped(runs).prefix(20)) { entry in
+                    RunRow(run: entry.run, alsoSkipped: entry.alsoSkipped) { key in router.show(key) }
                 }
             } header: {
                 Text("Runs")
@@ -359,7 +359,7 @@ struct RoutineDetailView: View {
     private func loadRuns() async {
         loadingRuns = true
         defer { loadingRuns = false }
-        if let fresh = try? await account.client.runs(routineId: routineId, limit: 30) {
+        if let fresh = try? await account.client.runs(routineId: routineId, limit: 50) {
             runs = fresh
         }
     }
@@ -378,6 +378,7 @@ struct RoutineDetailView: View {
 
 struct RunRow: View {
     let run: RoutineRun
+    var alsoSkipped = 0
     let open: (SessionKey) -> Void
 
     var body: some View {
@@ -388,6 +389,10 @@ struct RunRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(run.verdict).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                        if alsoSkipped > 0 {
+                            Text("\(alsoSkipped + 1) times").font(.caption2).foregroundStyle(.secondary)
+                                .accessibilityLabel("Skipped \(alsoSkipped + 1) times in a row; the newest is shown")
+                        }
                         if run.manual {
                             Text("Manual").font(.caption2).foregroundStyle(.secondary)
                         }

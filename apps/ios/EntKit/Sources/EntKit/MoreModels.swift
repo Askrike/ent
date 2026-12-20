@@ -62,6 +62,18 @@ public enum RunStatus: String, Codable, Sendable {
     }
 }
 
+public struct RunEntry: Sendable, Equatable, Identifiable {
+    public var run: RoutineRun
+    public var alsoSkipped = 0
+
+    public init(run: RoutineRun, alsoSkipped: Int = 0) {
+        self.run = run
+        self.alsoSkipped = alsoSkipped
+    }
+
+    public var id: String { run.id }
+}
+
 public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var routineId: String
@@ -127,6 +139,18 @@ public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
 
     static func upperFirst(_ text: String) -> String {
         text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    public static func foldSkipped(_ runs: [RoutineRun]) -> [RunEntry] {
+        var entries: [RunEntry] = []
+        for run in runs {
+            if let previous = entries.last, run.status == .skipped, previous.run.status == .skipped, run.reason == previous.run.reason {
+                entries[entries.count - 1].alsoSkipped += 1
+            } else {
+                entries.append(RunEntry(run: run))
+            }
+        }
+        return entries
     }
 
     public var verdict: String {
