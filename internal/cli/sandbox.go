@@ -144,7 +144,7 @@ func listCmd() *cobra.Command {
 				for _, s := range list {
 					uptime := "-"
 					if s.State == api.SandboxRunning && s.StartedAt != nil && !s.WorkerOffline {
-						uptime = strings.TrimSuffix(ago(*s.StartedAt), " ago")
+						uptime = uptimeSince(*s.StartedAt)
 					}
 					ports := []string{}
 					for _, p := range s.Ports {

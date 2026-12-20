@@ -178,6 +178,13 @@ func ago(t time.Time) string {
 	}
 }
 
+func uptimeSince(t time.Time) string {
+	if time.Since(t) < time.Minute {
+		return "<1m"
+	}
+	return strings.TrimSuffix(ago(t), " ago")
+}
+
 func info(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, dim("› ")+format+"\n", a...)
 }
