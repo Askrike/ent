@@ -47,7 +47,10 @@ pub struct RoutineUi {
     pub menu_closed: Option<std::time::Instant>,
     pub poll: Option<Task<()>>,
     pub tick: Option<Task<()>>,
+    pub starting_since: HashMap<String, std::time::Instant>,
 }
+
+const STARTING_NOTE_AFTER: Duration = Duration::from_millis(300);
 
 impl RoutineUi {
     fn just_closed(&self) -> bool {
@@ -1453,6 +1456,23 @@ impl Workspace {
         div().id("routine").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element()
     }
 
+    fn starting_note_due(&mut self, run: &Run, cx: &mut Context<Self>) -> bool {
+        if run.status != "starting" {
+            self.routine_ui.starting_since.remove(&run.id);
+            return true;
+        }
+        if let Some(since) = self.routine_ui.starting_since.get(&run.id) {
+            return since.elapsed() >= STARTING_NOTE_AFTER;
+        }
+        self.routine_ui.starting_since.insert(run.id.clone(), std::time::Instant::now());
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(STARTING_NOTE_AFTER).await;
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+        false
+    }
+
     fn run_row(&mut self, run: &Run, also_skipped: usize, index: usize, zone: &str, own_sandbox: &str, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let at = run.scheduled_for.clone().unwrap_or_else(|| run.created_at.clone());
         let duration = run.started_at.as_deref().and_then(|start| {
@@ -1462,7 +1482,7 @@ impl Workspace {
         });
         let attempt = run.attempt.max(1);
         let tries = run.tries.max(1).max(attempt);
-        let note = if run.active() { upper_first(&run.state_detail) } else if !run.summary.is_empty() { parts::plain(&run.summary) } else { upper_first(&run.reason) };
+        let note = if run.active() { if self.starting_note_due(run, cx) { upper_first(&run.state_detail) } else { String::new() } } else if !run.summary.is_empty() { parts::plain(&run.summary) } else { upper_first(&run.reason) };
         let busy = self.routine_ui.busy.contains(&run.id);
         let session = run.session.as_ref().filter(|s| !s.claude_id.is_empty()).map(|s| Route::Session(s.sandbox_id.clone(), s.claude_id.clone()));
         let retryable = matches!(run.status.as_str(), "failed" | "missed" | "cancelled" | "expired");
