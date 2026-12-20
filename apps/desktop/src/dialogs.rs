@@ -63,9 +63,10 @@ impl EventEmitter<DialogEvent> for Dialog {}
 
 impl Dialog {
     fn build(kind: Kind, input: Entity<TextInput>, choices: Vec<Choice>, selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let subscription = cx.subscribe_in(&input, window, |this: &mut Self, _, event, _, cx| match event {
+        let subscription = cx.subscribe_in(&input, window, |this: &mut Self, input, event, _, cx| match event {
             InputEvent::Submit if !this.just_opened() => this.confirm(cx),
             InputEvent::Cancel => cx.emit(DialogEvent::Dismiss),
+            InputEvent::Changed if !this.kind.confirm_only() => input.update(cx, |input, cx| input.name_in_place(cx)),
             _ => {}
         });
         let confirm_focus = cx.focus_handle();
@@ -104,7 +105,7 @@ impl Dialog {
     }
 
     pub fn fork(sandbox_id: String, name: String, running: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let placeholder = format!("{name}-fork");
+        let placeholder = crate::parts::fork_name_for(&name);
         let input = cx.new(|cx| TextInput::new(cx, placeholder));
         let mut dialog = Self::build(Kind::Fork { sandbox_id, name, running }, input, Vec::new(), 0, window, cx);
         dialog.hint = Some("Optional. Lowercase letters, digits and dashes, up to 40 characters.".into());

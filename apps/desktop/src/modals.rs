@@ -436,9 +436,7 @@ impl SaveTemplateModal {
                 InputEvent::Submit => this.submit(cx),
                 InputEvent::Cancel => this.close(cx),
                 InputEvent::Changed => {
-                    if this.name.read(cx).text().chars().any(|c| c.is_uppercase()) {
-                        this.name.update(cx, |input, cx| input.lowercase_in_place(cx));
-                    }
+                    this.name.update(cx, |input, cx| input.name_in_place(cx));
                     this.prefill(cx);
                     cx.notify();
                 }

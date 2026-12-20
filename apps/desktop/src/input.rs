@@ -221,8 +221,8 @@ impl TextInput {
     }
 
 
-    pub fn lowercase_in_place(&mut self, cx: &mut Context<Self>) {
-        let lower = self.content.to_lowercase();
+    pub fn name_in_place(&mut self, cx: &mut Context<Self>) {
+        let lower = crate::parts::typed_name(&self.content);
         if lower == self.content {
             return;
         }

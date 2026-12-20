@@ -428,9 +428,7 @@ impl NewSandboxDialog {
             InputEvent::Cancel => cx.emit(NewSandboxEvent::Dismiss),
             InputEvent::Changed => {
                 if field == Field::Name {
-                    if self.name.read(cx).text().chars().any(|c| c.is_uppercase()) {
-                        self.name.update(cx, |input, cx| input.lowercase_in_place(cx));
-                    }
+                    self.name.update(cx, |input, cx| input.name_in_place(cx));
                 }
                 if field == Field::Repo {
                     self.active_repo = None;

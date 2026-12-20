@@ -205,6 +205,15 @@ pub fn since(iso: &str) -> Option<String> {
     Some(uptime((crate::time::now() - then) as f64))
 }
 
+pub fn typed_name(value: &str) -> String {
+    value.to_lowercase().chars().map(|c| if c.is_whitespace() || c == '_' { '-' } else { c }).collect()
+}
+
+pub fn fork_name_for(source: &str) -> String {
+    let stem: String = source.chars().take(40 - "-fork".len()).collect();
+    format!("{}-fork", stem.trim_end_matches('-'))
+}
+
 pub fn uptime(seconds: f64) -> String {
     if seconds < 60. { "<1m".into() } else { format_duration(seconds) }
 }
@@ -354,6 +363,10 @@ mod tests {
         assert_eq!(size_summary(8, 16384, 100), "8 vCPU · 16 GB · 100 GB");
         assert_eq!(format_duration(29. * 3600. + 120.), "1d 5h");
         assert_eq!(format_duration(3700.), "1h 1m");
+        assert_eq!(typed_name("My App_two"), "my-app-two");
+        assert_eq!(fork_name_for("alpha"), "alpha-fork");
+        assert_eq!(fork_name_for("us-sandboxes-c-with-a-very-long-name-xyz"), "us-sandboxes-c-with-a-very-long-nam-fork");
+        assert_eq!(fork_name_for("abcdefghij-abcdefghij-abcdefghij-a-bcdef"), "abcdefghij-abcdefghij-abcdefghij-a-fork");
         assert_eq!(uptime(20.), "<1m");
         assert_eq!(uptime(61.), "1m");
     }
