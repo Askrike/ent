@@ -1555,6 +1555,10 @@ html[data-sidebar-resizing] canvas {
   overflow-wrap: anywhere;
 }
 
+.kv-pairs dd .btn-sm {
+  margin-block: -3px;
+}
+
 @media (max-width: 640px) {
   .kv .kv-stack {
     grid-column: 1 / -1;
