@@ -110,7 +110,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
         onState({ kind: 'closed', reason: 'You are offline. The desktop reconnects when you are back online.' })
         return
       }
-      if (!rejected && !(connected && clean) && reconnectSilently()) return
+      if (!rejected && reconnectSilently()) return
       onState({
         kind: 'closed',
         reason: connected
