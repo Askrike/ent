@@ -61,7 +61,7 @@ impl SessionView {
         let Some(store) = self.store.clone() else { return };
         let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
         if action == "archive" || action == "restore" {
-            let never_started = action == "archive" && self.last_session.as_ref().is_some_and(|s| s.starting && s.last_prompt.is_empty() && s.last_message.is_empty());
+            let never_started = action == "archive" && self.last_session.as_ref().is_some_and(|s| s.starting && s.last_prompt.is_empty() && s.last_message.is_empty()) && self.events.is_empty();
             store.update(cx, |store, cx| {
                 store.archive_session_then(
                     sandbox_id,
