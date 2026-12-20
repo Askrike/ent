@@ -1038,6 +1038,13 @@ pub struct SessionShare {
     pub access: String,
 }
 
+pub fn already_gone_is_done(result: ApiResult<()>) -> ApiResult<()> {
+    match result {
+        Err(error) if error.status == 404 => Ok(()),
+        other => other,
+    }
+}
+
 pub fn waiting_in_order(messages: &[QueuedMessage]) -> Vec<QueuedMessage> {
     let mut waiting: Vec<QueuedMessage> = messages.iter().filter(|m| m.waiting()).cloned().collect();
     waiting.sort_by_key(|m| m.delivery_order());
@@ -1496,6 +1503,14 @@ mod error_tests {
 #[cfg(test)]
 mod queued_message_tests {
     use super::*;
+
+    #[test]
+    fn deleting_what_is_already_gone_is_done() {
+        let gone = ApiError { status: 404, message: "session not found".into(), link: None, fits: None };
+        assert!(already_gone_is_done(Err(gone)).is_ok());
+        let refused = ApiError { status: 403, message: "no".into(), link: None, fits: None };
+        assert!(already_gone_is_done(Err(refused)).is_err());
+    }
 
     fn message(id: &str, seq: i64, status: &str, mode: &str) -> QueuedMessage {
         QueuedMessage { id: id.into(), seq, status: status.into(), mode: mode.into(), kind: "person".into(), ..Default::default() }

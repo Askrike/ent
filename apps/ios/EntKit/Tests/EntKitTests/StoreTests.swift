@@ -423,6 +423,17 @@ import Testing
         #expect(model.loginRequest == nil)
     }
 
+    @Test func deletingASessionThatIsAlreadyGoneIsDone() async throws {
+        let transport = MockTransport()
+        transport.on("DELETE", "/api/v1/sandboxes/sb1/sessions/s1", status: 404, json: #"{"error":"session not found"}"#)
+        transport.on("DELETE", "/api/v1/sandboxes/sb1/sessions/s2", status: 403, json: #"{"error":"no"}"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha"))
+        try await account.delete(account.session(SessionKey(sandboxId: "sb1", sessionId: "s1"))!)
+        #expect(account.session(SessionKey(sandboxId: "sb1", sessionId: "s1")) == nil)
+        await #expect(throws: APIError.self) { try await account.client.deleteSession(SessionKey(sandboxId: "sb1", sessionId: "s2")) }
+    }
+
     @Test func dropsClaudeIsWorkingOnceTheTranscriptSaysTheTurnEnded() async throws {
         let transport = MockTransport()
         let account = account(transport)

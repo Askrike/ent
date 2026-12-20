@@ -1220,7 +1220,7 @@ impl Store {
         let path = api::session_path(&sandbox_id, &session_id);
         self.sessions.retain(|s| !(s.sandbox_id == sandbox_id && s.id == session_id));
         self.changed(cx);
-        self.act(cx, "Could not delete the session", move |c| c.delete(&path), move |this, _, cx| {
+        self.act(cx, "Could not delete the session", move |c| api::already_gone_is_done(c.delete(&path)), move |this, _, cx| {
             this.toast("Session deleted", None, false, cx);
             this.refresh_sessions(&sandbox_id, cx);
         });

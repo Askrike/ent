@@ -341,7 +341,11 @@ extension APIClient {
     }
 
     public func deleteSession(_ key: SessionKey) async throws {
-        _ = try await call("DELETE", APIClient.sessionPath(key))
+        do {
+            _ = try await call("DELETE", APIClient.sessionPath(key))
+        } catch let error as APIError where error.status == 404 {
+            return
+        }
     }
 
     public func imageURL(_ key: SessionKey, ref: String) -> URL {
