@@ -6,7 +6,7 @@ export const manifest = {
   id: '/sessions',
   name: 'ent',
   short_name: 'ent',
-  description: 'Self-hosted cloud sandboxes for coding agents.',
+  description: 'Cloud sandboxes for coding agents.',
   start_url: '/sessions',
   scope: '/',
   display: 'standalone',

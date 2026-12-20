@@ -26,7 +26,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-          <meta name="description" content="ent runs self-hosted cloud sandboxes for coding agents: start, watch and steer Claude sessions from any device." />
+          <meta name="description" content="ent gives coding agents their own cloud sandboxes: start, watch and steer Claude sessions from any device." />
           <meta name="color-scheme" content="dark light" />
           <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
           <meta name="theme-color" content="#151517" media="(prefers-color-scheme: dark)" />
