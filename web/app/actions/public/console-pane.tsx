@@ -221,6 +221,13 @@ export function ConsolePane(
 
   handle.signal.addEventListener('abort', close)
 
+  function fitToViewport() {
+    if (!frame || handle.props.docked) return
+    let box = frame.getBoundingClientRect()
+    if (box.height === 0) return
+    frame.style.setProperty('--console-top', `${Math.round(box.top + window.scrollY)}px`)
+  }
+
   function trackKeyboard() {
     let viewport = window.visualViewport
     if (!frame) return
@@ -344,6 +351,7 @@ export function ConsolePane(
       },
       { signal: handle.signal },
     )
+    window.addEventListener('resize', fitToViewport, { signal: handle.signal })
     window.visualViewport?.addEventListener('resize', trackKeyboard, { signal: handle.signal })
     window.visualViewport?.addEventListener('scroll', trackKeyboard, { signal: handle.signal })
   })
@@ -364,6 +372,7 @@ export function ConsolePane(
     wasOffline = offline
     if (handle.props.active && !wasActive)
       handle.queueTask(() => {
+        fitToViewport()
         openedOnce = true
         if (phone && kind === 'terminal' && (handle.props.docked || handle.props.sandbox.state === 'running')) expand()
         else session?.focus()
@@ -471,7 +480,10 @@ export function ConsolePane(
         </div>
         <div
           class={['console', kind === 'desktop' && 'console-vnc', fullscreen && 'fullscreen', maximized && 'maximized', opensFull && 'opens-full'].filter(Boolean).join(' ')}
-          mix={ref((node) => (frame = node))}
+          mix={ref((node) => {
+            frame = node
+            fitToViewport()
+          })}
         >
           {(maximized || opensFull) && (
             <div class="console-bar">
