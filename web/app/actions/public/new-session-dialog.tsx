@@ -380,7 +380,7 @@ export function NewSessionComposer(
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
     handle.update()
-    if (handle.props.focus && prefersAutofocus() && !arrivedByHistory()) focusPrompt()
+    if (handle.props.focus && prefersAutofocus() && !arrivedByHistory() && window.scrollY === 0) focusPrompt()
   }
 
   function focusPrompt() {
@@ -495,10 +495,13 @@ export function NewSessionComposer(
       if (booting === sandboxId) await waitUntilRunning(sandboxId)
       let paths = await attachments.paths(sandboxId)
       let created = await startSession(paths)
+      clearTimeout(slowTimer)
+      slow = true
       prompt = ''
       writeDraft('')
       attachments.clear()
       remember(sandboxId, folder.trim() || home, model)
+      handle.update()
       window.location.assign(sessionHref(created))
       return
     } catch (caught) {
