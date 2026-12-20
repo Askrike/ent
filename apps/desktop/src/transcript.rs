@@ -1085,7 +1085,7 @@ impl SessionView {
         if working && self.backlog_loaded && !turn_open(&self.events) {
             working = false;
         }
-        if !self.sending.is_empty() && !waiting && self.backlog_loaded {
+        if !self.sending.is_empty() && !waiting && self.backlog_loaded && !matches!(self.state, StreamState::Reconnecting(_)) {
             working = true;
         }
         let waiting = waiting && !self.sandbox_stopped;
