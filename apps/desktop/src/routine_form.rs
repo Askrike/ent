@@ -160,6 +160,10 @@ pub struct RoutineForm {
 }
 
 impl RoutineForm {
+    pub fn saving(&self) -> bool {
+        self.pending
+    }
+
     fn new(workspace: WeakEntity<Workspace>, store: Entity<Store>, routine: Option<Routine>, duplicate: bool, zone: String, cx: &mut Context<Self>) -> Self {
         let mode = match (&routine, duplicate) {
             (None, _) => Mode::Create,
@@ -266,7 +270,7 @@ impl RoutineForm {
         for input in [&prompt, &time_input, &minute_input, &monthday_input, &once_input, &every_input, &cron_input] {
             subscriptions.push(cx.subscribe(input, |this: &mut Self, _, event: &InputEvent, cx| match event {
                 InputEvent::Cancel => this.close(cx),
-                InputEvent::Submit => this.submit(cx),
+                InputEvent::Submit | InputEvent::SubmitInterrupt => this.submit(cx),
                 _ => cx.notify(),
             }));
         }
