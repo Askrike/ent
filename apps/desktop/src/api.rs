@@ -1057,6 +1057,7 @@ pub struct MessageFrom {
     pub kind: String,
     pub sender: String,
     pub routine: String,
+    pub message_id: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

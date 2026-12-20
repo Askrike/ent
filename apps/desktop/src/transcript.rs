@@ -102,6 +102,7 @@ enum Outgoing {
 struct Queued {
     text: SharedString,
     from: Option<(crate::ui::Icon, SharedString)>,
+    message_id: String,
 }
 
 enum Feed {
@@ -127,6 +128,7 @@ pub struct SessionView {
     client: Option<Client>,
     focus_handle: FocusHandle,
     refocus_composer: bool,
+    dequeued_ids: HashSet<String>,
     list_state: ListState,
     items: Vec<Item>,
     item_ids: Vec<String>,
@@ -238,6 +240,7 @@ impl SessionView {
             client: None,
             focus_handle: cx.focus_handle(),
             refocus_composer: false,
+            dequeued_ids: HashSet::new(),
             list_state,
             items: Vec::new(),
             item_ids: Vec::new(),
@@ -473,12 +476,16 @@ impl SessionView {
                         self.sending.retain(|(t, _)| t.trim() != event.text.trim());
                     }
                     let from = event.from.as_ref().and_then(|f| tf::from_label(&f.kind, &f.sender, &f.routine)).map(|(icon, label)| (icon, SharedString::from(label)));
-                    self.queue.push(Queued { text: event.text.clone().into(), from });
+                    let message_id = event.from.as_ref().map(|f| f.message_id.clone()).unwrap_or_default();
+                    self.queue.push(Queued { text: event.text.clone().into(), from, message_id });
                     continue;
                 }
                 "dequeued" => {
                     if !self.queue.is_empty() {
-                        self.queue.remove(0);
+                        let taken = self.queue.remove(0);
+                        if !taken.message_id.is_empty() {
+                            self.dequeued_ids.insert(taken.message_id);
+                        }
                     }
                     continue;
                 }
@@ -1503,6 +1510,11 @@ impl SessionView {
     }
 
     fn mailbox_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let mut message = message;
+        if message.pending() && self.dequeued_ids.contains(&message.id) {
+            message.status = "delivering".into();
+            message.state_detail.clear();
+        }
         let label = if message.status == "delivering" {
             "Sending"
         } else if message.interrupts() {
