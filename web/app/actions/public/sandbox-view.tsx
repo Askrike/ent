@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorLink, errorMessage, failureMessage, type ServerLink } from './api.ts'
-import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
+import { formatCopied, formatDate, formatDisk, formatDuration, forkNameFor, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { ConsolePane, prefetchConsole } from './console-pane.tsx'
@@ -1245,7 +1245,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
         >
           <label class="field">
             <span class="label">Name</span>
-            <input class="input" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" mix={on('input', (event) => void nameInPlace(event.currentTarget))} />
+            <input class="input" name="name" placeholder={forkNameFor(sandbox.name)} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" mix={on('input', (event) => void nameInPlace(event.currentTarget))} />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           {noRoom && <p class="hint warn-text">{noRoom}</p>}

@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, asTypedName, since, timeUntil } from './format.ts'
+import { asSentence, asTypedName, forkNameFor, since, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -42,5 +42,13 @@ describe('since', () => {
     assert.equal(since('2026-12-20T01:09:51Z', now), '<1m')
     assert.equal(since('2026-12-20T01:08:30Z', now), '1m')
     assert.equal(since('2026-12-19T23:05:00Z', now), '2h 5m')
+  })
+})
+
+describe('forkNameFor', () => {
+  it('suggests the name the server gives a fork, cut to 40 characters', () => {
+    assert.equal(forkNameFor('mossy-oak'), 'mossy-oak-fork')
+    assert.equal(forkNameFor('us-sandboxes-c-with-a-very-long-name-xy'), 'us-sandboxes-c-with-a-very-long-nam-fork')
+    assert.equal(forkNameFor('abcdefghij-abcdefghij-abcdefghij-a-bcd'), 'abcdefghij-abcdefghij-abcdefghij-a-fork')
   })
 })

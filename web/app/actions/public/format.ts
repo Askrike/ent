@@ -101,3 +101,7 @@ export function asSentence(message: string) {
 export function asTypedName(value: string) {
   return value.toLowerCase().replace(/[\s_]/g, '-')
 }
+
+export function forkNameFor(source: string) {
+  return source.slice(0, 40 - '-fork'.length).replace(/-+$/, '') + '-fork'
+}
