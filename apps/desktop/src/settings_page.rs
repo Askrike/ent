@@ -1424,9 +1424,9 @@ impl SettingsPage {
         current
     }
 
-    fn nav(&self, labels: &[(String, Glyph)], cx: &mut Context<Self>) -> AnyElement {
+    fn nav(&self, labels: &[(String, Glyph)], pinned: Option<usize>, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
-        let current = self.current_section();
+        let current = pinned.unwrap_or_else(|| self.current_section());
         div()
             .w(px(184.))
             .flex_none()
@@ -1452,6 +1452,7 @@ impl SettingsPage {
                     .child(glyph(which, 14., if selected { theme.text } else { theme.muted }))
                     .child(div().truncate().child(label))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pending_section = None;
                         this.scroll.scroll_to_top_of_item(i);
                         cx.notify();
                     }))
@@ -1547,11 +1548,11 @@ impl SettingsPage {
             }))
         });
         self.section_count = cards.len();
-        if let Some(index) = self.pending_section.as_ref().and_then(|wanted| labels.iter().position(|(label, _)| label == wanted)).filter(|i| *i < cards.len()) {
-            self.pending_section = None;
+        let pinned = self.pending_section.as_ref().and_then(|wanted| labels.iter().position(|(label, _)| label == wanted)).filter(|i| *i < cards.len());
+        if let Some(index) = pinned {
             self.scroll.scroll_to_top_of_item(index);
         }
-        let nav = self.nav(&labels, cx);
+        let nav = self.nav(&labels, pinned, cx);
         div()
             .flex_1().min_w_0()
             .min_h_0()
@@ -1575,7 +1576,10 @@ impl SettingsPage {
                             .min_w_0()
                             .overflow_y_scroll()
                             .track_scroll(&self.scroll)
-                            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                            .on_scroll(cx.listener(|this, _, _, cx| {
+                                this.pending_section = None;
+                                cx.notify();
+                            }))
                             .pb(px(240.))
                             .pr_2()
                             .flex()
