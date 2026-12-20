@@ -1055,10 +1055,20 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
             value={draft.prompt}
             autofocus={autofocus && prefersAutofocus()}
             placeholder="Check CI on main. If anything is red, find the failing test and tell me what broke and why."
-            mix={on('input', (event) => {
-              draft.prompt = event.currentTarget.value
-              onChange()
-            })}
+            mix={[
+              on('input', (event) => {
+                draft.prompt = event.currentTarget.value
+                onChange()
+              }),
+              on('keydown', (event) => {
+                if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing) return
+                let form = event.currentTarget.form
+                let submitter = form && (document.querySelector<HTMLButtonElement>(`button[type=submit][form="${form.id}"]`) ?? form.querySelector<HTMLButtonElement>('button[type=submit]'))
+                if (!form || !submitter || submitter.disabled) return
+                event.preventDefault()
+                form.requestSubmit(submitter)
+              }),
+            ]}
           />
         </label>
         <WhenField draft={draft} zone={zone} now={now} zoneAction={handle.props.zoneAction} onChange={onChange} />
