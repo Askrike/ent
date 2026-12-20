@@ -82,6 +82,8 @@ public struct TranscriptLog: Sendable {
     public private(set) var results: [String: SessionEvent] = [:]
     public private(set) var queue: [String] = []
     public var earlierAvailable = false
+    public private(set) var turnOpen = false
+    private var turnOpenedAt = Date.distantPast
     private var seen: Set<String> = []
     private var toolUseIds: Set<String> = []
 
@@ -105,6 +107,7 @@ public struct TranscriptLog: Sendable {
             return true
         case .dequeued:
             if !queue.isEmpty { queue.removeFirst() }
+            openTurn(at: event.time)
             return true
         case .unqueued:
             if let index = queue.firstIndex(of: event.text) {
@@ -116,17 +119,29 @@ public struct TranscriptLog: Sendable {
         case .rewound:
             drop(Set(event.removed))
             return true
+        case .turnEnd:
+            if event.time >= turnOpenedAt { turnOpen = false }
+            return false
         case .unknown:
             return false
         default:
             break
         }
-        if event.kind == .notice, event.text == "Interrupted" { queue.removeAll() }
+        if event.kind == .notice, event.text == "Interrupted" {
+            queue.removeAll()
+            turnOpen = false
+        }
+        if event.kind == .assistant || event.kind == .toolUse || event.kind == .toolResult || (event.kind == .user && !event.command) { openTurn(at: event.time) }
         if event.kind == .toolResult, !event.toolUseId.isEmpty { results[event.toolUseId] = event }
         if event.kind == .toolUse, !event.toolUseId.isEmpty { toolUseIds.insert(event.toolUseId) }
         events.append(event)
         if events.count > TranscriptLog.limit { trimOldest() }
         return true
+    }
+
+    private mutating func openTurn(at time: Date) {
+        if !turnOpen { turnOpenedAt = time }
+        turnOpen = true
     }
 
     private mutating func trimOldest() {

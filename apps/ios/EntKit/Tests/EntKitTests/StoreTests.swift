@@ -423,6 +423,28 @@ import Testing
         #expect(model.loginRequest == nil)
     }
 
+    @Test func dropsClaudeIsWorkingOnceTheTranscriptSaysTheTurnEnded() async throws {
+        let transport = MockTransport()
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: true))
+        let model = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        #expect(model.turnShown)
+        model.handle(.backlog([event("1", .user, text: "hi", at: 10), event("2", .assistant, text: "Done.", at: 12)], earlier: false))
+        #expect(model.turnShown)
+        model.handle(.live([event("3", .turnEnd, at: 13)]))
+        #expect(model.working)
+        #expect(!model.turnShown)
+        #expect(model.items.map(\.id) == ["1", "2"])
+        var command = event("4", .user, text: "/model", at: 14)
+        command.command = true
+        model.handle(.live([command]))
+        #expect(!model.turnShown)
+        model.handle(.live([event("5", .turnEnd, at: 11)]))
+        model.handle(.live([event("6", .user, text: "again", at: 15)]))
+        model.handle(.live([event("7", .turnEnd, at: 14.5)]))
+        #expect(model.turnShown)
+    }
+
     @Test func showsAndDeclinesAppConnectRequests() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

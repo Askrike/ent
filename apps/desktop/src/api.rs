@@ -1067,6 +1067,7 @@ pub struct SessionEvent {
     pub images: Vec<SessionImage>,
     pub removed: Vec<String>,
     pub from: Option<MessageFrom>,
+    pub command: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

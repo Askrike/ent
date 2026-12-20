@@ -905,7 +905,7 @@ struct StatusLine: View {
                 Spacer()
             }
         default:
-            if model.working, model.pendingQuestion == nil {
+            if model.turnShown, model.pendingQuestion == nil {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -1023,7 +1023,7 @@ struct Composer: View {
                 .padding(.leading, 14)
                 .padding(.trailing, 6)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                if !canSend && model.working {
+                if !canSend && model.turnShown {
                     Button {
                         Task { await model.interrupt() }
                     } label: {

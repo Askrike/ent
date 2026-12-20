@@ -160,7 +160,7 @@ struct SessionScreen: View {
                 SignedInLink(account: account, url: account.sessionURL(session)) {
                     Label("Open in Browser", systemImage: "safari")
                 }
-                if model.working {
+                if model.turnShown {
                     Button("Interrupt Claude", systemImage: "stop.circle") {
                         Task { await model.interrupt() }
                     }

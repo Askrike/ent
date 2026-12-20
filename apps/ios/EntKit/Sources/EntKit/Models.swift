@@ -348,6 +348,7 @@ public enum SessionEventKind: String, Codable, Sendable {
     case user, assistant
     case toolUse = "tool_use"
     case toolResult = "tool_result"
+    case turnEnd = "turn_end"
     case notice, queued, dequeued, unqueued, rewound, unknown
 
     public init(from decoder: any Decoder) throws {
@@ -403,13 +404,15 @@ public struct SessionEvent: Codable, Sendable, Equatable, Identifiable {
     public var images: [SessionImage]
     public var removed: [String]
     public var from: MessageFrom?
+    public var command: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, time, kind, text, tool, input, toolUseId, isError, truncated, images, removed, from
+        case id, time, kind, text, tool, input, toolUseId, isError, truncated, images, removed, from, command
     }
 
-    public init(id: String, time: Date = Date(timeIntervalSince1970: 0), kind: SessionEventKind, text: String = "", tool: String = "", input: String = "", toolUseId: String = "", isError: Bool = false, removed: [String] = []) {
+    public init(id: String, time: Date = Date(timeIntervalSince1970: 0), kind: SessionEventKind, text: String = "", tool: String = "", input: String = "", toolUseId: String = "", isError: Bool = false, removed: [String] = [], command: Bool = false) {
         self.id = id
+        self.command = command
         self.time = time
         self.kind = kind
         self.text = text
@@ -436,6 +439,7 @@ public struct SessionEvent: Codable, Sendable, Equatable, Identifiable {
         images = c.value(.images, or: [])
         removed = c.value(.removed, or: [])
         from = c.optional(.from)
+        command = c.value(.command, or: false)
     }
 }
 

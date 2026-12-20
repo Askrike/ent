@@ -89,6 +89,12 @@ public final class SessionModel {
         return session.activity == .working || session.activity == .starting
     }
 
+    public var turnShown: Bool {
+        guard working else { return false }
+        let handingOver = outgoing.contains { if case .failed = $0.state { return false } else { return true } }
+        return session?.activity == .starting || !backlogLoaded || log.turnOpen || handingOver
+    }
+
     public var waiting: Bool {
         !sandboxStopped && session?.activity == .needsYou
     }

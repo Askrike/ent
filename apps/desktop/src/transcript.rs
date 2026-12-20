@@ -1066,7 +1066,7 @@ impl SessionView {
         let running = session.is_some_and(|s| s.running);
         let mut working = session.is_some_and(|s| s.running && (s.working || (!s.waiting && s.pending > 0)));
         let waiting = session.is_some_and(|s| s.running && !s.working && s.waiting);
-        if working && ends_interrupted(&self.events) {
+        if working && self.backlog_loaded && !turn_open(&self.events) {
             working = false;
         }
         if !self.sending.is_empty() && !waiting && self.backlog_loaded {
@@ -1658,15 +1658,32 @@ fn ends_unfinished(events: &[SessionEvent]) -> bool {
     false
 }
 
-fn ends_interrupted(events: &[SessionEvent]) -> bool {
-    for event in events.iter().rev() {
+fn turn_open(events: &[SessionEvent]) -> bool {
+    let mut open = false;
+    let mut opened_at = i64::MIN;
+    for event in events {
+        let at = crate::time::parse_rfc3339(&event.time);
         match event.kind.as_str() {
-            "notice" if event.text == "Interrupted" => return true,
-            "user" | "assistant" | "tool_use" => return false,
-            _ => {}
+            "assistant" | "tool_use" | "tool_result" | "dequeued" => {}
+            "user" if !event.command => {}
+            "turn_end" => {
+                if at.is_none_or(|at| at >= opened_at) {
+                    open = false;
+                }
+                continue;
+            }
+            "notice" if event.text == "Interrupted" => {
+                open = false;
+                continue;
+            }
+            _ => continue,
         }
+        if !open {
+            opened_at = at.unwrap_or(i64::MIN);
+        }
+        open = true;
     }
-    false
+    open
 }
 
 fn load_picture(client: &Client, source: ImageSource) -> Option<(Arc<gpui::Image>, u32, u32)> {
@@ -1863,6 +1880,26 @@ mod tests {
         assert!(reached_transcript(&queued("D4", "2026-12-18T02:21:05Z"), &events));
         assert!(reached_transcript(&queued("D3", "2026-12-18T02:21:04Z"), &events));
         assert!(!reached_transcript(&queued("D5", "2026-12-18T02:21:06Z"), &events));
+    }
+
+    fn event(kind: &str, time: &str) -> SessionEvent {
+        SessionEvent { kind: kind.into(), time: time.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_turn_closes_when_the_transcript_says_it_ended() {
+        let mut events = vec![user("hi", "2026-12-20T02:00:00Z"), event("assistant", "2026-12-20T02:00:05Z")];
+        assert!(turn_open(&events));
+        events.push(event("turn_end", "2026-12-20T02:00:06Z"));
+        assert!(!turn_open(&events));
+        events.push(SessionEvent { command: true, ..user("/model", "2026-12-20T02:00:07Z") });
+        assert!(!turn_open(&events));
+        events.push(user("again", "2026-12-20T02:00:08Z"));
+        assert!(turn_open(&events));
+        events.push(event("turn_end", "2026-12-20T02:00:01Z"));
+        assert!(turn_open(&events));
+        events.push(SessionEvent { text: "Interrupted".into(), ..event("notice", "2026-12-20T02:00:09Z") });
+        assert!(!turn_open(&events));
     }
 
     #[test]
