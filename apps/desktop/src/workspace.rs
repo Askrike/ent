@@ -1503,6 +1503,14 @@ impl Workspace {
         self.close_modal(window, cx);
     }
 
+    fn modal_saving(&self, cx: &App) -> bool {
+        match &self.modal {
+            Some(Modal::NewSandbox(dialog)) => dialog.read(cx).saving(),
+            Some(Modal::View(view)) => view.clone().downcast::<crate::routine_form::RoutineForm>().is_ok_and(|form| form.read(cx).saving()),
+            _ => false,
+        }
+    }
+
     fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.modal.take().is_some() {
             match self.current_view(cx) {
@@ -2137,6 +2145,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &SignOut, window, cx| this.sign_out(window, cx)))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| {
+                if this.modal_saving(cx) {
+                    return;
+                }
                 if this.modal.is_some() {
                     this.close_modal(window, cx);
                 } else {

@@ -320,6 +320,10 @@ pub struct NewSandboxDialog {
 impl EventEmitter<NewSandboxEvent> for NewSandboxDialog {}
 
 impl NewSandboxDialog {
+    pub fn saving(&self) -> bool {
+        self.pending
+    }
+
     pub fn new(store: Entity<Store>, initial_from: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (sizes, room, github_installed, templates, custom_allowed) = {
             let s = store.read(cx);
@@ -425,7 +429,7 @@ impl NewSandboxDialog {
 
     fn input_event(&mut self, field: Field, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            InputEvent::Cancel => cx.emit(NewSandboxEvent::Dismiss),
+            InputEvent::Cancel if !self.pending => cx.emit(NewSandboxEvent::Dismiss),
             InputEvent::Changed => {
                 if field == Field::Name {
                     self.name.update(cx, |input, cx| input.name_in_place(cx));
@@ -1204,7 +1208,11 @@ impl Render for NewSandboxDialog {
                     .items_center()
                     .gap_2()
                     .pt_1()
-                    .child(button("new-sandbox-cancel", "Cancel").ghost().on_click(cx.listener(|_, _, _, cx| cx.emit(NewSandboxEvent::Dismiss))))
+                    .child(button("new-sandbox-cancel", "Cancel").ghost().disabled(self.pending).on_click(cx.listener(|this, _, _, cx| {
+                        if !this.pending {
+                            cx.emit(NewSandboxEvent::Dismiss)
+                        }
+                    })))
                     .child(div().flex_1().min_w_0().text_size(px(12.)).line_height(px(16.)).text_color(theme.warning).children(problem.clone()))
                     .child(
                         button("new-sandbox-create", if self.pending { "Creating…" } else { "Create sandbox" })
