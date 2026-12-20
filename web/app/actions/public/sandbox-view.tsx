@@ -1212,7 +1212,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form="fork-form" class="btn btn-primary" disabled={!pending && (workers === null || noRoom !== null)} aria-disabled={pending ? 'true' : undefined}>
+            <button type="submit" form="fork-form" class="btn btn-primary" disabled={!pending && noRoom !== null} aria-disabled={pending ? 'true' : undefined}>
               {pending ? <Spinner /> : <Icon name="fork" size={14} />}
               Fork sandbox
             </button>
