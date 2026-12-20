@@ -317,7 +317,14 @@ func (s *Server) interruptTurn(ctx context.Context, m store.MessageRecord) {
 	ctx, cancel := context.WithTimeout(ctx, sessionInputTimeout)
 	defer cancel()
 	ls, running, err := s.findLiveSession(ctx, sess.SandboxID, sess.ClaudeID)
-	if err != nil || !running {
+	if err == nil && !running {
+		if _, asking := s.startupQuestionPane(ctx, sess.SandboxID, sess.ClaudeID); asking {
+			s.runInSandbox(ctx, sess.SandboxID, stopSessionScript(sess.ClaudeID), io.Discard)
+			s.sessionsChanged(sess.SandboxID)
+		}
+		return
+	}
+	if err != nil {
 		return
 	}
 	if pane := tmuxPane(ls.Tmux); pane != "" {
@@ -509,12 +516,33 @@ func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, r
 	if !rec.Consult {
 		opts.disallowed = []string{"AskUserQuestion"}
 	}
-	_, _, err = s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: routineLabel(rec), runID: run.ID, origin: "routine", originID: rec.ID, originName: routineLabel(rec)})
+	session, _, err := s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: routineLabel(rec), runID: run.ID, origin: "routine", originID: rec.ID, originName: routineLabel(rec)})
 	if err != nil {
 		return err
 	}
 	s.runDelivered(ctx, run.ID)
+	go s.noteStartupQuestion(context.WithoutCancel(ctx), sb.ID, session.ID, run.ID)
 	return nil
+}
+
+var startupQuestionChecks = []time.Duration{5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second}
+
+func (s *Server) noteStartupQuestion(ctx context.Context, sandboxID, claudeID, runID string) {
+	for _, wait := range startupQuestionChecks {
+		time.Sleep(wait)
+		run, err := s.store.Run(ctx, runID)
+		if err != nil || run.Status != api.RunRunning {
+			return
+		}
+		checkCtx, cancel := context.WithTimeout(ctx, sessionInputTimeout)
+		_, asking := s.startupQuestionPane(checkCtx, sandboxID, claudeID)
+		cancel()
+		if asking {
+			s.store.SetRunDetail(ctx, runID, runWaitingForYou)
+			s.publishRun(ctx, runID)
+			return
+		}
+	}
 }
 
 func (s *Server) runTimeoutJob(ctx context.Context, payload []byte) (jobOutcome, error) {

@@ -264,3 +264,19 @@ func TestConsultRunThatAsksStaysUnread(t *testing.T) {
 		}
 	}
 }
+
+func TestARunStopsSayingWaitingForYouOnceItsPromptIsSubmitted(t *testing.T) {
+	s, rec, sess, _ := confirmSetup(t)
+	ctx := t.Context()
+	reminderTurn(t, s, sess)
+	runs, err := s.store.SessionOpenRuns(ctx, sess.ID)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("open runs %v %v", runs, err)
+	}
+	s.store.SetRunDetail(ctx, runs[0].ID, runWaitingForYou)
+	s.handleHookEvent(ctx, rec, api.HookEvent{Event: "UserPromptSubmit", SessionID: sess.ClaudeID, PromptID: "p2", Prompt: "go on"})
+	run, err := s.store.Run(ctx, runs[0].ID)
+	if err != nil || run.StateDetail != "" {
+		t.Fatalf("detail %q %v", run.StateDetail, err)
+	}
+}

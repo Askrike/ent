@@ -761,7 +761,7 @@ func (s *Server) handleHookEvent(ctx context.Context, rec store.SandboxRecord, e
 	case "Notification":
 		if strings.Contains(ev.NotificationType, "permission") || strings.Contains(strings.ToLower(ev.Message), "permission") {
 			for _, run := range s.openRunsOf(ctx, sess.ID) {
-				s.store.SetRunDetail(ctx, run.ID, "waiting for you")
+				s.store.SetRunDetail(ctx, run.ID, runWaitingForYou)
 				s.publishRun(ctx, run.ID)
 			}
 		}
@@ -774,7 +774,15 @@ func (s *Server) openRunsOf(ctx context.Context, sessionID string) []store.RunRe
 	return runs
 }
 
+const runWaitingForYou = "waiting for you"
+
 func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord, ev api.HookEvent) {
+	for _, run := range s.openRunsOf(ctx, sess.ID) {
+		if run.StateDetail == runWaitingForYou {
+			s.store.SetRunDetail(ctx, run.ID, "")
+			s.publishRun(ctx, run.ID)
+		}
+	}
 	var batch []store.MessageRecord
 	if id := channelMessageID(ev.Prompt); id != "" {
 		if m, err := s.store.Message(ctx, id); err == nil && m.SessionKey == sess.ID {
