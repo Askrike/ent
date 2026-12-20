@@ -302,7 +302,7 @@ export const UsersView = clientEntry(
               </div>
             )}
           </div>
-          <div class="pager">
+          {page.total > 0 && <div class="pager">
             <span class="muted small">
               {first}–{last} of {page.total.toLocaleString()}
             </span>
@@ -315,7 +315,7 @@ export const UsersView = clientEntry(
               Next
               <Icon name="chevronRight" size={13} />
             </button>
-          </div>
+          </div>}
           {page.total <= 1 && !filtered && (
             <p class="hint" style={{ marginTop: '14px' }}>
               Add someone by their GitHub username, then send them the one-line setup command ent shows you. It installs the ent CLI and walks them through signing in with GitHub and connecting Claude.
