@@ -975,6 +975,18 @@ html[data-sidebar-resizing] canvas {
   vertical-align: bottom;
 }
 
+@media (max-width: 640px) {
+  .list-row-title .sandbox-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .list-row-title .pill {
+    flex-shrink: 0;
+  }
+}
+
 .worker-cell {
   display: block;
   max-width: 160px;
