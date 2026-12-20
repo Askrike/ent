@@ -69,22 +69,26 @@ export const ExtPageView = clientEntry(
           {page ? (
             <PageSections page={page} target={{ extension, id, place }} search={search} />
           ) : loading ? (
-            <section class="card" aria-busy="true" aria-label={`Loading ${title}`}>
-              <div class="card-body stack-sm">
-                <span class="skeleton" style={{ height: '18px', width: '38%' }} />
-                <span class="skeleton" style={{ height: '14px', width: '72%' }} />
-                <span class="skeleton" style={{ height: '14px', width: '56%' }} />
-              </div>
-            </section>
+            <div class="ext-page">
+              <section class="card" aria-busy="true" aria-label={`Loading ${title}`}>
+                <div class="card-body stack-sm">
+                  <span class="skeleton" style={{ height: '18px', width: '38%' }} />
+                  <span class="skeleton" style={{ height: '14px', width: '72%' }} />
+                  <span class="skeleton" style={{ height: '14px', width: '56%' }} />
+                </div>
+              </section>
+            </div>
           ) : (
-            <div class="callout danger" role="alert">
-              <Icon name="alert" />
-              <span>
-                {error || `${title} is unavailable right now. Try again in a minute.`}{' '}
-                <a class="link" href={withQuery(current, search)}>
-                  Reload
-                </a>
-              </span>
+            <div class="ext-page">
+              <div class="callout danger" role="alert">
+                <Icon name="alert" />
+                <span>
+                  {error || `${title} is unavailable right now. Try again in a minute.`}{' '}
+                  <a class="link" href={withQuery(current, search)}>
+                    Reload
+                  </a>
+                </span>
+              </div>
             </div>
           )}
         </div>
