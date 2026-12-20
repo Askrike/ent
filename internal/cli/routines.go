@@ -693,7 +693,11 @@ func routineRunsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			runs, err := c.RoutineRuns(cmd.Context(), args[0], limit)
+			fetch := limit
+			if !wantJSON() {
+				fetch = max(limit, 50)
+			}
+			runs, err := c.RoutineRuns(cmd.Context(), args[0], fetch)
 			if err != nil {
 				return err
 			}
@@ -702,13 +706,22 @@ func routineRunsCmd() *cobra.Command {
 					info("%s has not run yet: ent routine run %s runs it now", args[0], args[0])
 					return
 				}
-				rows := make([][]string, 0, len(runs))
-				for _, r := range runs {
+				entries := foldSkippedRuns(runs)
+				if len(entries) > limit {
+					entries = entries[:limit]
+				}
+				rows := make([][]string, 0, len(entries))
+				for _, entry := range entries {
+					r := entry.run
 					where := ""
 					if r.Session != nil {
 						where = r.Session.SandboxName + "/" + r.Session.ClaudeID[:8]
 					}
-					rows = append(rows, []string{r.ID, runColor(r.Status), runAttempt(r), ago(r.CreatedAt), where, firstNonEmpty(r.Reason, clipLine(r.Summary, 60))})
+					detail := firstNonEmpty(r.Reason, clipLine(r.Summary, 60))
+					if entry.alsoSkipped > 0 {
+						detail = fmt.Sprintf("%d times · %s", entry.alsoSkipped+1, detail)
+					}
+					rows = append(rows, []string{r.ID, runColor(r.Status), runAttempt(r), ago(r.CreatedAt), where, detail})
 				}
 				table([]string{"RUN", "STATUS", "TRY", "WHEN", "SESSION", "DETAIL"}, rows)
 			})
@@ -807,4 +820,21 @@ func sentMessageStatus(status api.MessageStatus) string {
 		return "Claude answered"
 	}
 	return "message " + string(status)
+}
+
+type runEntry struct {
+	run         api.Run
+	alsoSkipped int
+}
+
+func foldSkippedRuns(runs []api.Run) []runEntry {
+	var entries []runEntry
+	for _, run := range runs {
+		if n := len(entries); n > 0 && run.Status == api.RunSkipped && entries[n-1].run.Status == api.RunSkipped && run.Reason == entries[n-1].run.Reason {
+			entries[n-1].alsoSkipped++
+			continue
+		}
+		entries = append(entries, runEntry{run: run})
+	}
+	return entries
 }

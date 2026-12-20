@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -126,5 +127,23 @@ func TestSendWaitThatTimesOutSaysSoAndFails(t *testing.T) {
 	out, _ := io.ReadAll(r)
 	if code, ok := err.(exitError); !ok || code != 1 || !strings.Contains(string(out), "no reply yet, so it stopped waiting; Claude is still on it (ent sessions 15a38328 opens the session)") {
 		t.Fatalf("err = %v, output:\n%s", err, out)
+	}
+}
+
+func TestFoldsABurstOfSkippedRunsIntoOneRow(t *testing.T) {
+	runs := []api.Run{
+		{ID: "1", Status: api.RunSkipped, Reason: "busy"},
+		{ID: "2", Status: api.RunSkipped, Reason: "busy"},
+		{ID: "3", Status: api.RunSkipped, Reason: "busy"},
+		{ID: "4", Status: api.RunSucceeded},
+		{ID: "5", Status: api.RunSkipped, Reason: "busy"},
+		{ID: "6", Status: api.RunSkipped, Reason: "paused"},
+	}
+	var got []string
+	for _, entry := range foldSkippedRuns(runs) {
+		got = append(got, fmt.Sprintf("%s:%d", entry.run.ID, entry.alsoSkipped))
+	}
+	if strings.Join(got, " ") != "1:2 4:0 5:0 6:0" {
+		t.Fatalf("folded = %v", got)
 	}
 }
