@@ -126,6 +126,10 @@ import Testing
         let log = TranscriptLog(events: [event("1", .user, text: "book"), event("2", .toolUse, tool: "mcp__plugin_ent_ent__request_login", input: #"{"site":"example.com"}"#, toolUseId: "t")])
         #expect(log.pendingLogin(working: true)?.toolUseId == "t")
         #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__request_login", input: #"{"site":"example.com"}"#, running: true) == "Waiting for you to sign in to example.com")
+        #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__create_login", input: #"{"site":"example.com","username":"me"}"#, running: false) == "Created a login for example.com")
+        #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__create_login", input: #"{"site":"example.com"}"#, running: true) == "Creating a login for example.com")
+        #expect(ToolLabel.phrase(tool: "mcp__ent__save_login", input: #"{"site":"example.org"}"#, running: false) == "Saved a login for example.org")
+        #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__fill_secret", input: "{}", running: false) == "Typed a saved login")
     }
 
     @Test func capsMemory() {

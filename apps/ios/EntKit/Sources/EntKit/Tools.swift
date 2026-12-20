@@ -121,6 +121,19 @@ public enum ToolLabel {
         return "\(server) \(name.replacingOccurrences(of: "_", with: " "))"
     }
 
+    static func ownLoginPhrase(tool: String, input: String, running: Bool) -> String? {
+        let parts = tool.components(separatedBy: "__")
+        guard parts.count == 3, parts[0] == "mcp", ["ent", "plugin_ent_ent"].contains(parts[1]) else { return nil }
+        let site = ToolInput.string(input, "site")
+        let forSite = site.isEmpty ? "" : " for \(site)"
+        switch parts[2] {
+        case "create_login": return "\(running ? "Creating" : "Created") a login\(forSite)"
+        case "save_login": return "\(running ? "Saving" : "Saved") a login\(forSite)"
+        case "fill_secret": return running ? "Typing a saved login" : "Typed a saved login"
+        default: return nil
+        }
+    }
+
     public static func phrase(tool: String, input: String, running: Bool) -> String {
         if tool == TranscriptLog.planTool { return running ? "Waiting for you to approve the plan" : "Proposed a plan" }
         let path = ToolInput.path(input)
@@ -158,6 +171,7 @@ public enum ToolLabel {
                 let shown = app.isEmpty ? "an app" : app
                 return running ? "Waiting for you to connect \(shown)" : "Asked you to connect \(shown)"
             }
+            if let own = ownLoginPhrase(tool: tool, input: input, running: running) { return own }
             if let app = AppToolNames.shared.label(tool) { return app }
             return "\(running ? "Running" : "Ran") \(name(tool))"
         }

@@ -262,6 +262,9 @@ pub fn tool_phrase(tool: &str, input: &str, status: Status) -> String {
     if tool == "ExitPlanMode" {
         return pick("Waiting for you to approve the plan", "Proposed a plan");
     }
+    if let Some(phrase) = own_login_phrase(tool, input, active) {
+        return phrase;
+    }
     match tool_kind(tool) {
         ToolKind::Screenshot => pick("Taking screenshot", "Took screenshot"),
         ToolKind::Bash => {
@@ -309,6 +312,18 @@ pub fn tool_phrase(tool: &str, input: &str, status: Status) -> String {
         }
         ToolKind::Other => format!("{} {}", if active { "Running" } else { "Ran" }, tool_label(tool)),
     }
+}
+
+fn own_login_phrase(tool: &str, input: &str, active: bool) -> Option<String> {
+    let site = string_field(input, "site");
+    let for_site = if site.is_empty() { String::new() } else { format!(" for {site}") };
+    if is_ent_tool(tool, Some("create_login")) {
+        return Some(format!("{} a login{for_site}", if active { "Creating" } else { "Created" }));
+    }
+    if is_ent_tool(tool, Some("save_login")) {
+        return Some(format!("{} a login{for_site}", if active { "Saving" } else { "Saved" }));
+    }
+    is_ent_tool(tool, Some("fill_secret")).then(|| if active { "Typing a saved login" } else { "Typed a saved login" }.to_string())
 }
 
 pub fn tool_detail(tool: &str, input: &str, phrase: &str) -> String {
@@ -647,6 +662,15 @@ mod tests {
         assert_eq!(persisted.preview_size, "2KB");
         assert_eq!(persisted.preview, "1\n2");
         assert_eq!(persisted_output("1\n2\n3"), None);
+    }
+
+    #[test]
+    fn says_in_words_which_login_claude_created_saved_or_typed() {
+        let created = r#"{"site":"example.com","username":"me"}"#;
+        assert_eq!(tool_phrase("mcp__plugin_ent_ent__create_login", created, Status::Done), "Created a login for example.com");
+        assert_eq!(tool_phrase("mcp__plugin_ent_ent__create_login", created, Status::Running), "Creating a login for example.com");
+        assert_eq!(tool_phrase("mcp__ent__save_login", r#"{"site":"example.org"}"#, Status::Done), "Saved a login for example.org");
+        assert_eq!(tool_phrase("mcp__plugin_ent_ent__fill_secret", "{}", Status::Done), "Typed a saved login");
     }
 
     #[test]
