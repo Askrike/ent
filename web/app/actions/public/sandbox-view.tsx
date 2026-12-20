@@ -27,7 +27,7 @@ import {
   Dialog,
   ErrorText,
   InstallCli,
-  lowercaseInPlace,
+  nameInPlace,
   Meter,
   RenameDialog,
   Spinner,
@@ -1245,7 +1245,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
         >
           <label class="field">
             <span class="label">Name</span>
-            <input class="input" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
+            <input class="input" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" mix={on('input', (event) => void nameInPlace(event.currentTarget))} />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           {noRoom && <p class="hint warn-text">{noRoom}</p>}
@@ -1459,7 +1459,7 @@ function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
               pattern={namePattern} maxLength={40}
               title="Lowercase letters, digits and dashes, with at least one letter"
               mix={on('input', (event) => {
-                name = lowercaseInPlace(event.currentTarget)
+                name = nameInPlace(event.currentTarget)
                 prefillSetup()
                 handle.update()
               })}

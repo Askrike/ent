@@ -96,3 +96,7 @@ export function asSentence(message: string) {
   let first = /^[a-z]+(?=[\s:,;'])/.exec(message)?.[0]
   return first && sentenceStarters.has(first) ? message.charAt(0).toUpperCase() + message.slice(1) : message
 }
+
+export function asTypedName(value: string) {
+  return value.toLowerCase().replace(/[\s_]/g, '-')
+}

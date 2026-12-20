@@ -2,7 +2,7 @@ import { navigate, on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { errorMessage, type ServerLink } from './api.ts'
-import { asSentence, percent, stateLabels, transitionalStates } from './format.ts'
+import { asSentence, asTypedName, percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
 import { inAppDestination } from './local-links.ts'
@@ -335,13 +335,20 @@ export function ConfirmDialog(
 }
 
 export function lowercaseInPlace(input: HTMLInputElement) {
-  let lower = input.value.toLowerCase()
-  if (lower !== input.value) {
+  return rewriteInPlace(input, input.value.toLowerCase())
+}
+
+export function nameInPlace(input: HTMLInputElement) {
+  return rewriteInPlace(input, asTypedName(input.value))
+}
+
+function rewriteInPlace(input: HTMLInputElement, rewritten: string) {
+  if (rewritten !== input.value) {
     let { selectionStart, selectionEnd } = input
-    input.value = lower
+    input.value = rewritten
     input.setSelectionRange(selectionStart, selectionEnd)
   }
-  return lower
+  return rewritten
 }
 
 export function rovingIndex(key: string, index: number, count: number) {
@@ -708,11 +715,16 @@ export function RenameDialog(
               pattern={pattern}
               maxLength={40}
               title={patternTitle}
-              mix={on('focus', (event) => {
-                if (!selectOnFocus) return
-                selectOnFocus = false
-                event.currentTarget.select()
-              })}
+              mix={[
+                on('focus', (event) => {
+                  if (!selectOnFocus) return
+                  selectOnFocus = false
+                  event.currentTarget.select()
+                }),
+                on('input', (event) => {
+                  if (pattern === namePattern) nameInPlace(event.currentTarget)
+                }),
+              ]}
             />
             <span class="hint">{hint}</span>
           </label>

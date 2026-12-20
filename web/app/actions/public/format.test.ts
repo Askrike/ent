@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, timeUntil } from './format.ts'
+import { asSentence, asTypedName, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -24,5 +24,13 @@ describe('asSentence', () => {
     assert.equal(asSentence('us-a1 is moving to another worker'), 'us-a1 is moving to another worker')
     assert.equal(asSentence('Could not reach the ent server.'), 'Could not reach the ent server.')
     assert.equal(asSentence('no'), 'no')
+  })
+})
+
+describe('asTypedName', () => {
+  it('turns what people type as a name into the lowercase, dashed form names need', () => {
+    assert.equal(asTypedName('US Sandboxes B'), 'us-sandboxes-b')
+    assert.equal(asTypedName('my_app'), 'my-app')
+    assert.equal(asTypedName('mossy-oak-2'), 'mossy-oak-2')
   })
 })
