@@ -807,7 +807,7 @@ impl Workspace {
                     .flex_col()
                     .gap_1()
                     .child(div().text_size(px(26.)).line_height(px(32.)).font_weight(FontWeight::BOLD).text_color(theme.text).child("Routines"))
-                    .child(div().text_size(px(13.)).text_color(theme.muted).child("Things Claude does on its own: on a schedule, or when a link is called.")),
+                    .child(div().text_size(px(13.)).text_color(theme.muted).child("Things Claude does on its own: on a schedule, on a GitHub push, or when a link is called.")),
             )
             .child(more)
             .child(button("routines-new", "New routine").icon(Icon::Plus).primary().on_click(cx.listener(|this, _, window, cx| this.open_routine_form(None, false, window, cx))));

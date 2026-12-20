@@ -405,7 +405,7 @@ impl Workspace {
                 let doomed = template.clone();
                 let mut meta = div().flex().items_center().gap_1p5().text_size(px(12.)).text_color(theme.faint).min_w_0().child(version.clone());
                 if sized {
-                    meta = meta.child("·").child(if template.size.is_empty() { "custom".to_string() } else { template.size.clone() }).child("·").child(crate::parts::size_summary(template.cpus, template.memory_mb, template.disk_gb));
+                    meta = meta.child("·").child(if template.size.is_empty() { "Custom".to_string() } else { crate::new_sandbox::capitalize(&template.size) }).child("·").child(crate::parts::size_summary(template.cpus, template.memory_mb, template.disk_gb));
                 }
                 if !template.source_name.is_empty() {
                     meta = meta.child("·").child("from").child(match source {
