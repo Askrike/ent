@@ -55,6 +55,17 @@ impl RoutineUi {
     }
 }
 
+pub fn fold_skipped_runs(runs: &[Run]) -> Vec<(Run, usize)> {
+    let mut entries: Vec<(Run, usize)> = Vec::new();
+    for run in runs {
+        match entries.last_mut() {
+            Some((previous, also)) if run.status == "skipped" && previous.status == "skipped" && run.reason == previous.reason => *also += 1,
+            _ => entries.push((run.clone(), 0)),
+        }
+    }
+    entries
+}
+
 pub fn upper_first(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
@@ -1409,10 +1420,12 @@ impl Workspace {
         let webhook = routine.triggers.iter().find(|t| t.kind == "webhook").cloned();
         let webhook_card = webhook.map(|trigger| self.webhook_card(&routine, &trigger, &theme, cx));
         let runs = self.routine_ui.runs.clone();
+        let shown: Vec<(Run, usize)> = fold_skipped_runs(&runs).into_iter().take(20).collect();
+        let shown_count: usize = shown.iter().map(|(_, also)| 1 + also).sum();
         let count_hint = match runs.len() {
             0 => None,
+            n if n > shown_count => Some(format!("last {shown_count} runs")),
             1 => Some("1 run".to_string()),
-            n if n > 20 => Some("last 20 runs".to_string()),
             n => Some(format!("{n} runs")),
         };
         let own_sandbox = if routine.action == "start" && place_str(&routine.place, "kind") == "sandbox" { routine.place_name.clone() } else { routine.session.as_ref().map(|s| s.sandbox_name.clone()).unwrap_or_default() };
@@ -1420,8 +1433,8 @@ impl Workspace {
         if runs.is_empty() {
             history = history.child(div().p_4().text_size(px(13.)).text_color(theme.muted).child(if !self.routine_ui.runs_loaded { "Loading…" } else if suggested { "Nothing runs until you add it." } else { "No runs yet. Run now tries it once." }));
         }
-        for (i, run) in runs.iter().take(20).enumerate() {
-            history = history.child(self.run_row(run, i, &zone, &own_sandbox, &theme, cx));
+        for (i, (run, also_skipped)) in shown.iter().enumerate() {
+            history = history.child(self.run_row(run, *also_skipped, i, &zone, &own_sandbox, &theme, cx));
         }
         let body = div()
             .w_full()
@@ -1440,7 +1453,7 @@ impl Workspace {
         div().id("routine").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element()
     }
 
-    fn run_row(&mut self, run: &Run, index: usize, zone: &str, own_sandbox: &str, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn run_row(&mut self, run: &Run, also_skipped: usize, index: usize, zone: &str, own_sandbox: &str, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let at = run.scheduled_for.clone().unwrap_or_else(|| run.created_at.clone());
         let duration = run.started_at.as_deref().and_then(|start| {
             let start = crate::time::parse_rfc3339(start)?;
@@ -1473,6 +1486,7 @@ impl Workspace {
                     .child(div().text_color(theme.text).child(parts::format_when(&at, zone)))
                     .when_some(duration, |d, duration| d.child(div().text_color(theme.faint).child(format!("· {duration}"))))
                     .when(tries > 1, |d| d.child(parts::badge(format!("Attempt {attempt} of {tries}"), theme.muted, theme)))
+                    .when(also_skipped > 0, |d| d.child(parts::badge(format!("{} times", also_skipped + 1), theme.muted, theme)))
                     .when(run.manual, |d| d.child(parts::badge("By hand", theme.muted, theme)))
                     .when(run.outcome == "fail" && run.status == "succeeded", |d| d.child(parts::badge("Reported a problem", theme.danger, theme)))
                     .child(div().flex_1())
@@ -1564,6 +1578,14 @@ fn github_workflow(base: &str, name: &str, signed: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folds_a_burst_of_skipped_runs_into_one_row() {
+        let run = |id: &str, status: &str, reason: &str| Run { id: id.into(), status: status.into(), reason: reason.into(), ..Default::default() };
+        let runs = vec![run("1", "skipped", "busy"), run("2", "skipped", "busy"), run("3", "skipped", "busy"), run("4", "succeeded", ""), run("5", "skipped", "busy"), run("6", "skipped", "paused")];
+        let folded: Vec<(String, usize)> = fold_skipped_runs(&runs).into_iter().map(|(r, also)| (r.id, also)).collect();
+        assert_eq!(folded, vec![("1".into(), 2), ("4".into(), 0), ("5".into(), 0), ("6".into(), 0)]);
+    }
 
     #[test]
     fn describes_cron_like_the_web() {
