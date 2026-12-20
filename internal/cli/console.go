@@ -101,6 +101,14 @@ func consoleUsersCmd() *cobra.Command {
 				return err
 			}
 			return output(out, func() {
+				if len(out.Users) == 0 {
+					if search != "" || status != "" {
+						fmt.Println(dim("Nobody matches these filters."))
+					} else {
+						fmt.Println(dim(fmt.Sprintf("Page %d is past the end: %d users in all.", page, out.Total)))
+					}
+					return
+				}
 				rows := [][]string{}
 				for _, u := range out.Users {
 					seen := dim("never")
@@ -336,6 +344,14 @@ func auditCmd() *cobra.Command {
 				return err
 			}
 			return output(page, func() {
+				if len(page.Entries) == 0 {
+					if len(q) > 1 {
+						fmt.Println(dim("No audit entries match these filters."))
+					} else {
+						fmt.Println(dim("No audit entries yet."))
+					}
+					return
+				}
 				rows := [][]string{}
 				for _, e := range page.Entries {
 					rows = append(rows, []string{ago(e.At), e.ActorLogin, bold(e.Action), firstNonBlank(e.TargetLabel, e.TargetID), detailsText(e.Details)})
