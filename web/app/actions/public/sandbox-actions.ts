@@ -1,8 +1,9 @@
 import { api, errorMessage } from './api.ts'
 import { withRoomAdvice } from './capacity.ts'
 import { asSentence } from './format.ts'
+import { subscribe } from './live.ts'
 import { dismissToast, toast } from './toast.ts'
-import type { Sandbox } from './types.ts'
+import type { Sandbox, SandboxState } from './types.ts'
 
 export type PowerAction = 'start' | 'stop' | 'restart'
 
@@ -12,18 +13,53 @@ const actionLabels: Record<PowerAction, string> = {
   restart: 'Restarting',
 }
 
+const settledStates: Record<PowerAction, SandboxState[]> = {
+  start: ['running', 'error'],
+  stop: ['stopped', 'error'],
+  restart: ['running', 'error'],
+}
+
+const powerToastLifeMs = 4000
+const powerToastLeastMs = 1000
+
 const powerToasts = new Map<string, number>()
 
 function replacePowerToast(sandboxId: string, show: () => number) {
   let previous = powerToasts.get(sandboxId)
   if (previous !== undefined) dismissToast(previous)
-  powerToasts.set(sandboxId, show())
+  let id = show()
+  powerToasts.set(sandboxId, id)
+  return id
+}
+
+function dismissPowerToastWhenSettled(sandbox: Sandbox, action: PowerAction, toastId: number) {
+  let shownAt = Date.now()
+  let left = action !== 'restart'
+  let watching = new AbortController()
+  let finish = () => {
+    watching.abort()
+    if (powerToasts.get(sandbox.id) !== toastId) return
+    powerToasts.delete(sandbox.id)
+    dismissToast(toastId)
+  }
+  setTimeout(() => watching.abort(), powerToastLifeMs)
+  subscribe((event) => {
+    if (event.type !== 'sandbox' || event.sandbox.id !== sandbox.id) return
+    if (!settledStates[action].includes(event.sandbox.state)) {
+      left = true
+      return
+    }
+    if (!left) return
+    watching.abort()
+    setTimeout(finish, Math.max(0, shownAt + powerToastLeastMs - Date.now()))
+  }, watching.signal)
 }
 
 export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
   try {
     let updated = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/${action}`, { method: 'POST' })
-    replacePowerToast(sandbox.id, () => toast.info(`${actionLabels[action]} ${sandbox.name}…`))
+    let toastId = replacePowerToast(sandbox.id, () => toast.info(`${actionLabels[action]} ${sandbox.name}…`))
+    dismissPowerToastWhenSettled(sandbox, action, toastId)
     return updated
   } catch (error) {
     replacePowerToast(sandbox.id, () => toast.error(`Could not ${action} ${sandbox.name}`, asSentence(withRoomAdvice(errorMessage(error)))))
