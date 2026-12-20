@@ -31,6 +31,8 @@ import Testing
         #expect(Usage.memory(megabytes: 512) == "512 MB")
         #expect(Usage.memory(megabytes: 8192) == "8 GB")
         #expect(Usage.memory(megabytes: 3900) == "3.8 GB")
+        #expect(Usage.uptime(since: now.addingTimeInterval(-20), now: now) == "<1m")
+        #expect(Usage.uptime(since: now.addingTimeInterval(-60), now: now) == "1m")
         #expect(Usage.uptime(since: now.addingTimeInterval(-720), now: now) == "12m")
         #expect(Usage.uptime(since: now.addingTimeInterval(-4440), now: now) == "1h 14m")
         #expect(Usage.uptime(since: now.addingTimeInterval(-212400), now: now) == "2d 11h")

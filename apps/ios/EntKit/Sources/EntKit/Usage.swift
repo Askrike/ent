@@ -32,6 +32,7 @@ public enum Usage {
     }
 
     public static func uptime(since start: Date, now: Date = Date()) -> String {
+        if now.timeIntervalSince(start) < 60 { return "<1m" }
         let minutes = max(0, Int(now.timeIntervalSince(start) / 60))
         if minutes < 60 { return "\(minutes)m" }
         let hours = minutes / 60
