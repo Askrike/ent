@@ -28,13 +28,19 @@ describe('token scope labels', () => {
     assert.deepEqual(permissionsFor('custom', { sessions: 'sessions:write', sandboxes: '', exec: 'sandboxes:exec' }), ['sandboxes:exec', 'sessions:write'])
   })
 
-  it('leaves routines out of tokens limited to some sandboxes, since those never reach routines', () => {
-    assert.equal(permissionRowsFor('all').some((row) => row.id === 'routines'), true)
-    assert.equal(permissionRowsFor('chosen').some((row) => row.id === 'routines'), false)
-    assert.deepEqual(permissionsFor('read', {}, 'chosen'), ['sandboxes:read', 'sessions:read', 'templates:read'])
+  it('offers tokens limited to some sandboxes only reading routine runs, since they can never change routines', () => {
+    assert.deepEqual(
+      permissionRowsFor('all').find((row) => row.id === 'routines')?.choices.map((choice) => choice.value),
+      ['routines:read', 'routines:write'],
+    )
+    assert.deepEqual(
+      permissionRowsFor('chosen').find((row) => row.id === 'routines')?.choices.map((choice) => choice.value),
+      ['routines:read'],
+    )
+    assert.deepEqual(permissionsFor('read', {}, 'chosen'), readPermissions)
     assert.deepEqual(permissionsFor('custom', { sessions: 'sessions:read', routines: 'routines:write' }, 'chosen'), ['sessions:read'])
-    assert.equal(permissionsLabel(permissionsFor('read', {}, 'chosen')), 'Read-only')
-    assert.match(tokenReachHint('chosen', ['sessions:read']), /never your other sandboxes, settings or routines/)
+    assert.equal(permissionsLabel(['routines:read']), 'Routines (read)')
+    assert.match(tokenReachHint('chosen', ['sessions:read']), /can’t change routines/)
   })
 
   it('stops scopes that could reach nothing', () => {

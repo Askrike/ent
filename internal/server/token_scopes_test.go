@@ -307,11 +307,11 @@ func TestIsolatedTokensStartWithNoSandboxes(t *testing.T) {
 		t.Fatalf("a read-only token that could read nothing was made: %d", got.Code)
 	}
 	reader := createToken(t, s, full, `{"name":"x","readOnly":true,"sandboxes":["sbmine"]}`)
-	if slices.Contains(reader.Permissions, api.PermRoutinesRead) {
-		t.Fatalf("a read-only limited token was given routines it can never reach: %v", reader.Permissions)
+	if !slices.Contains(reader.Permissions, api.PermRoutinesRead) {
+		t.Fatalf("a read-only limited token can't read the runs in its sandboxes: %v", reader.Permissions)
 	}
-	for _, body := range []string{`{"name":"x","permissions":["routines:write","sandboxes:read"],"sandboxes":["sbmine"]}`, `{"name":"x","permissions":["routines:read","sandboxes:write"],"limited":true}`} {
-		if got := callBody(s, "POST", "/api/v1/tokens", full, body); got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "can't reach routines") {
+	for _, body := range []string{`{"name":"x","permissions":["routines:write","sandboxes:read"],"sandboxes":["sbmine"]}`, `{"name":"x","permissions":["routines:write","sandboxes:write"],"limited":true}`} {
+		if got := callBody(s, "POST", "/api/v1/tokens", full, body); got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "routines:write") {
 			t.Errorf("%s: %d %s", body, got.Code, got.Body)
 		}
 	}

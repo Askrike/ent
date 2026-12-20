@@ -263,7 +263,7 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
           <div class="field">
             <span class="label">1. Store the link{requiresSignature ? ', its secret' : ''} and an ent API token as repository secrets</span>
             <CodeBlock code={`gh secret set ${routineSecretName}\n${requiresSignature ? `gh secret set ${signingSecretName}\n` : ''}gh secret set ${tokenSecretName}`} />
-            <span class="hint">Make the token under Settings › API tokens. The workflow uses it only to read the run’s status, so Read-only with All sandboxes is enough.</span>
+            <span class="hint">Make the token under Settings › API tokens. The workflow uses it only to read the run’s status, so a Read-only token is enough.</span>
           </div>
           <div class="field">
             <span class="label">2. Commit a GitHub Actions workflow</span>

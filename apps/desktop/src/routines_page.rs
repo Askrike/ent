@@ -1247,7 +1247,7 @@ impl Workspace {
         let secrets = format!("gh secret set ENT_ROUTINE_URL\n{}gh secret set ENT_TOKEN", if signed { "gh secret set ENT_ROUTINE_SECRET\n" } else { "" });
         let origin = self.store.read(cx).server.trim_end_matches('/').to_string();
         body = body
-            .child(div().flex().flex_col().gap_1p5().child(parts::label(format!("1. Store the link{} and an ent API token as repository secrets", if signed { ", its secret" } else { "" }), theme)).child(self.copy_block("webhook-secrets", secrets, &copied, cx)).child(parts::hint("Make the token under Settings › API tokens. The workflow uses it only to read the run's status, so Read-only with All sandboxes is enough.", theme)))
+            .child(div().flex().flex_col().gap_1p5().child(parts::label(format!("1. Store the link{} and an ent API token as repository secrets", if signed { ", its secret" } else { "" }), theme)).child(self.copy_block("webhook-secrets", secrets, &copied, cx)).child(parts::hint("Make the token under Settings › API tokens. The workflow uses it only to read the run's status, so a Read-only token is enough.", theme)))
             .child(div().flex().flex_col().gap_1p5().child(parts::label("2. Commit a GitHub Actions workflow", theme)).child(self.copy_block("webhook-workflow", github_workflow(&origin, &routine.name, signed), &copied, cx)).child(parts::hint("Runs the routine on every push, then waits for Claude and fails the check if the run fails.", theme)));
         card = card.child(body);
         card.into_any_element()
