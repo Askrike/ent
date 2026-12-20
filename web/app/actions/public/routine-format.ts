@@ -682,3 +682,15 @@ export function githubWorkflow(baseUrl: string, name: string, signed = false) {
     '          exit 1',
   ].join('\n')
 }
+
+export type RunEntry = { run: Run; alsoSkipped: number }
+
+export function foldSkippedRuns(runs: Run[]): RunEntry[] {
+  let entries: RunEntry[] = []
+  for (let run of runs) {
+    let previous = entries.at(-1)
+    if (previous && run.status === 'skipped' && previous.run.status === 'skipped' && (run.reason ?? '') === (previous.run.reason ?? '')) previous.alsoSkipped++
+    else entries.push({ run, alsoSkipped: 0 })
+  }
+  return entries
+}

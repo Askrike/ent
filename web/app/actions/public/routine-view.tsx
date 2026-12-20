@@ -24,6 +24,7 @@ import {
   webhookCurl,
   upperFirst,
   zoneLabel,
+  foldSkippedRuns,
 } from './routine-format.ts'
 import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
 import { parseMarkdown } from './markdown.ts'
@@ -42,7 +43,7 @@ function retryable(run: Run) {
   return run.status === 'failed' || run.status === 'missed' || run.status === 'cancelled' || run.status === 'expired'
 }
 
-function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: boolean; ownSandbox?: string; onCancel: () => void; onRetry: () => void }>) {
+function RunRow(handle: Handle<{ run: Run; alsoSkipped?: number; zone: string; now: number; busy: boolean; ownSandbox?: string; onCancel: () => void; onRetry: () => void }>) {
   handle.queueTask(() => {
     every(1000, handle.signal, () => {
       if (activeRun(handle.props.run) && handle.props.run.startedAt) handle.update()
@@ -62,7 +63,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
     return Date.now() - startingSince >= slowAfterMs
   }
   return () => {
-    let { run, zone, now, busy, ownSandbox, onCancel, onRetry } = handle.props
+    let { run, alsoSkipped, zone, now, busy, ownSandbox, onCancel, onRetry } = handle.props
     if (activeRun(run)) now = Math.max(now, Date.now())
     let link = runSessionHref(run)
     let at = run.scheduledFor ?? run.createdAt
@@ -83,6 +84,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
               {attempt}
             </span>
           )}
+          {alsoSkipped ? <span class="badge" title={`Skipped ${alsoSkipped + 1} times in a row; the newest is shown`}>{alsoSkipped + 1} times</span> : null}
           {run.manual && <span class="badge">By hand</span>}
           {run.outcome === 'fail' && run.status === 'succeeded' && <span class="badge danger">Reported a problem</span>}
           <span class="spacer" />
@@ -515,7 +517,8 @@ export const RoutineView = clientEntry(
       let changed = dirty()
       let finished = routine.status === 'done' || routine.status === 'expired'
       let suggested = routine.status === 'suggested'
-      let shown = runs.slice(0, historyLimit)
+      let shown = foldSkippedRuns(runs).slice(0, historyLimit)
+      let shownCount = shown.reduce((count, entry) => count + 1 + entry.alsoSkipped, 0)
       let ownSandbox = routine.action === 'start' && routine.place?.kind === 'sandbox' ? routine.placeName : routine.session?.sandboxName
       return (
         <div class="page routine-page">
@@ -660,7 +663,7 @@ export const RoutineView = clientEntry(
                 <h2 class="card-title" id="runs-title">
                   Run history
                 </h2>
-                {runs.length > 0 && <span class="hint">{runs.length > historyLimit ? `last ${historyLimit} runs` : runs.length === 1 ? '1 run' : `${runs.length} runs`}</span>}
+                {runs.length > 0 && <span class="hint">{runs.length > shownCount ? `last ${shownCount} runs` : runs.length === 1 ? '1 run' : `${runs.length} runs`}</span>}
               </div>
               {shown.length === 0 ? (
                 <div class="card-body empty-inline">
@@ -668,10 +671,11 @@ export const RoutineView = clientEntry(
                 </div>
               ) : (
                 <ol class="run-list">
-                  {shown.map((run) => (
+                  {shown.map(({ run, alsoSkipped }) => (
                     <RunRow
                       key={run.id}
                       run={run}
+                      alsoSkipped={alsoSkipped}
                       zone={zone}
                       now={now}
                       ownSandbox={ownSandbox}

@@ -3,6 +3,7 @@ import { describe, it } from 'remix/test'
 
 import {
   capMatters,
+  foldSkippedRuns,
   createdDirectly,
   deliveryProblem,
   heldByTerminalDraft,
@@ -331,5 +332,23 @@ describe('scheduledInstantFromResult', () => {
   it('returns nothing for other text', () => {
     assert.equal(scheduledInstantFromResult('Created routine rt_abc', '2026-12-18T02:10:00Z'), undefined)
     assert.equal(scheduledInstantFromResult(undefined, undefined), undefined)
+  })
+})
+
+describe('run history', () => {
+  it('folds a burst of skipped calls into one row and keeps the runs around it', () => {
+    let run = (id: string, status: string, reason?: string) => ({ id, status, reason }) as unknown as Parameters<typeof foldSkippedRuns>[0][number]
+    let folded = foldSkippedRuns([
+      run('a', 'skipped', 'the previous run is still going'),
+      run('b', 'skipped', 'the previous run is still going'),
+      run('c', 'skipped', 'the previous run is still going'),
+      run('d', 'succeeded'),
+      run('e', 'skipped', 'the routine is paused'),
+      run('f', 'skipped', 'the previous run is still going'),
+    ])
+    assert.deepEqual(
+      folded.map((entry) => [entry.run.id, entry.alsoSkipped]),
+      [['a', 2], ['d', 0], ['e', 0], ['f', 0]],
+    )
   })
 })
