@@ -242,8 +242,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     send(encoder.encode(data))
   })
   terminal.onRender(() => setScrolledBack(scrolledBackIn(terminal)))
+  let mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.type === 'keydown' && event.key === 'Backspace') lastBackspace = performance.now()
+    if (!mac && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'c' && terminal.hasSelection()) {
+      if (event.type === 'keydown') setTimeout(() => terminal.clearSelection())
+      return false
+    }
     return true
   })
   terminal.textarea?.addEventListener('beforeinput', (event) => {
