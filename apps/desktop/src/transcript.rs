@@ -132,6 +132,7 @@ pub struct SessionView {
     seen: HashSet<String>,
     tools: HashMap<String, (usize, usize)>,
     events: Vec<SessionEvent>,
+    shown_starting: bool,
     queue: Vec<Queued>,
     sending: Vec<(SharedString, Instant)>,
     state: StreamState,
@@ -255,6 +256,7 @@ impl SessionView {
             mailbox_texts: HashSet::new(),
             turn_cache: None,
             backlog_loaded: false,
+            shown_starting: false,
             connected_at: Instant::now(),
             stream_problem: String::new(),
             outgoing: HashMap::new(),
@@ -1314,7 +1316,10 @@ impl SessionView {
         let sandbox_name: String = session.as_ref().map(|s| s.sandbox_name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.sandbox_id.clone());
         let outgoing = self.outgoing_rows();
         let empty_so_far = self.items.is_empty() && outgoing.is_empty();
-        let starting = empty_so_far && session.as_ref().is_some_and(|s| s.starting && s.last_prompt.is_empty() && s.last_message.is_empty());
+        let launching = session.as_ref().is_some_and(|s| s.starting && s.last_prompt.is_empty() && s.last_message.is_empty());
+        let first_prompt_on_its_way = session.as_ref().is_some_and(|s| s.running && !s.first_prompt.trim().is_empty());
+        self.shown_starting = empty_so_far && (launching || (self.shown_starting && (!self.backlog_loaded || first_prompt_on_its_way)));
+        let starting = self.shown_starting;
         let overdue = self.connected_at.elapsed() > Duration::from_secs(2);
         let loading = sandbox_running && !self.backlog_loaded && !overdue && !starting && outgoing.is_empty();
         let mailbox_waiting = self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).len()).unwrap_or(0);
