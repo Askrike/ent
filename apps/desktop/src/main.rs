@@ -100,6 +100,7 @@ fn main() {
         cx.set_global(Theme::resolve(settings.theme, cx.window_appearance()));
         let store = cx.new(|_| Store::new(snapshot));
         let exit_after_first_frame = args.iter().any(|a| a == "--exit-after-first-frame");
+        let open_at_start = args.iter().position(|a| a == "--open").and_then(|i| args.get(i + 1)).and_then(|v| palette::Command::from_open_flag(v));
         let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -115,6 +116,15 @@ fn main() {
         };
         let opened = cx.open_window(options, move |window, cx| {
             let workspace = cx.new(|cx| Workspace::new(store, settings, window, cx));
+            if let Some(command) = open_at_start {
+                let opening = workspace.downgrade();
+                window
+                    .spawn(cx, async move |cx| {
+                        cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+                        opening.update_in(cx, |workspace, window, cx| workspace.run(command, window, cx)).ok();
+                    })
+                    .detach();
+            }
             window.on_next_frame(move |_, cx| {
                 let elapsed = started.elapsed().as_secs_f64() * 1000.;
                 log::info!("first frame after {elapsed:.1} ms");

@@ -74,6 +74,8 @@ apps/desktop/scripts/build.sh windows-check   # proves the Windows build compile
 apps/desktop/scripts/build.sh bench --events transcript.sse --copies 5
 ```
 
+`ent-desktop --open <page>` opens a page once the window is up, so a page can be looked at (for example with a screenshot of the window) without driving the app: `home`, `new-session`, `sandboxes`, `routines`, `templates`, `settings`, `settings:<card>` (a Settings search label, such as `Environment`), `sandbox:<id>` or `session:<sandbox id>/<session id>`.
+
 Linux needs `libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev pkg-config clang`. Builds use `CARGO_BUILD_JOBS=4` and `nice` so they share a machine politely.
 
 **Windows**: `make desktop-windows` cross-compiles with mingw. GPUI's Direct3D 11 renderer embeds shaders that only Microsoft's HLSL compiler produces, so they are checked in, compiled, under `assets/d3d11-shaders/`. When gpui is updated, `scripts/build.sh windows --recompile-shaders` rebuilds them under Wine with Microsoft's redistributable `D3DCompiler_43.dll` from its official `Microsoft.DXSDK.D3DX` NuGet package and `tools/hlslc.c`. The desktop workflow builds Windows the same way on GitHub, with the checked-in shaders, so Windows installs update themselves too. Under Wine the app gets as far as creating its Direct3D renderer, but Wine has no DirectManipulation, which gpui needs for a window, so test on real Windows 10 1903+ or 11.

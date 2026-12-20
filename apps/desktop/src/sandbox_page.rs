@@ -571,7 +571,7 @@ impl Workspace {
                     .gap_4()
                     .child(
                         div()
-                            .flex_1()
+                            .flex_auto()
                             .min_w(px(260.))
                             .flex()
                             .flex_col()
@@ -581,7 +581,7 @@ impl Workspace {
                                     .flex()
                                     .items_center()
                                     .gap_2()
-                                    .child(div().truncate().text_size(px(26.)).line_height(px(32.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(sandbox.name.clone()))
+                                    .child(div().min_w_0().text_size(px(26.)).line_height(px(32.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(sandbox.name.clone()))
                                     .when(owns, |d| {
                                         d.child(
                                             ui::icon_button("sb-rename", Icon::Pencil, &theme)

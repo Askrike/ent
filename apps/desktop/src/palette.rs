@@ -56,6 +56,24 @@ pub enum Command {
     Quit,
 }
 
+impl Command {
+    pub fn from_open_flag(value: &str) -> Option<Self> {
+        let (page, target) = value.split_once(':').unwrap_or((value, ""));
+        match (page, target) {
+            ("home", "") => Some(Self::Home),
+            ("new-session", "") => Some(Self::NewSession),
+            ("sandboxes", "") => Some(Self::Sandboxes),
+            ("routines", "") => Some(Self::Routines),
+            ("templates", "") => Some(Self::Templates),
+            ("settings", "") => Some(Self::Settings),
+            ("settings", label) => Some(Self::OpenSetting(label.to_string())),
+            ("sandbox", id) if !id.is_empty() => Some(Self::OpenSandbox(id.to_string())),
+            ("session", ids) => ids.split_once('/').filter(|(sandbox, session)| !sandbox.is_empty() && !session.is_empty()).map(|(sandbox, session)| Self::OpenSession(sandbox.to_string(), session.to_string())),
+            _ => None,
+        }
+    }
+}
+
 pub const SEARCHED_ONLY: &str = "Settings";
 
 #[derive(Clone)]
@@ -347,7 +365,17 @@ impl Render for Palette {
 
 #[cfg(test)]
 mod tests {
-    use super::fuzzy;
+    use super::{Command, fuzzy};
+
+    #[test]
+    fn opens_only_pages_from_the_open_flag() {
+        assert_eq!(Command::from_open_flag("sandboxes"), Some(Command::Sandboxes));
+        assert_eq!(Command::from_open_flag("settings:Environment"), Some(Command::OpenSetting("Environment".into())));
+        assert_eq!(Command::from_open_flag("session:sb/s1"), Some(Command::OpenSession("sb".into(), "s1".into())));
+        assert_eq!(Command::from_open_flag("session:sb"), None);
+        assert_eq!(Command::from_open_flag("sandbox:"), None);
+        assert_eq!(Command::from_open_flag("delete:sb"), None);
+    }
 
     #[test]
     fn ranks_prefixes_and_words() {
