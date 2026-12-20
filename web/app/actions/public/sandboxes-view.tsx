@@ -77,6 +77,20 @@ function NewSandboxHost(handle: Handle<NewSandboxHostProps>) {
   }
 }
 
+function listedRowNamed(name: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('.sandbox-row')).find((row) => row.querySelector('.sandbox-name')?.textContent === name) ?? null
+}
+
+function focusTargetAfter(row: HTMLElement) {
+  let rows = Array.from(row.parentElement?.children ?? []) as HTMLElement[]
+  let index = rows.indexOf(row)
+  for (let other of [...rows.slice(index + 1), ...rows.slice(0, index).reverse()]) {
+    let target = other.querySelector<HTMLElement>('button.danger:not(:disabled)') ?? other.querySelector<HTMLElement>('.sandbox-name')
+    if (target) return target
+  }
+  return document.querySelector<HTMLElement>('.page-header .btn-primary')
+}
+
 export const SandboxesView = clientEntry(
   import.meta.url,
   function SandboxesView(
@@ -537,9 +551,16 @@ export const SandboxesView = clientEntry(
               if (!deleting) return
               let target = deleting
               if (await deleteSandbox(target)) {
+                let row = listedRowNamed(target.name)
+                let next = row ? focusTargetAfter(row) : null
                 sandboxes = sandboxes.map((sandbox) => (sandbox.id === target.id ? { ...sandbox, state: 'deleting' } : sandbox))
                 deleting = null
-                handle.update()
+                await handle.update()
+                whenQuietBacksSettle(() => {
+                  let active = document.activeElement
+                  let lost = !active || active === document.body || (row !== null && row.contains(active))
+                  if (lost && next?.isConnected) next.focus({ preventScroll: true })
+                })
               }
             }}
           />
