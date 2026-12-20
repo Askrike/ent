@@ -2158,7 +2158,7 @@ impl SettingsPage {
                 Some(logo_box(Glyph::Bell, &theme).into_any_element()),
                 "Notifications",
                 vec![if enabled { badge("On", Tone::Success, &theme) } else { badge("Off", Tone::Plain, &theme) }.into_any_element()],
-                Some("Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, unless you are already looking at it. Each phone or computer is turned on separately.".into()),
+                Some("Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, or a routine run fails, unless you are already looking at it. Each phone or computer is turned on separately.".into()),
                 vec![sui::switch("notifications-switch", enabled, false, &theme)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.workspace.update(cx, |workspace, cx| workspace.set_quiet(enabled, cx)).ok();

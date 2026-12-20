@@ -70,7 +70,7 @@ export function NotificationsCard(handle: Handle<{ id: string }>) {
                 {known && (enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>)}
               </h2>
               <p class="muted small" style={{ marginTop: '4px' }}>
-                Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, unless you are already
+                Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, or a routine run fails, unless you are already
                 looking at it. Each phone or computer is turned on separately.
               </p>
             </div>
