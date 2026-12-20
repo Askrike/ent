@@ -1,5 +1,6 @@
 import { api, errorMessage } from './api.ts'
 import { withRoomAdvice } from './capacity.ts'
+import { asSentence } from './format.ts'
 import { dismissToast, toast } from './toast.ts'
 import type { Sandbox } from './types.ts'
 
@@ -25,7 +26,7 @@ export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
     replacePowerToast(sandbox.id, () => toast.info(`${actionLabels[action]} ${sandbox.name}…`))
     return updated
   } catch (error) {
-    replacePowerToast(sandbox.id, () => toast.error(`Could not ${action} ${sandbox.name}`, withRoomAdvice(errorMessage(error))))
+    replacePowerToast(sandbox.id, () => toast.error(`Could not ${action} ${sandbox.name}`, asSentence(withRoomAdvice(errorMessage(error)))))
     return null
   }
 }
@@ -46,7 +47,7 @@ export async function deleteSandbox(sandbox: Sandbox) {
     toast.success(`Deleting ${sandbox.name}`, 'The sandbox and its disk are being removed.')
     return true
   } catch (error) {
-    toast.error(`Could not delete ${sandbox.name}`, errorMessage(error))
+    toast.error(`Could not delete ${sandbox.name}`, asSentence(errorMessage(error)))
     return false
   }
 }
