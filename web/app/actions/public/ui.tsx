@@ -212,6 +212,10 @@ export function Dialog(
             )
             sync()
           }),
+          on('cancel', (event) => {
+            event.preventDefault()
+            handle.props.onClose()
+          }),
           on('close', () => {
             if (handle.props.open) handle.props.onClose()
           }),
