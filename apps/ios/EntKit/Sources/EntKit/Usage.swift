@@ -120,3 +120,17 @@ extension SandboxTemplate {
         return parts.joined(separator: " · ")
     }
 }
+
+public enum SandboxName {
+    public static let maxLength = 40
+
+    public static func typed(_ value: String) -> String {
+        value.lowercased().replacingOccurrences(of: #"[\s_]"#, with: "-", options: .regularExpression)
+    }
+
+    public static func fork(of source: String) -> String {
+        var stem = String(source.prefix(maxLength - "-fork".count))
+        while stem.hasSuffix("-") { stem.removeLast() }
+        return stem + "-fork"
+    }
+}

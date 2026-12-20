@@ -418,6 +418,10 @@ struct NewSandboxView: View {
                     TextField("Name (optional)", text: $name)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .onChange(of: name) { _, typed in
+                            let dashed = SandboxName.typed(typed)
+                            if dashed != typed { name = dashed }
+                        }
                         .accessibilityIdentifier("sandboxName")
                 } footer: {
                     Text("Leave it empty for a random name.")
@@ -516,7 +520,7 @@ enum SandboxPrompt: Identifiable {
     var message: String {
         switch self {
         case .rename: "Sessions and previews keep working under the new name."
-        case .fork: "Copies this sandbox's disk into a new sandbox. Leave the name empty for a random one."
+        case .fork: "Copies this sandbox's disk into a new sandbox. The name is optional: lowercase letters, digits and dashes, up to 40 characters."
         case .template: "Saves this sandbox's disk so new sandboxes can start from it."
         }
     }
@@ -581,9 +585,13 @@ struct SandboxDetailView: View {
             if let noticeDetail { Text(noticeDetail) }
         }
         .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { kind in
-            TextField("Name", text: $promptText)
+            TextField(kind == .fork ? SandboxName.fork(of: account.sandbox(sandboxId)?.name ?? "") : "Name", text: $promptText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .onChange(of: promptText) { _, typed in
+                    let dashed = SandboxName.typed(typed)
+                    if dashed != typed { promptText = dashed }
+                }
             Button("Cancel", role: .cancel) {}
             Button(kind.action) { submit(kind) }
         } message: { kind in

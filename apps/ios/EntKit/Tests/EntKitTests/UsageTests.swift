@@ -124,4 +124,11 @@ import Testing
         #expect(RoutineGroups.group([routine("old1", reminder: true, status: .done)]).map(\.title) == ["1 finished reminder"])
         #expect(RoutineGroups.group([routine("daily")]).map(\.title) == ["Routines"])
     }
+
+    @Test func suggestsTheForkNameTheServerGivesAndDashesTypedNames() {
+        #expect(SandboxName.fork(of: "alpha") == "alpha-fork")
+        #expect(SandboxName.fork(of: "us-sandboxes-c-with-a-very-long-name-xyz") == "us-sandboxes-c-with-a-very-long-nam-fork")
+        #expect(SandboxName.fork(of: "abcdefghij-abcdefghij-abcdefghij-a-bcdef") == "abcdefghij-abcdefghij-abcdefghij-a-fork")
+        #expect(SandboxName.typed("My App_two") == "my-app-two")
+    }
 }
