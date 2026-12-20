@@ -181,8 +181,9 @@ impl Workspace {
         let reachable = sandbox.running() && !sandbox.worker_offline;
         let busy = store.busy.contains(&sandbox.id);
         let can_use = sandbox.access != "view";
-        let stats = store.stats.get(&sandbox.id).filter(|_| reachable).cloned();
-        let usage = store.usage.get(&sandbox.id).filter(|_| reachable).cloned().unwrap_or_default();
+        let this_boot = reachable && store.stats_from_this_boot(sandbox);
+        let stats = store.stats.get(&sandbox.id).filter(|_| this_boot).cloned();
+        let usage = store.usage.get(&sandbox.id).filter(|_| this_boot).cloned().unwrap_or_default();
         let offline = sandbox.worker_offline && sandbox.state != "stopped" && sandbox.state != "error";
         let state_color = if offline { theme.warning } else { ui::sandbox_state_color(&sandbox.state, cx) };
         let pill = if offline {

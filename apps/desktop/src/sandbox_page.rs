@@ -356,7 +356,7 @@ impl Workspace {
                             let samples = std::mem::take(&mut stats.usage);
                             merge_usage(&mut this.sandbox_ui.usage, samples, crate::time::now() as f64);
                             this.store.update(cx, |store, _| {
-                                store.stats.insert(id.clone(), stats.clone());
+                                store.record_stats(id.clone(), stats.clone());
                             });
                             this.sandbox_ui.stats = Some(stats);
                             this.sandbox_ui.stats_error = None;

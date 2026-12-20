@@ -132,6 +132,7 @@ pub struct Store {
     pub templates_loaded: bool,
     pub stats: std::collections::HashMap<String, crate::api::Stats>,
     pub usage: std::collections::HashMap<String, Vec<crate::api::UsageSample>>,
+    stats_boot: std::collections::HashMap<String, Option<String>>,
     pub env: Vec<crate::api::EnvVar>,
     pub accounts: Vec<crate::api::ClaudeAccount>,
     pub integrations: Option<crate::api::Integrations>,
@@ -196,6 +197,7 @@ impl Store {
             templates_loaded: false,
             stats: Default::default(),
             usage: Default::default(),
+            stats_boot: Default::default(),
             env: Vec::new(),
             accounts: Vec::new(),
             integrations: None,
@@ -516,6 +518,19 @@ impl Store {
         });
     }
 
+    pub fn stats_from_this_boot(&self, sandbox: &Sandbox) -> bool {
+        self.stats_boot.get(&sandbox.id).is_some_and(|boot| *boot == sandbox.started_at)
+    }
+
+    pub fn record_stats(&mut self, id: String, stats: crate::api::Stats) {
+        let boot = self.sandbox(&id).and_then(|s| s.started_at.clone());
+        if self.stats_boot.get(&id).is_some_and(|known| *known != boot) {
+            self.usage.remove(&id);
+        }
+        self.stats_boot.insert(id.clone(), boot);
+        self.stats.insert(id, stats);
+    }
+
     pub fn load_stats(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         if ids.is_empty() {
             return;
@@ -524,10 +539,12 @@ impl Store {
         let requests: Vec<(String, i64)> = ids
             .into_iter()
             .map(|id| {
-                let from = self.usage.get(&id).and_then(|u| u.last()).map(|s| s.t).unwrap_or(now - USAGE_SECONDS);
+                let same_boot = self.sandbox(&id).is_some_and(|sandbox| self.stats_from_this_boot(sandbox));
+                let from = self.usage.get(&id).filter(|_| same_boot).and_then(|u| u.last()).map(|s| s.t).unwrap_or(now - USAGE_SECONDS);
                 (id, from as i64)
             })
             .collect();
+        let boots: std::collections::HashMap<String, Option<String>> = requests.iter().map(|(id, _)| (id.clone(), self.sandbox(id).and_then(|s| s.started_at.clone()))).collect();
         let task = self.call(cx, move |c| {
             Ok(std::thread::scope(|scope| {
                 let handles: Vec<_> = requests
@@ -541,7 +558,15 @@ impl Store {
             let results = task.await.unwrap_or_default();
             this.update(cx, |this, cx| {
                 for (id, stats) in results {
+                    let boot = this.sandbox(&id).and_then(|s| s.started_at.clone());
+                    if boots.get(&id) != Some(&boot) {
+                        continue;
+                    }
                     if let Ok(mut stats) = stats {
+                        if this.stats_boot.get(&id).is_some_and(|known| *known != boot) {
+                            this.usage.remove(&id);
+                        }
+                        this.stats_boot.insert(id.clone(), boot);
                         let history = this.usage.entry(id.clone()).or_default();
                         let last = history.last().map(|s| s.t).unwrap_or(f64::NEG_INFINITY);
                         history.extend(std::mem::take(&mut stats.usage).into_iter().filter(|s| s.t > last));
