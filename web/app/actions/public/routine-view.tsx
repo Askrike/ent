@@ -48,6 +48,19 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
       if (activeRun(handle.props.run) && handle.props.run.startedAt) handle.update()
     })
   })
+  let startingSince: number | null = null
+  function startingNoteDue(run: Run) {
+    if (run.status !== 'starting') {
+      startingSince = null
+      return true
+    }
+    if (startingSince === null) {
+      startingSince = Date.now()
+      let timer = setTimeout(() => handle.update(), slowAfterMs)
+      handle.signal.addEventListener('abort', () => clearTimeout(timer))
+    }
+    return Date.now() - startingSince >= slowAfterMs
+  }
   return () => {
     let { run, zone, now, busy, ownSandbox, onCancel, onRetry } = handle.props
     if (activeRun(run)) now = Math.max(now, Date.now())
@@ -56,7 +69,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
     let duration = runDuration(run, now)
     let attempt = attemptLabel(run)
     let number = run.attempt ?? 1
-    let note = activeRun(run) ? upperFirst(run.stateDetail ?? '') : run.summary || upperFirst(run.reason ?? '')
+    let note = activeRun(run) ? (startingNoteDue(run) ? upperFirst(run.stateDetail ?? '') : '') : run.summary || upperFirst(run.reason ?? '')
     return (
       <li class="run-row" id={`run-${run.id}`} data-status={run.status}>
         <div class="run-head">
