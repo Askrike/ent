@@ -28,7 +28,8 @@ export function formatDuration(seconds: number) {
 
 export function since(iso: string | undefined, now: number) {
   if (!iso) return null
-  return formatDuration((now - Date.parse(iso)) / 1000)
+  let seconds = (now - Date.parse(iso)) / 1000
+  return seconds < 60 ? '<1m' : formatDuration(seconds)
 }
 
 export function timeUntil(iso: string | undefined, now: number) {

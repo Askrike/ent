@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, asTypedName, timeUntil } from './format.ts'
+import { asSentence, asTypedName, since, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -32,5 +32,15 @@ describe('asTypedName', () => {
     assert.equal(asTypedName('US Sandboxes B'), 'us-sandboxes-b')
     assert.equal(asTypedName('my_app'), 'my-app')
     assert.equal(asTypedName('mossy-oak-2'), 'mossy-oak-2')
+  })
+})
+
+describe('since', () => {
+  let now = Date.parse('2026-12-20T01:10:00Z')
+
+  it('says under a minute instead of a seconds count that only refreshes every 15 seconds', () => {
+    assert.equal(since('2026-12-20T01:09:51Z', now), '<1m')
+    assert.equal(since('2026-12-20T01:08:30Z', now), '1m')
+    assert.equal(since('2026-12-19T23:05:00Z', now), '2h 5m')
   })
 })
