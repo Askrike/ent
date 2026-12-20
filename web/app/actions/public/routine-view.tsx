@@ -392,6 +392,7 @@ export const RoutineView = clientEntry(
       }
       movingZone = false
       handle.update()
+      keepFocusInForm()
     }
 
     function discard() {
