@@ -1406,7 +1406,7 @@ export const SessionView = clientEntry(
                   changeLocally({ paused: false })
                 }
                 let waitsForAnswer = waiting && mode !== 'interrupt' && !resuming
-                if (!waitsForAnswer && (!log.state.turnOpen || resuming || mode === 'interrupt')) changeLocally({ working: true, archived: false })
+                if (!waitsForAnswer && !browserOffline && (!log.state.turnOpen || resuming || mode === 'interrupt')) changeLocally({ working: true, archived: false })
                 else changeLocally({ archived: false })
                 stuck = true
                 holdBottomUntil = Date.now() + sendHoldsBottomMs
