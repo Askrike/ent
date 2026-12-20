@@ -202,7 +202,11 @@ pub fn format_duration(seconds: f64) -> String {
 
 pub fn since(iso: &str) -> Option<String> {
     let then = crate::time::parse_rfc3339(iso)?;
-    Some(format_duration((crate::time::now() - then) as f64))
+    Some(uptime((crate::time::now() - then) as f64))
+}
+
+pub fn uptime(seconds: f64) -> String {
+    if seconds < 60. { "<1m".into() } else { format_duration(seconds) }
 }
 
 pub fn time_ago(iso: &str) -> String {
@@ -350,5 +354,7 @@ mod tests {
         assert_eq!(size_summary(8, 16384, 100), "8 vCPU · 16 GB · 100 GB");
         assert_eq!(format_duration(29. * 3600. + 120.), "1d 5h");
         assert_eq!(format_duration(3700.), "1h 1m");
+        assert_eq!(uptime(20.), "<1m");
+        assert_eq!(uptime(61.), "1m");
     }
 }

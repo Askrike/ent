@@ -209,7 +209,7 @@ impl Workspace {
             format!("{} vCPU · {} · {} GB", sandbox.cpus, format_memory(sandbox.memory_mb as f64), sandbox.disk_gb),
         ];
         if let Some(started) = sandbox.started_at.as_deref().filter(|_| reachable).and_then(parse_rfc3339) {
-            meta.push(format!("up {}", format_duration(crate::time::now() - started)));
+            meta.push(format!("up {}", crate::parts::uptime((crate::time::now() - started) as f64)));
         }
         if admin && !sandbox.node_name.is_empty() {
             meta.push(sandbox.node_name.clone());
@@ -523,21 +523,6 @@ fn fleet_summary(sandboxes: &[api::Sandbox]) -> String {
     let cpus: u32 = running.iter().map(|s| s.cpus).sum();
     let memory: u32 = running.iter().map(|s| s.memory_mb).sum();
     format!("{counts} · {cpus} vCPU and {} memory in use", format_memory(memory as f64))
-}
-
-fn format_duration(seconds: i64) -> String {
-    if seconds < 60 {
-        return format!("{}s", seconds.max(0));
-    }
-    let minutes = seconds / 60;
-    if minutes < 60 {
-        return format!("{minutes}m");
-    }
-    let hours = minutes / 60;
-    if hours < 24 {
-        return format!("{hours}h {}m", minutes % 60);
-    }
-    format!("{}d {}h", hours / 24, hours % 24)
 }
 
 fn deletion_notice(sandbox: &api::Sandbox) -> Option<String> {
