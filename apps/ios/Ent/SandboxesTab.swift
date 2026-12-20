@@ -166,7 +166,7 @@ struct SandboxesTab: View {
             do {
                 try await action()
             } catch {
-                actionError = ShownError(error)
+                actionError = ShownError.sentence(error)
             }
         }
     }
@@ -916,7 +916,7 @@ struct SandboxDetailView: View {
             do {
                 try await action()
             } catch {
-                actionError = failed.map { ShownError($0, error) } ?? ShownError(error)
+                actionError = failed.map { ShownError($0, error) } ?? ShownError.sentence(error)
             }
         }
     }

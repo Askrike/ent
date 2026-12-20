@@ -486,6 +486,16 @@ public final class Account {
         return error.localizedDescription
     }
 
+    nonisolated static let sentenceStarters: Set<String> = ["the", "this", "that", "these", "those", "invalid", "no", "not", "could", "unknown", "a", "an", "you", "your", "only", "names", "there", "nobody", "nothing", "it", "its", "too", "pick", "give", "paste", "enter", "choose", "write", "unexpected"]
+
+    public nonisolated static func asSentence(_ message: String) -> String {
+        let first = message.prefix { ("a"..."z").contains($0) }
+        guard !first.isEmpty, first.count < message.count else { return message }
+        let next = message[message.index(message.startIndex, offsetBy: first.count)]
+        guard next.isWhitespace || ":,;'".contains(next), sentenceStarters.contains(String(first)) else { return message }
+        return message.prefix(1).uppercased() + message.dropFirst()
+    }
+
     public nonisolated static func failure(_ action: String, _ error: any Error) -> String {
         let message = describe(error).trimmingCharacters(in: .whitespacesAndNewlines)
         if error is URLError { return message }
@@ -510,5 +520,9 @@ public struct ShownError: Sendable, Equatable {
     }
     public init(_ action: String, _ error: any Error) {
         self.init(message: Account.failure(action, error), link: Account.link(for: error))
+    }
+
+    public static func sentence(_ error: any Error) -> ShownError {
+        ShownError(message: Account.asSentence(Account.describe(error)), link: Account.link(for: error))
     }
 }

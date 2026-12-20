@@ -576,6 +576,13 @@ import FoundationNetworking
         #expect(settings.environment.map(\.key) == ["A", "B"])
     }
 
+    @Test func startsARefusedSandboxActionsReasonWithACapital() {
+        #expect(Account.asSentence("no worker has room for 4 GB") == "No worker has room for 4 GB")
+        #expect(Account.asSentence("sandbox is busy") == "sandbox is busy")
+        #expect(Account.asSentence("Already running") == "Already running")
+        #expect(Account.asSentence("no") == "no")
+    }
+
     @Test func searchesSettingsByLabelKeywordsAndExtensionPages() throws {
         #expect(SettingsSearch.matches("   ") == nil)
         #expect(SettingsSearch.matches("git")?.map(\.id) == ["git", "github"])
