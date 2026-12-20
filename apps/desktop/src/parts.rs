@@ -205,6 +205,18 @@ pub fn since(iso: &str) -> Option<String> {
     Some(uptime((crate::time::now() - then) as f64))
 }
 
+const SENTENCE_STARTERS: [&str; 29] = ["the", "this", "that", "these", "those", "invalid", "no", "not", "could", "unknown", "a", "an", "you", "your", "only", "names", "there", "nobody", "nothing", "it", "its", "too", "pick", "give", "paste", "enter", "choose", "write", "unexpected"];
+
+pub fn as_sentence(message: &str) -> String {
+    let first_len = message.find(|c: char| !c.is_ascii_lowercase()).unwrap_or(message.len());
+    let next = message[first_len..].chars().next();
+    let starts = first_len > 0 && next.is_some_and(|c| c.is_whitespace() || ":,;'".contains(c)) && SENTENCE_STARTERS.contains(&&message[..first_len]);
+    if !starts {
+        return message.to_string();
+    }
+    message[..1].to_uppercase() + &message[1..]
+}
+
 pub fn typed_name(value: &str) -> String {
     value.to_lowercase().chars().map(|c| if c.is_whitespace() || c == '_' { '-' } else { c }).collect()
 }
@@ -367,6 +379,9 @@ mod tests {
         assert_eq!(fork_name_for("alpha"), "alpha-fork");
         assert_eq!(fork_name_for("us-sandboxes-c-with-a-very-long-name-xyz"), "us-sandboxes-c-with-a-very-long-nam-fork");
         assert_eq!(fork_name_for("abcdefghij-abcdefghij-abcdefghij-a-bcdef"), "abcdefghij-abcdefghij-abcdefghij-a-fork");
+        assert_eq!(as_sentence("no worker has room for 4 GB"), "No worker has room for 4 GB");
+        assert_eq!(as_sentence("sandbox is busy"), "sandbox is busy");
+        assert_eq!(as_sentence("no"), "no");
         assert_eq!(uptime(20.), "<1m");
         assert_eq!(uptime(61.), "1m");
     }

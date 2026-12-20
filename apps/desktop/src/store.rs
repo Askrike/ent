@@ -356,6 +356,29 @@ impl Store {
         .detach();
     }
 
+    fn power<T, F, G>(&mut self, cx: &mut Context<Self>, id: &str, action: &str, f: F, done: G)
+    where
+        F: FnOnce(&Client) -> ApiResult<T> + Send + 'static,
+        T: Send + 'static,
+        G: FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    {
+        let name = self.sandbox(id).map(|s| s.name.clone()).unwrap_or_else(|| "the sandbox".into());
+        let what = format!("Could not {action} {name}");
+        let task = self.call(cx, f);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| match result {
+                Ok(value) => done(this, value, cx),
+                Err(mut error) => {
+                    error.message = crate::parts::as_sentence(&error.message);
+                    this.fail(&what, error, cx)
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn fail(&mut self, what: &str, error: ApiError, cx: &mut Context<Self>) {
         if error.unauthorized() {
             cx.emit(StoreEvent::Unauthorized);
@@ -587,7 +610,7 @@ impl Store {
     pub fn restart_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
         self.set_sandbox_state(&id, "starting", cx);
         let path = format!("{}/restart", api::sandbox_path(&id));
-        self.act(cx, "Could not restart the sandbox", move |c| c.post::<serde_json::Value>(&path, json!({})), |this, _, cx| {
+        self.power(cx, &id, "restart", move |c| c.post::<serde_json::Value>(&path, json!({})), |this, _, cx| {
             this.toast("Restarting the sandbox", None, false, cx);
         });
     }
@@ -605,7 +628,7 @@ impl Store {
     pub fn delete_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
         self.set_sandbox_state(&id, "deleting", cx);
         let path = api::sandbox_path(&id);
-        self.act(cx, "Could not delete the sandbox", move |c| c.delete(&path), move |this, _, cx| {
+        self.power(cx, &id.clone(), "delete", move |c| c.delete(&path), move |this, _, cx| {
             this.sandboxes.retain(|s| s.id != id);
             this.sessions.retain(|s| s.sandbox_id != id);
             this.toast("Sandbox deleted", None, false, cx);
@@ -1286,7 +1309,7 @@ impl Store {
     pub fn start_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
         self.set_sandbox_state(&id, "starting", cx);
         let path = format!("{}/start", api::sandbox_path(&id));
-        self.act(cx, "Could not start the sandbox", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
+        self.power(cx, &id, "start", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
             this.upsert_sandbox(sandbox, cx);
         });
     }
@@ -1294,7 +1317,7 @@ impl Store {
     pub fn stop_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
         self.set_sandbox_state(&id, "stopping", cx);
         let path = format!("{}/stop", api::sandbox_path(&id));
-        self.act(cx, "Could not stop the sandbox", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
+        self.power(cx, &id, "stop", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
             this.upsert_sandbox(sandbox, cx);
         });
     }
