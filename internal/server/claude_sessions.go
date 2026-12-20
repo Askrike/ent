@@ -918,7 +918,7 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 	s.annotateSessions(r.Context(), all)
 	s.applyParents(r.Context(), all)
 	sortSessions(all)
-	writeJSON(w, http.StatusOK, all)
+	writeRevalidatedJSON(w, r, all)
 }
 
 func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxScope, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
@@ -978,7 +978,7 @@ func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Reques
 	s.annotateSessions(r.Context(), sessions)
 	s.applyParents(r.Context(), sessions)
 	sortSessions(sessions)
-	writeJSON(w, http.StatusOK, sessions)
+	writeRevalidatedJSON(w, r, sessions)
 }
 
 func (s *Server) sessionTarget(w http.ResponseWriter, r *http.Request) (store.SandboxRecord, string, bool) {
