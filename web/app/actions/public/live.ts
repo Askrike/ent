@@ -1,4 +1,4 @@
-import { api } from './api.ts'
+import { api, isLeavingSignedOut } from './api.ts'
 import type { LiveEvent } from './types.ts'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -75,7 +75,7 @@ function emit(event: LiveEvent) {
 
 function open() {
   watchNetwork()
-  if (source) return
+  if (source || isLeavingSignedOut()) return
   if (!navigator.onLine) {
     hadError = true
     setState('offline')
@@ -125,6 +125,11 @@ function open() {
       } catch {}
     })
   }
+}
+
+export function closeLiveEvents() {
+  source?.close()
+  source = null
 }
 
 function closeIfUnused() {

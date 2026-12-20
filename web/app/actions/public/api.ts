@@ -24,10 +24,21 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+let leavingSignedOut = false
+
+export function holdRequestsWhileLeaving() {
+  leavingSignedOut = true
+}
+
+export function isLeavingSignedOut() {
+  return leavingSignedOut
+}
+
 export async function api<T = unknown>(
   path: string,
   options: { method?: Method; body?: unknown; signal?: AbortSignal; keepalive?: boolean; refusalShownInline?: boolean } = {},
 ): Promise<T> {
+  if (leavingSignedOut && !path.startsWith('/api/v1/auth/')) return new Promise<T>(() => {})
   let response: Response
   try {
     response = await fetch(path, {
@@ -43,6 +54,7 @@ export async function api<T = unknown>(
     throw new ApiError(0, 'Could not reach the ent server. Check your connection.')
   }
   if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+    leavingSignedOut = true
     location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
     throw new ApiError(401, 'Your session expired. Sign in again.')
   }

@@ -1,4 +1,5 @@
-import { api } from './api.ts'
+import { api, holdRequestsWhileLeaving } from './api.ts'
+import { closeLiveEvents } from './live.ts'
 import { disablePush } from './push-notifications.ts'
 
 const accountKey = 'ent-account'
@@ -57,8 +58,14 @@ export async function forgetThisAccount() {
 
 export const signOutBody = 'You will need to sign in with GitHub again to use the dashboard on this device, and it stops getting notifications.'
 
+export function stopTalkingToTheServer() {
+  holdRequestsWhileLeaving()
+  closeLiveEvents()
+}
+
 export async function signOutThisDevice() {
   await forgetThisAccount()
+  stopTalkingToTheServer()
   try {
     await api('/api/v1/auth/logout', { method: 'POST' })
   } catch {}
@@ -76,6 +83,7 @@ export function followSignOutInOtherTabs(userId: string | undefined) {
   if (!userId) return
   window.addEventListener('storage', (event) => {
     if (event.key !== signedOutKey || !event.newValue) return
+    stopTalkingToTheServer()
     location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
   })
 }

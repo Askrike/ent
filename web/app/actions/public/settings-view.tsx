@@ -18,7 +18,7 @@ import { QuotaMeters, hasQuota } from './quota.tsx'
 import { permissionRowsFor, permissionsFor, tokenAccessHint, tokenAccessLabel, tokenReachHint, tokenScopeBlocked, type TokenAccess, type TokenReach } from './token-scope.ts'
 import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
-import { signOutBody, signOutThisDevice, tellOtherTabsSignedOut } from './signed-in-account.ts'
+import { signOutBody, signOutThisDevice, stopTalkingToTheServer, tellOtherTabsSignedOut } from './signed-in-account.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
@@ -1567,6 +1567,7 @@ export const SettingsView = clientEntry(
                         label: 'Sign out everywhere',
                         icon: 'logout',
                         action: async () => {
+                          stopTalkingToTheServer()
                           await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
                           tellOtherTabsSignedOut()
                           location.href = '/login'
