@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { inAppDestination, linkWithoutPreviewToken, localPortLink } from './local-links.ts'
+import { inAppDestination, linkWithoutPreviewToken, localPortLink, textWithoutPreviewTokens } from './local-links.ts'
 
 describe('localPortLink', () => {
   it('opens loopback ports of the session sandbox through the dashboard', () => {
@@ -47,5 +47,18 @@ describe('inAppDestination', () => {
     assert.equal(inAppDestination({ ...plain, ctrlKey: true }, link('/settings'), 'https://ent.example/sandboxes'), null)
     assert.equal(inAppDestination({ ...plain, shiftKey: true }, link('/settings'), 'https://ent.example/sandboxes'), null)
     assert.equal(inAppDestination({ ...plain, button: 1 }, link('/settings'), 'https://ent.example/sandboxes'), null)
+  })
+})
+
+describe('textWithoutPreviewTokens', () => {
+  it('drops the signed token from preview links in running text', () => {
+    assert.equal(
+      textWithoutPreviewTokens('Open https://sb1-8101.example.com/?_ent=1798.f85 (served from ~/site). Then https://sb1-80.example.com/a?x=1&_ent=9.ab.'),
+      'Open https://sb1-8101.example.com/ (served from ~/site). Then https://sb1-80.example.com/a?x=1.',
+    )
+  })
+  it('leaves other links and text alone', () => {
+    assert.equal(textWithoutPreviewTokens('see https://example.com/?q=1, ok'), 'see https://example.com/?q=1, ok')
+    assert.equal(textWithoutPreviewTokens('no links'), 'no links')
   })
 })

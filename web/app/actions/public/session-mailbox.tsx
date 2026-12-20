@@ -5,6 +5,7 @@ import { ApiError, api, errorMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { textWithoutPreviewTokens } from './local-links.ts'
 import {
   createdDirectly,
   describeWhen,
@@ -414,7 +415,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
             </form>
           )}
           <div class="routine-card-detail">
-            {waiting ? 'Claude continues here: ' : ''}“{routine?.prompt ?? input.prompt ?? ''}”
+            {waiting ? 'Claude continues here: ' : ''}“{textWithoutPreviewTokens(routine?.prompt ?? input.prompt ?? '')}”
           </div>
         </div>
       )
@@ -464,7 +465,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
             </span>
           )}
         </div>
-        <div class="routine-card-detail">“{routine?.prompt ?? input.prompt ?? ''}”</div>
+        <div class="routine-card-detail">“{textWithoutPreviewTokens(routine?.prompt ?? input.prompt ?? '')}”</div>
         {!readOnly && !added && !gone && (
           <div class="routine-card-foot">
             <button type="button" class="btn btn-sm btn-primary" disabled={busy || !routine} mix={on('click', () => add(id))}>

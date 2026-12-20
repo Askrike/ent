@@ -27,6 +27,15 @@ export function linkWithoutPreviewToken(href: string) {
   return url.toString()
 }
 
+export function textWithoutPreviewTokens(text: string) {
+  return text.replace(/https?:\/\/[^\s"'<>()]+/g, (found) => {
+    let trailing = found.match(/[.,;:!?]+$/)?.[0] ?? ''
+    let href = trailing ? found.slice(0, -trailing.length) : found
+    let bare = linkWithoutPreviewToken(href)
+    return bare ? bare + trailing : found
+  })
+}
+
 export type PlainClick = { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }
 
 export type ClickedLink = { href: string; target: string; download: boolean; documentLoad: boolean }
