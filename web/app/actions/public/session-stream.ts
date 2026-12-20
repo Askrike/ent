@@ -2,6 +2,9 @@ import type { SessionEvent } from './types.ts'
 
 export type StreamState = 'connecting' | 'live' | 'reconnecting'
 
+export const streamSilenceLimitMs = 50_000
+const silenceCheckMs = 10_000
+
 export function sessionEventsUrl(sandboxId: string, sessionId: string, tail = 200) {
   return `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions/${encodeURIComponent(sessionId)}/events?tail=${tail}`
 }
@@ -19,6 +22,11 @@ export function streamSessionEvents(
   let retry: ReturnType<typeof setTimeout> | undefined
   let attempts = 0
   let problem = ''
+  let lastHeard = Date.now()
+
+  function heard() {
+    lastHeard = Date.now()
+  }
 
   function settle() {
     if (!problem) return
@@ -30,18 +38,26 @@ export function streamSessionEvents(
   function open() {
     if (signal.aborted) return
     source = new EventSource(url, { withCredentials: true })
+    heard()
+    source.addEventListener('ping', heard)
     source.addEventListener('open', () => {
+      heard()
       attempts = 0
       if (!problem) handlers.onState('live')
     })
     source.addEventListener('message', (message) => {
+      heard()
       settle()
       try {
         handlers.onEvent(JSON.parse(message.data) as SessionEvent)
       } catch {}
     })
-    source.addEventListener('earlier', () => handlers.onEarlier?.())
+    source.addEventListener('earlier', () => {
+      heard()
+      handlers.onEarlier?.()
+    })
     source.addEventListener('ready', () => {
+      heard()
       settle()
       handlers.onReady()
     })
@@ -68,9 +84,19 @@ export function streamSessionEvents(
     open()
   }
 
+  function reconnectIfSilent() {
+    if (signal.aborted || source?.readyState !== EventSource.OPEN || Date.now() - lastHeard < streamSilenceLimitMs) return
+    handlers.onState('reconnecting')
+    source.close()
+    source = null
+    reconnectNow()
+  }
+
+  let silenceCheck = setInterval(reconnectIfSilent, silenceCheckMs)
   window.addEventListener('online', reconnectNow)
   signal.addEventListener('abort', () => {
     window.removeEventListener('online', reconnectNow)
+    clearInterval(silenceCheck)
     clearTimeout(retry)
     source?.close()
     source = null

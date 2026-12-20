@@ -1095,7 +1095,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 		case <-ctx.Done():
 			return
 		case <-keepWarm.C:
-			fmt.Fprint(w, ": ping\n\n")
+			fmt.Fprint(w, "event: ping\ndata: {}\n\n")
 			flusher.Flush()
 		case line, open := <-lines:
 			if !open {
