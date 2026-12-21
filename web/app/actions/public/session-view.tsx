@@ -695,7 +695,7 @@ export const SessionView = clientEntry(
       freshFrom = startedAt
       session = fresh
       if (pausedLocally && stoppedAt && startedAt > stoppedAt + 2000 && !fresh.paused) pausedLocally = false
-      reportSessionChange(fresh)
+      reportSessionChange(fresh, startedAt)
       if (resolvingSince && startedAt >= resolvingSince && !fresh.waiting) resolvingSince = 0
       if (settling()) refreshSoon(1000)
       scheduleRender()

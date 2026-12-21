@@ -172,8 +172,10 @@ function publishInboxCount(count: number) {
   for (let listener of inboxCountListeners) listener(count)
 }
 
-export function reportSessionChange(session: ClaudeSession) {
-  sessionChanges.set(sessionKey(session), { session, at: Date.now() })
+export function reportSessionChange(session: ClaudeSession, at = Date.now()) {
+  let earlier = sessionChanges.get(sessionKey(session))
+  if (earlier && earlier.at > at) return
+  sessionChanges.set(sessionKey(session), { session, at })
   for (let listener of sessionChangeListeners) listener()
 }
 
