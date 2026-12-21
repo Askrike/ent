@@ -58,6 +58,7 @@ pub struct Snapshot {
     pub sandboxes: Vec<Sandbox>,
     pub sessions: Vec<Session>,
     pub routines: Vec<Routine>,
+    pub session_model: Option<String>,
 }
 
 pub fn config_dir() -> PathBuf {

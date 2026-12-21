@@ -136,6 +136,7 @@ pub struct Store {
     pub env: Vec<crate::api::EnvVar>,
     pub accounts: Vec<crate::api::ClaudeAccount>,
     pub integrations: Option<crate::api::Integrations>,
+    remembered_session_model: Option<String>,
     pub settings_loaded: bool,
     pub listening: std::collections::HashMap<String, Vec<ListeningPort>>,
     pub messages: std::collections::HashMap<String, Vec<crate::api::QueuedMessage>>,
@@ -187,6 +188,7 @@ impl Store {
             shared_sandboxes: Vec::new(),
             sessions,
             routines: snapshot.routines,
+            remembered_session_model: snapshot.session_model,
             logins: Vec::new(),
             app_requests: Vec::new(),
             secret_requests: Vec::new(),
@@ -417,6 +419,10 @@ impl Store {
         }
     }
 
+    pub fn session_model(&self) -> Option<String> {
+        self.integrations.as_ref().map(|i| i.session_model.model.clone()).or_else(|| self.remembered_session_model.clone())
+    }
+
     fn changed(&mut self, cx: &mut Context<Self>) {
         self.revision += 1;
         cx.notify();
@@ -431,6 +437,7 @@ impl Store {
                         sandboxes: this.sandboxes.clone(),
                         sessions: this.sessions.clone(),
                         routines: this.routines.clone(),
+                        session_model: this.session_model(),
                     }
                     .save();
                 })
@@ -502,7 +509,7 @@ impl Store {
             if let Ok(integrations) = task.await {
                 this.update(cx, |this, cx| {
                     this.integrations = Some(integrations);
-                    cx.notify();
+                    this.changed(cx);
                 })
                 .ok();
             }
@@ -599,6 +606,9 @@ impl Store {
                     this.env = env;
                     this.accounts = accounts;
                     this.integrations = integrations;
+                    if this.integrations.is_some() {
+                        this.changed(cx);
+                    }
                     if me.is_some() {
                         this.me = me;
                     }
@@ -1670,4 +1680,16 @@ pub fn preview_link_at(link: &str, target: &str) -> String {
         out.push_str(hash);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembers_the_default_session_model_until_settings_load() {
+        let store = Store::new(Snapshot { session_model: Some("claude-opus-5-5".into()), ..Default::default() });
+        assert_eq!(store.session_model().as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(Store::new(Snapshot::default()).session_model(), None);
+    }
 }

@@ -249,7 +249,7 @@ impl NewSession {
     }
 
     fn default_model(&self, cx: &App) -> String {
-        self.store.read(cx).integrations.as_ref().map(|i| i.session_model.model.clone()).unwrap_or_default()
+        self.store.read(cx).session_model().unwrap_or_default()
     }
 
     fn model_choices(&self, cx: &App) -> Vec<(String, String)> {

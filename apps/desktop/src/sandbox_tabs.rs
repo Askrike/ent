@@ -211,7 +211,7 @@ impl Workspace {
     fn update_ports(&mut self, sandbox_id: &str, ports: Vec<Port>, cx: &mut Context<Self>) {
         let id = sandbox_id.to_string();
         self.store.update(cx, |store, cx| {
-            if let Some(sandbox) = store.sandboxes.iter_mut().find(|s| s.id == id) {
+            if let Some(sandbox) = store.sandboxes.iter_mut().chain(store.shared_sandboxes.iter_mut()).find(|s| s.id == id) {
                 let mut ports = ports;
                 ports.sort_by_key(|p| p.port);
                 sandbox.ports = Some(ports);
@@ -285,6 +285,7 @@ impl Workspace {
         }
         let mut ports: Vec<Port> = sandbox.ports().to_vec();
         ports.sort_by_key(|p| p.port);
+        self.sandbox_ui.signed.retain(|number, _| ports.iter().any(|p| p.port == *number));
         let listening = self.store.read(cx).listening.get(&sandbox.id).cloned();
         let listening = listening.filter(|_| self.sandbox_ui.listening_loaded && reachable(sandbox));
         let detected: Vec<api::ListeningPort> = listening.iter().flatten().filter(|l| !ports.iter().any(|p| p.port == l.port)).cloned().collect();
