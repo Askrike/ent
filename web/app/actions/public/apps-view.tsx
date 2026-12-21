@@ -289,6 +289,7 @@ export const AppsView = clientEntry(
               <input
                 class="input"
                 name="account"
+                aria-label={`Name for the other ${app.name} account`}
                 type="text"
                 required
                 maxLength={accountNameLimit}
@@ -315,7 +316,7 @@ export const AppsView = clientEntry(
             <label class="field">
               <span class="label">Its {app.name} key</span>
               <div class="row app-panel-row">
-                <input class="input mono" name="key" type="password" required autocomplete="off" spellcheck={false} placeholder="Paste the key" />
+                <input class="input mono" name="key" aria-label={`Its ${app.name} key`} type="password" required autocomplete="off" spellcheck={false} placeholder="Paste the key" />
                 <button type="submit" class="btn btn-primary" disabled={busy.has(app.id)}>
                   {busy.has(app.id) && <Spinner />}
                   Save
@@ -349,7 +350,7 @@ export const AppsView = clientEntry(
           <label class="field">
             <span class="label">Your {accountLabel(app.name, account)} key</span>
             <div class="row app-panel-row">
-              <input class="input mono" name="key" type="password" required autocomplete="off" spellcheck={false} autofocus={prefersAutofocus()} placeholder="Paste the key" />
+              <input class="input mono" name="key" aria-label={`Your ${accountLabel(app.name, account)} key`} type="password" required autocomplete="off" spellcheck={false} autofocus={prefersAutofocus()} placeholder="Paste the key" />
               <button type="submit" class="btn btn-primary" disabled={busy.has(app.id)}>
                 {busy.has(app.id) && <Spinner />}
                 Save

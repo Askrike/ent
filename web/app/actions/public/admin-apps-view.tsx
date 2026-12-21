@@ -551,7 +551,7 @@ export const AdminAppsView = clientEntry(
           <ConfirmDialog
             open={removing !== null}
             title={`Remove ${removing?.name ?? ''}?`}
-            body="Nobody can connect it any more and Claude loses its tools in every sandbox."
+            body="Claude loses its tools in every sandbox and everyone’s sign-in to it is deleted, so if you add it again, people connect it again. To pause it instead, turn it off."
             confirmLabel="Remove app"
             confirmIcon="trash"
             onConfirm={remove}
