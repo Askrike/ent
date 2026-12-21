@@ -211,10 +211,18 @@ export function groupApps(apps: App[], query = ''): AppGroup[] {
   return groups
 }
 
-export function adminAppGroups(apps: App[]): AppGroup[] {
-  let setup = apps.filter((app) => app.enabled && !!app.needsAdmin).sort(byName)
-  let on = apps.filter((app) => app.enabled && !app.needsAdmin).sort(byName)
-  let off = apps.filter((app) => !app.enabled).sort(byName)
+export type AdminGroupKey = 'setup' | 'on' | 'off'
+
+export function adminGroupOf(app: App): AdminGroupKey {
+  if (!app.enabled) return 'off'
+  return app.needsAdmin ? 'setup' : 'on'
+}
+
+export function adminAppGroups(apps: App[], pinned: ReadonlyMap<string, AdminGroupKey> = new Map()): AppGroup[] {
+  let groupOf = (app: App) => pinned.get(app.id) ?? adminGroupOf(app)
+  let setup = apps.filter((app) => groupOf(app) === 'setup').sort(byName)
+  let on = apps.filter((app) => groupOf(app) === 'on').sort(byName)
+  let off = apps.filter((app) => groupOf(app) === 'off').sort(byName)
   let groups: AppGroup[] = []
   if (setup.length) groups.push({ key: 'setup', title: 'Needs setup', apps: setup })
   if (on.length) groups.push({ key: 'on', title: 'On', apps: on })

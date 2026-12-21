@@ -5,6 +5,7 @@ import {
   accountLabel,
   accountName,
   accountToolPrefix,
+  adminAppGroups,
   appActions,
   appInitial,
   appLogo,
@@ -244,5 +245,15 @@ describe('connectHint', () => {
     assert.match(connectHint('oauth', 'Linear'), /Claude carries on by itself/)
     assert.match(connectHint('oauth', 'Linear', false), /Claude has stopped waiting, so tell it/)
     assert.match(connectHint('slack', 'Slack', false), /^Each step happens here\. .*stopped waiting/)
+  })
+})
+
+describe('Admin → Apps groups', () => {
+  it('keeps a toggled app in the group it was in while the page is open', () => {
+    let linear = app({ enabled: false })
+    let notion = app({ id: 'notion', name: 'Notion', enabled: true })
+    let keys = (groups: ReturnType<typeof adminAppGroups>) => groups.map((group) => `${group.key}:${group.apps.map((a) => a.id).join(',')}`)
+    assert.deepEqual(keys(adminAppGroups([linear, notion])), ['on:notion', 'off:linear'])
+    assert.deepEqual(keys(adminAppGroups([{ ...linear, enabled: true }, notion], new Map([['linear', 'off']]))), ['on:notion', 'off:linear'])
   })
 })

@@ -4,10 +4,11 @@ import type { Handle } from 'remix/component'
 import { AdminTabs } from './admin-parts.tsx'
 import { api, errorMessage } from './api.ts'
 import { AppMark } from './app-card.tsx'
-import { adminAppGroups, appSettingsBody, authorizeHref, customAppBody, hostOf, matchesQuery, takesClient, takesSharedKey } from './app-catalog.ts'
+import { adminAppGroups, adminGroupOf, appSettingsBody, authorizeHref, customAppBody, hostOf, matchesQuery, takesClient, takesSharedKey } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { toast } from './toast.ts'
+import type { AdminGroupKey } from './app-catalog.ts'
 import type { App, AppAuthKind, AppRequest, AppsList, PageRef } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
@@ -25,6 +26,7 @@ export const AdminAppsView = clientEntry(
     let managing = new Set<string>(focus && list.apps.some((app) => app.id === focus && app.enabled && app.needsAdmin) ? [focus] : [])
     let busy = new Set<string>()
     let errors = new Map<string, string>()
+    let pinned = new Map<string, AdminGroupKey>()
     let removing: App | null = null
     let adding = Boolean(request && request.state === 'asking' && request.authKind === 'custom')
     let addKind: AppAuthKind = 'oauth'
@@ -96,6 +98,7 @@ export const AdminAppsView = clientEntry(
 
     function setEnabled(app: App, enabled: boolean) {
       if (busy.has(app.id)) return
+      if (!pinned.has(app.id)) pinned.set(app.id, adminGroupOf(app))
       keepFocusInTile(app.id, '[role=switch]', () => replace({ ...app, enabled }))
       return run(app, async () => {
         try {
@@ -428,7 +431,7 @@ export const AdminAppsView = clientEntry(
 
     return () => {
       let shown = list.apps.filter((app) => matchesQuery(app, query))
-      let groups = adminAppGroups(shown)
+      let groups = adminAppGroups(shown, pinned)
       let onCount = list.apps.filter((app) => app.enabled).length
       return (
         <div class="page">
