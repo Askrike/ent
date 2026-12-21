@@ -110,12 +110,23 @@ func shrinkColumns(widths []int, cols int) {
 			}
 		}
 		if widest < 0 {
+			shrinkLastColumn(widths, total-cols)
 			return
 		}
 		cut := min(total-cols, widths[widest]-narrowestShrunkColumn)
 		widths[widest] -= cut
 		total -= cut
 	}
+}
+
+const narrowestLastColumn = 6
+
+func shrinkLastColumn(widths []int, over int) {
+	last := len(widths) - 1
+	if last < 1 {
+		return
+	}
+	widths[last] -= max(0, min(over, widths[last]-narrowestLastColumn))
 }
 
 func truncateCell(cell string, width int) string {
