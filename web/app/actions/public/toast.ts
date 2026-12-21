@@ -27,6 +27,13 @@ export function dismissToast(id: number) {
   publish()
 }
 
+export function dismissErrorToasts(...titles: string[]) {
+  let remaining = toasts.filter((toast) => toast.tone !== 'error' || !titles.includes(toast.title))
+  if (remaining.length === toasts.length) return
+  toasts = remaining
+  publish()
+}
+
 export function showToast(tone: ToastTone, title: string, detail?: string, link?: ToastLink, durationMs?: number) {
   let toast = { id: nextId++, tone, title, detail, link }
   let earlier = tone === 'success' ? toasts.filter((shown) => shown.tone !== 'error') : toasts

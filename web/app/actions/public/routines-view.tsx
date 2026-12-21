@@ -8,7 +8,7 @@ import { subscribe, upsert } from './live.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { NewRoutineDialog, RunPill, When, rememberWebhookUrls } from './routine-parts.tsx'
 import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, zoneLabel } from './routine-format.ts'
-import { toast } from './toast.ts'
+import { dismissErrorToasts, toast } from './toast.ts'
 import type { Routine, RoutinesHealth, Run } from './types.ts'
 import { ConfirmDialog, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
 
@@ -210,6 +210,7 @@ export const RoutinesView = clientEntry(
       try {
         let updated = await setRoutineStatus(routine, enabled ? 'active' : 'paused')
         routines = upsert(routines, { ...routine, ...updated }, byLabel)
+        dismissErrorToasts(`Could not pause ${routineLabel(routine)}`, `Could not resume ${routineLabel(routine)}`)
       } catch (caught) {
         routines = routines.map((candidate) => (candidate.id === routine.id ? { ...candidate, status: routine.status } : candidate))
         toast.error(`Could not ${enabled ? 'resume' : 'pause'} ${routineLabel(routine)}`, errorMessage(caught))

@@ -30,7 +30,7 @@ import {
 import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
 import { parseMarkdown } from './markdown.ts'
 import { Markdown } from './session-markdown.tsx'
-import { toast } from './toast.ts'
+import { dismissErrorToasts, toast } from './toast.ts'
 import type { Routine, RoutineTrigger, Run } from './types.ts'
 import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
 
@@ -452,6 +452,7 @@ export const RoutineView = clientEntry(
       handle.update()
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: { status } }))
+        dismissErrorToasts(`Could not change ${routineLabel(routine)}`)
       } catch (caught) {
         routine = { ...routine, status: previous }
         toast.error(`Could not change ${routineLabel(routine)}`, errorMessage(caught))

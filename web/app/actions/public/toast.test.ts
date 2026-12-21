@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { dismissToast, showToast, watchToasts, type Toast } from './toast.ts'
+import { dismissErrorToasts, dismissToast, showToast, watchToasts, type Toast } from './toast.ts'
 
 function shownToasts() {
   let current: Toast[] = []
@@ -39,6 +39,26 @@ describe('toasts', () => {
     assert.deepEqual(
       shownToasts().map((shown) => shown.title),
       ['Could not stop', 'Could not start', 'Copied'],
+    )
+    clearAll()
+  })
+
+  it('drops the error toast of an action that later succeeds without a toast of its own', () => {
+    clearAll()
+    showToast('error', 'Could not change Nightly', 'Could not reach the ent server', undefined, 1)
+    showToast('error', 'Could not stop box', undefined, undefined, 1)
+    dismissErrorToasts('Could not change Nightly')
+    assert.deepEqual(
+      shownToasts().map((shown) => shown.title),
+      ['Could not stop box'],
+    )
+    clearAll()
+    showToast('error', 'Could not stop box', undefined, undefined, 1)
+    showToast('info', 'Could not change Nightly', undefined, undefined, 1)
+    dismissErrorToasts('Could not change Nightly')
+    assert.deepEqual(
+      shownToasts().map((shown) => shown.title),
+      ['Could not stop box', 'Could not change Nightly'],
     )
     clearAll()
   })
