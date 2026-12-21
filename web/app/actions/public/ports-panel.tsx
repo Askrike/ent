@@ -61,7 +61,8 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
       listening = (await api<ListeningPort[]>(`/api/v1/sandboxes/${handle.props.sandbox.id}/listening`, { signal: handle.signal })) ?? []
     } catch (caught) {
       if (handle.signal.aborted) return
-      if (caught instanceof ApiError && caught.status === 501) detectUnavailable = caught.message
+      if (!(caught instanceof ApiError && caught.status === 501)) return
+      detectUnavailable = caught.message
       listening = null
     }
     handle.update()
