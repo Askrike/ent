@@ -135,3 +135,20 @@ func TestTopLevelTypoSuggestsOnOneLineLikeSubcommandTypos(t *testing.T) {
 		t.Fatal("an error without suggestions was changed")
 	}
 }
+
+func TestAMissingRequiredFlagReadsLikeAMissingArgument(t *testing.T) {
+	cmd := &cobra.Command{Use: "create [name]"}
+	parent := &cobra.Command{Use: "routine"}
+	parent.AddCommand(cmd)
+	got := plainRequiredFlags(cmd, errors.New(`required flag(s) "prompt" not set`)).Error()
+	if got != "missing --prompt\nusage: routine create [name]" {
+		t.Fatalf("got %q", got)
+	}
+	got = plainRequiredFlags(cmd, errors.New(`required flag(s) "prompt", "sandbox" not set`)).Error()
+	if !strings.HasPrefix(got, "missing --prompt and --sandbox\n") {
+		t.Fatalf("got %q", got)
+	}
+	if other := errors.New("boom"); plainRequiredFlags(cmd, other) != other {
+		t.Fatal("changed an unrelated error")
+	}
+}

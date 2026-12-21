@@ -781,6 +781,11 @@ func routineRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if !yes {
+				if _, err := c.GetRoutine(cmd.Context(), args[0]); err != nil {
+					return err
+				}
+			}
 			if err := confirm(yes, fmt.Sprintf("Delete routine %s and cancel its queued runs?", args[0])); err != nil {
 				return err
 			}

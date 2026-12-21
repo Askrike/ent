@@ -55,7 +55,7 @@ func Execute() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	interrupted = ctx.Done()
-	if err := root.ExecuteContext(ctx); err != nil {
+	if ran, err := root.ExecuteContextC(ctx); err != nil {
 		var ee exitError
 		if errors.As(err, &ee) {
 			return int(ee)
@@ -66,7 +66,7 @@ func Execute() int {
 		if errors.Is(err, errPickCancelled) {
 			return 1
 		}
-		err = plainUnknownCommand(err)
+		err = plainRequiredFlags(ran, plainUnknownCommand(err))
 		hint := errorHint(err)
 		if jsonOutput || asksForJSON(os.Args[1:]) {
 			out := map[string]string{"error": err.Error()}
@@ -126,6 +126,20 @@ func plainUnknownCommand(err error) error {
 }
 
 var badFlagValue = regexp.MustCompile(`^invalid argument "(.*)" for "(.+)" flag: (strconv\.Parse(Int|Uint|Float|Bool)|time: )`)
+
+var requiredFlags = regexp.MustCompile(`^required flag\(s\) (.+) not set$`)
+
+func plainRequiredFlags(cmd *cobra.Command, err error) error {
+	m := requiredFlags.FindStringSubmatch(err.Error())
+	if m == nil || cmd == nil {
+		return err
+	}
+	var flags []string
+	for _, name := range strings.Split(m[1], ", ") {
+		flags = append(flags, "--"+strings.Trim(name, `"`))
+	}
+	return fmt.Errorf("missing %s\nusage: %s", strings.Join(flags, " and "), cmd.UseLine())
+}
 
 func plainFlagError(err error) error {
 	m := badFlagValue.FindStringSubmatch(err.Error())
