@@ -590,6 +590,9 @@ export default createController(routes, {
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
         let listing = await sessionsOrError(api, sandbox.state === 'running' ? sessionsPath : `${sessionsPath}?known=1`)
         let session = Array.isArray(listing) ? findSession(listing) : undefined
+        let shortId = context.params.sessionId
+        let lengthened = !session && Array.isArray(listing) && shortId.length >= 4 ? listing.filter((candidate) => candidate.id.startsWith(shortId)) : []
+        if (lengthened.length === 1) return redirect(`/sandboxes/${encodeURIComponent(context.params.sandboxId)}/sessions/${encodeURIComponent(lengthened[0]!.id)}${context.url.search}`, 302)
         if (!session && Array.isArray(listing) && sandbox.state !== 'running') session = unreachableSession(sandbox, context.params.sessionId)
         if (!session && Array.isArray(listing)) {
           let fresh = await sessionsOrError(api, `${sessionsPath}?fresh=1`)
