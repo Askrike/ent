@@ -467,7 +467,7 @@ func workerCmd() *cobra.Command {
 	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token; prefer the ENT_JOIN_TOKEN environment variable, or pass - to read it from stdin")
 	joinCmd.Flags().BoolVar(&join.InsecureHTTP, "insecure-http", false, "allow a plain http:// server URL that is not on this machine (sends the worker token unencrypted)")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
-	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
+	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group; without it the worker joins the "+api.DefaultGroup+" group")
 	joinCmd.Flags().StringVar(&join.Subnet, "subnet", "", "private IPv4 subnet for sandboxes (default "+worker.DefaultSubnet+")")
 	joinCmd.Flags().BoolVar(&join.NoUnit, "no-systemd", false, "do not install and start the systemd service")
 	runCmd := &cobra.Command{

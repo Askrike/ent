@@ -94,7 +94,7 @@ func newCmd() *cobra.Command {
 	f.StringArrayVarP(&req.Repos, "repo", "r", nil, "GitHub repository to clone into the home directory (repeatable)")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
 	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
-	f.StringVarP(&req.Group, "group", "g", "", "place the sandbox on a worker in this group (default "+api.DefaultGroup+")")
+	f.StringVarP(&req.Group, "group", "g", "", "place the sandbox on a worker in this group instead of the "+api.DefaultGroup+" group")
 	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
 	f.StringArrayVar(&without, "without", nil, "leave out a tool: "+strings.Join(api.ToolIDs(), ", ")+" (repeatable)")
 	f.BoolVar(&req.Clean, "clean", false, "give it none of your credentials: no Claude sign-in, GitHub access, environment variables, apps or saved logins; forks and templates of it stay clean")
@@ -734,7 +734,7 @@ func autoStopCmd() *cobra.Command {
 		Use:               "auto-stop <sandbox> [<duration>|never|default]",
 		GroupID:           "sandbox",
 		Short:             "Show or set how long a sandbox may sit idle before it stops",
-		Long:              "A sandbox counts as idle when no Claude session in it is working or has a timer or cron job waiting, no terminal or desktop viewer is connected, nothing called its exec, file or session API, its previews got no traffic, no routine ran in it and its CPU stayed under 10%. After the idle time it is stopped cleanly, like ent stop, and starts again as usual. Durations go from 5m to 30d. default follows your setting in the dashboard, else the server's.",
+		Long:              "A sandbox counts as idle when no Claude session in it is working or has a timer or cron job waiting, no terminal or desktop viewer is connected, nothing called its exec, file or session API, its previews got no traffic, no routine ran in it and its CPU stayed under 10%. After the idle time it is stopped cleanly, like ent stop, and starts again as usual. Durations go from 5m to 30d; never turns it off, and default follows your setting in the dashboard, else the server's.",
 		Example:           "  ent auto-stop my-app\n  ent auto-stop my-app 2h\n  ent auto-stop my-app never\n  ent auto-stop my-app default",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandbox,
