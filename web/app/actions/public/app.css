@@ -8571,6 +8571,8 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 }
 
 .routine-row-title .name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--text);
 }
