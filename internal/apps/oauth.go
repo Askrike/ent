@@ -311,6 +311,12 @@ func RefreshRefused(err error) bool {
 	if !errors.As(err, &re) {
 		return false
 	}
+	if re.Response != nil && (re.Response.StatusCode >= http.StatusInternalServerError || re.Response.StatusCode == http.StatusTooManyRequests) {
+		return false
+	}
+	if re.ErrorCode == "temporarily_unavailable" || re.ErrorCode == "server_error" {
+		return false
+	}
 	if re.ErrorCode != "" {
 		return true
 	}
