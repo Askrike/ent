@@ -87,6 +87,10 @@ export function sizeSummary(sandbox: { cpus: number; memoryMB: number; diskGB: n
   return `${sandbox.cpus} vCPU · ${formatMemory(sandbox.memoryMB)} · ${sandbox.diskGB} GB`
 }
 
+export function firstSessionCommands(sandbox: string | undefined) {
+  return sandbox ? `ent claude ${cliQuote(sandbox)}` : 'ent new\nent claude'
+}
+
 export function cliQuote(value: string) {
   return /^[A-Za-z0-9_\-./=:@]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
 }

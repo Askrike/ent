@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, asTypedName, forkNameFor, since, timeUntil } from './format.ts'
+import { asSentence, asTypedName, firstSessionCommands, forkNameFor, since, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -50,5 +50,12 @@ describe('forkNameFor', () => {
     assert.equal(forkNameFor('mossy-oak'), 'mossy-oak-fork')
     assert.equal(forkNameFor('us-sandboxes-c-with-a-very-long-name-xy'), 'us-sandboxes-c-with-a-very-long-nam-fork')
     assert.equal(forkNameFor('abcdefghij-abcdefghij-abcdefghij-a-bcd'), 'abcdefghij-abcdefghij-abcdefghij-a-fork')
+  })
+})
+
+describe('firstSessionCommands', () => {
+  it('names a sandbox the user has, or creates one first', () => {
+    assert.equal(firstSessionCommands('mossy-oak'), 'ent claude mossy-oak')
+    assert.equal(firstSessionCommands(undefined), 'ent new\nent claude')
   })
 })

@@ -2,6 +2,7 @@ import { clientEntry, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { errorMessage } from './api.ts'
+import { firstSessionCommands } from './format.ts'
 import { Icon } from './icons.tsx'
 import { NewSessionComposer, type ComposerSandbox, type Remembered } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
@@ -367,7 +368,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
             </div>
             <h2>No Claude sessions yet</h2>
             <p>Sessions you start here or from a terminal show up as soon as Claude Code runs in a sandbox.</p>
-            <CodeBlock code={'ent use my-sandbox\nent claude'} />
+            <CodeBlock code={firstSessionCommands(handle.props.running?.[0]?.name ?? handle.props.stopped?.[0]?.name)} />
           </div>
         ) : (
           <>
