@@ -16,8 +16,8 @@ import { acpEnabled } from './engine.tsx'
 import { leaveDocument } from './quiet-back.ts'
 
 const home = '~'
-const otherFolder = '\u0000other'
-const newSandbox = '\u0000new'
+const otherFolder = ':other'
+const newSandbox = ':new'
 const firstSandboxSize = 'small'
 const desktopMemoryMB = 2048
 const bootPollMs = 2000
