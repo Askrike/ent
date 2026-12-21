@@ -17,6 +17,7 @@ let hadError = false
 let watchingNetwork = false
 let lastHeard = 0
 let failedOpens = 0
+let retryTimer: ReturnType<typeof setTimeout> | undefined
 const firstRetryMs = 1000
 const maxRetryMs = 5_000
 
@@ -78,6 +79,7 @@ function emit(event: LiveEvent) {
 function open() {
   watchNetwork()
   if (source || isLeavingSignedOut()) return
+  clearTimeout(retryTimer)
   if (!navigator.onLine) {
     hadError = true
     setState('offline')
@@ -105,7 +107,8 @@ function open() {
       if (navigator.onLine) api('/api/v1/me').catch(() => {})
       let delay = Math.min(maxRetryMs, firstRetryMs * 2 ** failedOpens)
       failedOpens++
-      setTimeout(() => {
+      clearTimeout(retryTimer)
+      retryTimer = setTimeout(() => {
         if (inUse()) open()
       }, delay)
     }
