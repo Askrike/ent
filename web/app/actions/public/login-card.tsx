@@ -8,6 +8,7 @@ import { subscribe } from './live.ts'
 import { loginInput, loginOutcome, movedToBackground, siteName, type LoginOutcome } from './session-format.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
+import { loginPageHref } from './login-page-href.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
 import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
@@ -42,10 +43,6 @@ function otherBrowsers(request: SiteLoginRequest) {
   let locked = new Set(request.needsAccess ?? [])
   let names = [...(request.alternatives ?? []), ...(request.terminals ?? []).filter((browser) => !locked.has(browser))]
   return [...new Set(names)].filter((browser) => browser !== request.browser)
-}
-
-export function loginPageHref(request: Pick<SiteLoginRequest, 'id' | 'sandboxName' | 'sandboxId'>) {
-  return `/sandboxes/${encodeURIComponent(request.sandboxName || request.sandboxId)}/logins/${encodeURIComponent(request.id)}`
 }
 
 function requestPath(request: Pick<SiteLoginRequest, 'id' | 'sandboxId'>) {
