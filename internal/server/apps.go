@@ -418,6 +418,10 @@ func lastReason(err error) string {
 	return strings.Trim(strings.TrimSpace(reason), `"`)
 }
 
+func signInUnreachable(name, mcpURL string, err error) string {
+	return "ent could not reach " + name + "'s sign-in at " + hostOf(mcpURL) + " (" + lastReason(err) + "). Try again in a minute. If it keeps failing, ask an admin to check the app's MCP server URL."
+}
+
 func toolListingProblem(name string, err error) string {
 	return "Connected, but " + name + " did not list its tools (" + lastReason(err) + "). Disconnect and connect it again, or ask an admin to check the app."
 }

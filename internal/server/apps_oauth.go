@@ -180,10 +180,12 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.log.Warn("starting an app sign-in failed", "app", a.def.ID, "err", err)
+		msg := signInUnreachable(a.def.Name, a.def.MCPURL, err)
 		if requestID != "" {
-			s.failAppRequest(requestID, err.Error())
+			s.failAppRequest(requestID, msg)
 		}
-		appPage(w, http.StatusBadGateway, "Could not connect "+a.def.Name, err.Error(), "/settings/apps")
+		appPage(w, http.StatusBadGateway, "Could not connect "+a.def.Name, msg, "/settings/apps")
 		return
 	}
 	scopes := apps.SelectScopes(a.def, disc, s.grantedScopes(ctx, user.ID, a.def.ID, account))

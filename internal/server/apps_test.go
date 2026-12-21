@@ -732,6 +732,14 @@ func TestToolListingProblemNamesTheReasonOnly(t *testing.T) {
 	}
 }
 
+func TestUnreachableSignInNamesTheHostAndReasonOnly(t *testing.T) {
+	err := errors.New(`could not find how to sign in to https://mcp.example.invalid/mcp: Get "https://mcp.example.invalid/.well-known/openid-configuration": dial tcp: lookup mcp.example.invalid on 127.0.0.53:53: no such host`)
+	got := signInUnreachable("Tracker", "https://mcp.example.invalid/mcp", err)
+	if got != "ent could not reach Tracker's sign-in at mcp.example.invalid (no such host). Try again in a minute. If it keeps failing, ask an admin to check the app's MCP server URL." {
+		t.Fatal(got)
+	}
+}
+
 func TestRemovingACustomAppForgetsEveryonesConnection(t *testing.T) {
 	s := newTestServer(t)
 	f := newFakeApp(t)
