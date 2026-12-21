@@ -83,7 +83,7 @@ type Client struct {
 var ErrNotLoggedIn = errors.New("not signed in: run ent login with the address of your ent dashboard, such as ent login ent.example.com")
 
 func signedOutOf(url string) error {
-	return fmt.Errorf("you are signed out of %s: run ent login to sign in again", url)
+	return fmt.Errorf("you are not signed in to %s: run ent login to sign in", url)
 }
 
 func New(cfg Config) (*Client, error) {

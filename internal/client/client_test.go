@@ -102,7 +102,7 @@ func TestSignedOutNamesTheServerToSignInTo(t *testing.T) {
 		t.Errorf("no config: %v", err)
 	}
 	_, err := New(Config{URL: "https://ent.example.com"})
-	if err == nil || err.Error() != "you are signed out of https://ent.example.com: run ent login to sign in again" {
+	if err == nil || err.Error() != "you are not signed in to https://ent.example.com: run ent login to sign in" {
 		t.Errorf("signed out: %v", err)
 	}
 }

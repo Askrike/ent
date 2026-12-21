@@ -136,6 +136,11 @@ case ":$PATH:" in
     ;;
 esac
 
+CONFIG="${ENT_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/ent/config.json}"
+if [ ! -e "$CONFIG" ]; then
+  (umask 077 && mkdir -p "$(dirname "$CONFIG")" && printf '{\n  "url": "%s",\n  "token": ""\n}\n' "$ENT_URL" > "$CONFIG") 2>/dev/null || true
+fi
+
 if ! (: </dev/tty) 2>/dev/null; then
   if [ -n "${ENT_NEW_PATH:-}" ]; then
     echo "Open a new terminal, where ent is on your PATH, and run: ent login $ENT_URL"

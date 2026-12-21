@@ -2,10 +2,13 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
@@ -75,5 +78,46 @@ func TestClaudeShortLinkRedirectsToTheAuthorizePage(t *testing.T) {
 	}
 	if rec := callBody(s, "GET", "/auth/claude/nope", "", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown state redirected: %d", rec.Code)
+	}
+}
+
+func TestInstallScriptRemembersTheServerSoLoginNeedsNoAddress(t *testing.T) {
+	s := newTestServer(t)
+	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
+	start := strings.Index(script, `CONFIG="`)
+	end := strings.Index(script, "if ! (: </dev/tty)")
+	if start < 0 || end < start {
+		t.Fatalf("install script does not save the server address:\n%s", script)
+	}
+	home := t.TempDir()
+	saveAddress := `ENT_URL="https://ent.example.com"` + "\n" + script[start:end]
+	run := func() {
+		cmd := exec.Command("sh", "-eu", "-c", saveAddress)
+		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("saving the address failed: %v\n%s", err, out)
+		}
+	}
+	run()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("ENT_CONFIG", "")
+	t.Setenv("ENT_URL", "")
+	t.Setenv("ENT_TOKEN", "")
+	t.Setenv("ENT_SANDBOX_TOKEN", "")
+	cfg, err := client.LoadConfig()
+	if err != nil || cfg.URL != "https://ent.example.com" || cfg.Token != "" {
+		t.Fatalf("config after install = %+v, %v", cfg, err)
+	}
+	info, err := os.Stat(client.ConfigPath())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("config file mode = %v, %v", info, err)
+	}
+	if err := client.SaveConfig(client.Config{URL: "https://other.example.com", Token: "ent_kept"}); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if cfg, _ := client.LoadConfig(); cfg.URL != "https://other.example.com" || cfg.Token != "ent_kept" {
+		t.Fatalf("installing again replaced a signed-in config: %+v", cfg)
 	}
 }
