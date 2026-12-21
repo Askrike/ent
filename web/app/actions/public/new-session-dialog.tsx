@@ -798,7 +798,7 @@ export function NewSessionComposer(
             </span>
           </p>
         )}
-        {!shownProgress && isStopped(sandboxId) && (
+        {!shownProgress && !(error && errorHref) && isStopped(sandboxId) && (
           <p class="hint ns-progress">
             <Icon name="sandbox" size={13} />
             <span>{stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.</span>
