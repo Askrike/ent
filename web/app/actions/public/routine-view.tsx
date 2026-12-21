@@ -298,6 +298,7 @@ export const RoutineView = clientEntry(
     let duplicateOpen = false
     let movingZone = false
     let deletingHere = false
+    let leaving = false
     let confirm: 'delete' | 'rotate' | null = null
     let busyRuns = new Set<string>()
     let pendingRuns = new Set<string>()
@@ -331,7 +332,7 @@ export const RoutineView = clientEntry(
         if (url) revealed.set(trigger.id, url)
       }
       handle.update()
-      guardUnsavedChanges(() => dirty(), 'Leave without saving? Your changes to this routine will be lost.', handle.signal)
+      guardUnsavedChanges(() => !leaving && dirty(), 'Leave without saving? Your changes to this routine will be lost.', handle.signal)
       subscribe((event) => {
         if (event.type === 'run' && event.run.routineId === routine.id) runs = upsert(runs, event.run, newestFirst)
         else if (event.type === 'routine' && event.routine.id === routine.id) adopt(event.routine)
@@ -495,17 +496,22 @@ export const RoutineView = clientEntry(
       handle.update()
     }
 
+    function leaveTo(href: string, options?: { history: 'replace' }) {
+      leaving = true
+      navigate(href, options)
+    }
+
     function leaveDeleted() {
       if (deletingHere) return
       toast.info(`${routineLabel(routine)} was deleted`)
-      navigate('/routines')
+      leaveTo('/routines')
     }
 
     async function remove() {
       deletingHere = true
       try {
         await api(base, { method: 'DELETE' })
-        navigate('/routines')
+        leaveTo('/routines')
       } catch (caught) {
         deletingHere = false
         toast.error(`Could not delete ${routineLabel(routine)}`, errorMessage(caught))
@@ -701,7 +707,7 @@ export const RoutineView = clientEntry(
             }}
             onCreated={(created) => {
               rememberWebhookUrls(created)
-              navigate(routineHref(created), { history: 'replace' })
+              leaveTo(routineHref(created), { history: 'replace' })
             }}
           />
           <ConfirmDialog

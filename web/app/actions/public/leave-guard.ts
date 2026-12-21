@@ -12,7 +12,7 @@ export function guardUnsavedChanges(unsaved: () => boolean, question: string, si
   window.navigation?.addEventListener(
     'navigate',
     (event) => {
-      if (!event.cancelable || !event.userInitiated || event.hashChange || event.downloadRequest !== null || event.navigationType === 'reload') return
+      if (!event.cancelable || event.hashChange || event.downloadRequest !== null || event.navigationType === 'reload') return
       if (new URL(event.destination.url).pathname === location.pathname || !unsaved()) return
       if (window.confirm(question)) return
       event.preventDefault()
