@@ -18,7 +18,7 @@ let watchingNetwork = false
 let lastHeard = 0
 let failedOpens = 0
 const firstRetryMs = 1000
-const maxRetryMs = 30_000
+const maxRetryMs = 5_000
 
 function inUse() {
   return eventListeners.size > 0 || stateListeners.size > 0 || versionListeners.size > 0
@@ -49,7 +49,9 @@ function watchNetwork() {
     open()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') reconnectIfSilent()
+    if (document.visibilityState !== 'visible') return
+    if (!source && hadError && inUse()) open()
+    else reconnectIfSilent()
   })
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted || !source) return
