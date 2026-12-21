@@ -22,7 +22,7 @@ func mcpCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "mcp",
 		GroupID: "admin",
-		Short:   "Run the ent MCP server over stdio (for Claude Code and other agents)",
+		Short:   "Run the ent MCP server over stdio, for coding agents",
 		Long:    "Exposes sandboxes as MCP tools: create, exec, read/write files, host ports, prompt Claude inside a sandbox.\nRegister it with: ent mcp install",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

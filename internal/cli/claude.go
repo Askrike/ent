@@ -602,10 +602,10 @@ func sessionsCmd() *cobra.Command {
 		sessionActionCmd("restore <session-id>...", []string{"unarchive"}, "Bring archived sessions back into the list", "restored %s", (*client.Client).RestoreSession),
 		sessionActionCmd("rm <session-id>...", []string{"delete"}, "Stop sessions and delete their transcripts for good", "deleted %s", (*client.Client).DeleteSession),
 		sessionActionCmd("stop <session-id>...", nil, "Stop sessions' Claude; a later message resumes them", "stopped %s", (*client.Client).StopSession),
-		sessionActionCmd("read <session-id>...", []string{"mark-read"}, "Mark sessions read, so they stop showing as unread in the dashboard", "marked %s read", (*client.Client).MarkSessionRead),
+		sessionActionCmd("read <session-id>...", []string{"mark-read"}, "Mark sessions read in the dashboard", "marked %s read", (*client.Client).MarkSessionRead),
 		sessionActionCmd("interrupt <session-id>...", nil, "Interrupt the turn Claude is working on, like pressing Esc", "interrupted %s", (*client.Client).InterruptSession),
-		sessionActionCmd("acp <session-id>...", nil, "Continue sessions with the experimental ACP engine instead of Claude Code in tmux", "%s continues with ACP", (*client.Client).ContinueWithACP),
-		sessionActionCmd("terminal <session-id>...", nil, "Continue ACP sessions as Claude Code in tmux, so you can attach to them", "%s continues in the terminal", (*client.Client).ContinueInTerminal),
+		sessionActionCmd("acp <session-id>...", nil, "Continue sessions with the experimental ACP engine", "%s continues with ACP", (*client.Client).ContinueWithACP),
+		sessionActionCmd("terminal <session-id>...", nil, "Continue ACP sessions as Claude Code you can attach to", "%s continues in the terminal", (*client.Client).ContinueInTerminal),
 		sessionStartCmd(),
 		sessionSendCmd(),
 	)

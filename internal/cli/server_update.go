@@ -64,7 +64,7 @@ func serverUpdateCmd() *cobra.Command {
 	o := serverUpdateOptions{}
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Download the newest signed build of ent and switch this server to it",
+		Short: "Switch this server to the newest signed build of ent",
 		Long: `Download the newest signed build of ent, check its signature, install it next to the
 running one and restart the control plane. If the server does not come back up, the
 previous version is put back.

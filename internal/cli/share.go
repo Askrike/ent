@@ -36,7 +36,7 @@ func shareCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "share <sandbox> [github-login]",
 		GroupID: "sandbox",
-		Short:   "Share a sandbox with another person on this server, or list who has access",
+		Short:   "Share a sandbox with someone, or list who has access",
 		Long: "Shares one of your sandboxes with another person who uses this ent server. With --role view (the default) they can watch its desktop and Claude sessions. With --role use they can also open its terminal, use its desktop, run commands, start and message Claude sessions and open its ports.\n\n" +
 			"A person who can use a sandbox gets a shell in it, so they can read everything inside it: your Settings → Environment values, your GitHub access and Claude sign-in, and anything on its disk. Share use only with people you would give those to. Nobody you share with can delete, rename, fork, move or share the sandbox, or see your saved logins.\n\n" +
 			"Without a login, lists the people who have access. Take access away with ent unshare.",

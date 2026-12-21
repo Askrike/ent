@@ -19,7 +19,7 @@ func consoleCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "admin",
 		GroupID:           "admin",
-		Short:             "Look after the people using this server: users, suspensions and the audit log (admin only)",
+		Short:             "Look after users, suspensions and the audit log (admin only)",
 		Long:              "Look after the people using this server: users, suspensions and the audit log (admin only).\n\nent admin <sandbox> on|off makes a sandbox an admin sandbox: " + sandboxAdmin.Long,
 		Example:           "  ent admin users list --status suspended\n  ent admin audit --since 7d\n  ent admin my-sandbox on",
 		ValidArgsFunction: completeSandboxThenOnOff,

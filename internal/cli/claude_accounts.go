@@ -21,7 +21,7 @@ func claudeConfigCmd() *cobra.Command {
 	var label string
 	cmd := &cobra.Command{
 		Use:   "claude [token]",
-		Short: "Sign sandboxes in to your Claude subscriptions and switch between them",
+		Short: "Sign sandboxes in to your Claude subscriptions",
 		Long: "Opens claude.ai in your browser so you can approve access with a Claude account, then asks for the code Claude shows you.\n" +
 			"The server keeps a one-year token for every account you add. Sandboxes get the active account as their Claude Code login (~/.claude/.credentials.json), so Claude Code is signed in to that Pro/Max subscription.\n" +
 			"Add as many accounts as you like, see their usage with 'ent config claude ls' and switch with 'ent config claude use'.\n" +

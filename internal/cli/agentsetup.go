@@ -243,7 +243,7 @@ func agentsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "agents",
 		GroupID: "admin",
-		Short:   "Teach the coding agents on this machine to use ent (MCP server and skills)",
+		Short:   "Teach coding agents on this machine to use ent (MCP and skills)",
 		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the ent MCP server with each and writes the ent skills where they read them. Run it again after installing another agent or updating ent.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

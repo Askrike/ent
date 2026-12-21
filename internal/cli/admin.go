@@ -416,7 +416,7 @@ func workerCmd() *cobra.Command {
 		return updateCmd(verb+" <worker>", short, func([]string) api.UpdateNodeRequest { return api.UpdateNodeRequest{State: &state} },
 			func(n api.Node) string { return fmt.Sprintf("%s is %s", bold(n.Name), n.State) })
 	}
-	groupCmd := updateCmd("group <worker> <group>", "Put a worker in a group; new sandboxes in that group go to its workers",
+	groupCmd := updateCmd("group <worker> <group>", "Put a worker in a group that sandboxes can ask for",
 		func(args []string) api.UpdateNodeRequest { return api.UpdateNodeRequest{Group: &args[1]} },
 		func(n api.Node) string { return fmt.Sprintf("%s is in group %s", bold(n.Name), bold(n.Group)) })
 	var force bool
@@ -458,7 +458,8 @@ func workerCmd() *cobra.Command {
 	var join worker.JoinOptions
 	joinCmd := &cobra.Command{
 		Use:   "join",
-		Short: "Register this Linux server as a worker (run as root on the server)",
+		Short: "Register this Linux server as a worker (as root)",
+		Long:  "Register this Linux server as a worker (run as root on the server).",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := joinToken(join.Token, os.Stdin)
@@ -486,7 +487,7 @@ func workerCmd() *cobra.Command {
 	joinCmd.Flags().BoolVar(&join.NoUnit, "no-systemd", false, "do not install and start the systemd service")
 	runCmd := &cobra.Command{
 		Use:   "run",
-		Short: "Run the worker daemon in the foreground (systemd does this for you)",
+		Short: "Run the worker in the foreground (systemd does this for you)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return worker.Run(cmd.Context(), dataDir)
@@ -494,7 +495,8 @@ func workerCmd() *cobra.Command {
 	}
 	installUnitCmd := &cobra.Command{
 		Use:   "install-unit",
-		Short: "Write or update the hardened ent-worker systemd service and restart it (run as root on the server)",
+		Short: "Install or refresh the ent-worker service (as root)",
+		Long:  "Write or update the hardened ent-worker systemd service and restart it (run as root on the server).",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return worker.InstallUnit(dataDir)
@@ -513,7 +515,8 @@ func workerCmd() *cobra.Command {
 	installUpdateCmd.Flags().StringVar(&updateSum, "sha256", "", "sha256 of the downloaded build, as the worker checked it")
 	writeUnitsCmd := &cobra.Command{
 		Use:   "write-units <dir>",
-		Short: "Write the ent-worker service and the sandbox slice into a directory, for systems that manage their own units such as NixOS",
+		Short: "Write the worker's systemd units into a directory, as for NixOS",
+		Long:  "Write the ent-worker service and the sandbox slice into a directory, for systems that manage their own units such as NixOS.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return worker.WriteUnits(dataDir, args[0])
@@ -522,7 +525,8 @@ func workerCmd() *cobra.Command {
 	var purge, yes bool
 	leaveCmd := &cobra.Command{
 		Use:   "leave",
-		Short: "Unregister this server, stop the service and delete its sandboxes",
+		Short: "Unregister this server and delete its sandboxes",
+		Long:  "Unregister this server, stop the service and delete its sandboxes.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := confirm(yes, "This deletes every sandbox on this server. Continue?"); err != nil {
@@ -534,7 +538,7 @@ func workerCmd() *cobra.Command {
 	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
 	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
-	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, installUpdateCmd, writeUnitsCmd, leaveCmd)
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; they move off as they start", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, installUpdateCmd, writeUnitsCmd, leaveCmd)
 	return cmd
 }
 
@@ -637,7 +641,8 @@ func configCmd() *cobra.Command {
 	var ghTokenStdin bool
 	github := &cobra.Command{
 		Use:   "github",
-		Short: "Connect GitHub (opens the dashboard; the GitHub App is created in one click)",
+		Short: "Connect GitHub in the dashboard, in one click",
+		Long:  "Connect GitHub: this opens the dashboard, where the GitHub App is created in one click.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()

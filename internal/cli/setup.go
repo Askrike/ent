@@ -338,7 +338,7 @@ func setupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "setup",
 		GroupID: "admin",
-		Short:   "Get ready in a minute: connect GitHub and Claude, set up your agents, start a sandbox",
+		Short:   "Connect GitHub and Claude, set up your agents, start a sandbox",
 		Long:    "Walks you through everything ent needs, skipping what is already done: connect GitHub, sign in to Claude, add the ent MCP server and skills to the coding agents on this machine, and start your first sandbox. Run it again at any time.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -694,7 +694,7 @@ func openCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "open [sandbox] [port]",
 		GroupID:           "access",
-		Short:             "Open the dashboard, a sandbox, or a sandbox port in your browser",
+		Short:             "Open the dashboard, a sandbox or a port in your browser",
 		Long:              "Without arguments, opens the dashboard. With a sandbox, opens its page. With a sandbox and a port, opens that port through a fresh private link valid for 7 days, without publishing the port (ent host does that).\nWhen the output is piped it prints the URL as JSON instead.",
 		Example:           "  ent open\n  ent open mossy-oak\n  ent open mossy-oak 3000",
 		Args:              cobra.MaximumNArgs(2),

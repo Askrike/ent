@@ -20,7 +20,7 @@ func templateCmd() *cobra.Command {
 		Use:     "template",
 		Aliases: []string{"templates"},
 		GroupID: "sandbox",
-		Short:   "Save sandboxes as templates that new sandboxes and routine runs start from",
+		Short:   "Save sandboxes as templates for new sandboxes and routines",
 		Long: "A template is a frozen copy of a sandbox's disk. New sandboxes ('ent new --from <template>') and routine runs ('ent routine create --template') start from it, so changing the sandbox afterwards never changes what they get.\n" +
 			"Saving again under the same name makes a new version; sandboxes made from older versions keep their own copy.\n" +
 			"An optional --setup command runs once as user 'user' after each new sandbox's first boot, for example to pull the latest code.",

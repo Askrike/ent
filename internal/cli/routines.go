@@ -19,7 +19,7 @@ func sessionStartCmd() *cobra.Command {
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use:   "start <prompt>",
-		Short: "Start a Claude session with a first prompt, without attaching to it",
+		Short: "Start a Claude session with a prompt, without attaching",
 		Long: "Starts Claude Code in tmux in the sandbox, the same live session you get from ent claude or the dashboard.\n" +
 			"With --wait it prints Claude's answer to the first turn.",
 		Example: "  ent sessions start 'run the tests and fix what fails'\n  ent sessions start --wait --cwd app 'summarize the open TODOs'",
@@ -146,7 +146,7 @@ func routineCmd() *cobra.Command {
 		Use:     "routine",
 		Aliases: []string{"routines"},
 		GroupID: "access",
-		Short:   "Run Claude on a schedule, once at a time, on a webhook or on GitHub pushes",
+		Short:   "Run Claude on a schedule, once, or on a webhook or GitHub push",
 		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, a webhook POST,\n" +
 			"or a push, pull request or tag in a GitHub repository the GitHub App can reach.\n" +
 			"Each run either starts a new Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template) or messages an existing session.\n" +

@@ -42,7 +42,8 @@ func describeHostMemory(n api.Node) string {
 func reserveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "reserve <worker> <memory|auto>",
-		Short: "Keep memory on a worker for its host and other services; auto uses the worker's own setting",
+		Short: "Keep memory on a worker for its host and other services",
+		Long:  "Keep memory on a worker for its host and other services; auto uses the worker's own setting.",
 		Args:  cobra.ExactArgs(2),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
 			if len(args) == 1 {

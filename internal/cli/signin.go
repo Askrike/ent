@@ -28,7 +28,7 @@ func signinCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "signin <request-id>",
 		GroupID: "access",
-		Short:   "Copy a site's sign-in from a browser on this computer into a sandbox's Chrome",
+		Short:   "Copy a sign-in from this computer's browser into a sandbox",
 		Long: "When Claude in a sandbox asks you to sign in to a site, this copies that site's cookies from Chrome, Firefox or Safari on this computer into the sandbox's Chrome, so the sandbox is signed in as you.\n" +
 			"It asks before it reads your browser. Only cookies for the site (and the sign-in domains it uses) are copied, and Claude never sees them. ent claude asks the same question in your terminal when you pick Copy my sign-in.",
 		Example: "  ent signin lr_ab12cd34ef\n  ent signin lr_ab12cd34ef --from firefox",
