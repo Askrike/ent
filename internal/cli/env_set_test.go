@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -26,5 +27,14 @@ func TestEnvSetWithOnlyAKeyReadsTheValueInsteadOfTheCommandLine(t *testing.T) {
 	}
 	if _, err := envToSet([]string{"A"}, func(string) (string, error) { return "", io.EOF }); err == nil || err.Error() != "no value for A: type it, pipe it in, or give A=VALUE" {
 		t.Fatalf("empty stdin: %v", err)
+	}
+}
+
+func TestEnvRmOfAMissingKeySaysItIsNotSet(t *testing.T) {
+	if got := notSetError([]string{"A"}).Error(); got != "A is not set, so nothing to remove: ent env ls lists the variables you have" {
+		t.Fatalf("got %q", got)
+	}
+	if got := notSetError([]string{"A", "B"}).Error(); !strings.HasPrefix(got, "A, B are not set") {
+		t.Fatalf("got %q", got)
 	}
 }

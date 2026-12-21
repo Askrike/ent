@@ -721,7 +721,7 @@ func envCmd() *cobra.Command {
 	}
 	var plain bool
 	set := &cobra.Command{
-		Use:     "set KEY=VALUE...",
+		Use:     "set KEY[=VALUE]...",
 		Short:   "Add or change variables (secret unless --plain)",
 		Long:    "Add or change variables (secret unless --plain). Give only KEY to type the value without echo, or pipe it in, so it stays out of your shell history.",
 		Example: "  ent env set OPENAI_API_KEY\n  ent env set OPENAI_API_KEY=sk-...\n  ent env set --plain NODE_ENV=development",
@@ -784,13 +784,21 @@ func envCmd() *cobra.Command {
 				}
 			}
 			if len(missing) > 0 {
-				return fmt.Errorf("not set: %s (see ent env ls)", strings.Join(missing, ", "))
+				return notSetError(missing)
 			}
 			return nil
 		},
 	}
 	cmd.AddCommand(ls, set, rm)
 	return cmd
+}
+
+func notSetError(keys []string) error {
+	verb := "is"
+	if len(keys) > 1 {
+		verb = "are"
+	}
+	return fmt.Errorf("%s %s not set, so nothing to remove: ent env ls lists the variables you have", strings.Join(keys, ", "), verb)
 }
 
 func firstNonEmpty(values ...string) string {
