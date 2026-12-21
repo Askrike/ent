@@ -10,6 +10,12 @@ describe('timeUntil', () => {
     assert.equal(timeUntil('2026-12-13T02:42:00Z', now), 'now')
     assert.equal(timeUntil('2026-12-13T02:43:30Z', now), 'in a minute')
   })
+
+  it('counts a part minute as a whole one, so a reminder set for 10 minutes reads in 10m', () => {
+    assert.equal(timeUntil('2026-12-13T02:52:30Z', now), 'in 10m')
+    assert.equal(timeUntil('2026-12-13T02:53:00Z', now), 'in 10m')
+    assert.equal(timeUntil('2026-12-13T02:44:30Z', now), 'in 2m')
+  })
 })
 
 describe('asSentence', () => {
