@@ -33,7 +33,11 @@ const finderSource = `(sel, reveal) => {
   }
   if (!el) return null;
   const before = el.getBoundingClientRect();
-  const inView = before.top >= 0 && before.left >= 0 && before.bottom <= innerHeight && before.right <= innerWidth;
+  const onTop = (rect) => {
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return !hit || el.contains(hit) || hit.contains(el);
+  };
+  const inView = before.top >= 0 && before.left >= 0 && before.bottom <= innerHeight && before.right <= innerWidth && onTop(before);
   if (!inView && reveal) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const r = el.getBoundingClientRect();
   window.__redrawLast = el;
