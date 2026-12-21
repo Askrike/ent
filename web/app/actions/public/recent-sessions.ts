@@ -64,6 +64,12 @@ export async function refreshSessions(signal?: AbortSignal) {
 }
 
 const sidebarShown = 8
+const sidebarInboxShown = 5
+
+export function capSidebarInbox<T>(entries: T[], keep: (entry: T) => boolean) {
+  let shown = entries.filter((entry, index) => index < sidebarInboxShown || keep(entry))
+  return { shown, hidden: entries.length - shown.length }
+}
 
 export function sidebarRecent(list: ClaudeSession[], currentPath: string) {
   let ordered = sortByRecentlyOpened(

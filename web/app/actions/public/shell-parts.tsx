@@ -12,7 +12,7 @@ import { ConfirmDialog, dismissOnOutside } from './ui.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
-import { publishSessions, sidebarRecent } from './recent-sessions.ts'
+import { capSidebarInbox, publishSessions, sidebarRecent } from './recent-sessions.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { followAllSessions } from './all-sessions.ts'
@@ -341,6 +341,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     let changed = withSessionChanges(sessions, fetchedAt)
     let { entries, attention } = inboxEntries(changed, current)
     let recent = showingCache ? [] : sidebarRecent(changed, current)
+    let capped = capSidebarInbox(entries, (entry) => entry.urgency === stateRank.waiting || entry.shown.some((session) => isSessionPath(session, current)))
     if (typeof document !== 'undefined')
       handle.queueTask(() => {
         setTitlePart('count', attention > 0 ? `(${attention})` : '')
@@ -351,7 +352,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         {entries.length > 0 && <h2 class="working-heading">Needs you</h2>}
         {sessionsKnown && entries.length === 0 && recent.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
         <ul class="working-list" aria-label="Sessions that need you">
-          {entries.map(({ family, children }) => {
+          {capped.shown.map(({ family, children }) => {
             let key = familyKey(family.root)
             let holdsCurrent = children.some((child) => isSessionPath(child, current))
             let open = openFamilies.has(key) || (holdsCurrent && !showingCache)
@@ -372,6 +373,11 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             )
           })}
         </ul>
+        {capped.hidden > 0 && (
+          <a class="working-more" href="/sessions">
+            {capped.hidden} more
+          </a>
+        )}
         {recent.length > 0 && (
           <>
             <h2 class="working-heading">Recent</h2>

@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { sidebarRecent } from './recent-sessions.ts'
+import { capSidebarInbox, sidebarRecent } from './recent-sessions.ts'
 import type { ClaudeSession } from './types.ts'
 
 function session(id: string, fields: Partial<ClaudeSession> = {}): ClaudeSession {
@@ -38,5 +38,18 @@ describe('sidebarRecent', () => {
   it('shows at most eight', () => {
     let list = Array.from({ length: 12 }, (_, index) => session(`s${index}`))
     assert.equal(sidebarRecent(list, '/sessions').length, 8)
+  })
+})
+
+describe('capSidebarInbox', () => {
+  it('shows five entries and counts the rest, keeping any that must stay in view', () => {
+    let entries = ['a', 'b', 'c', 'd', 'e', 'f', 'waiting', 'h', 'open']
+    let { shown, hidden } = capSidebarInbox(entries, (entry) => entry === 'waiting' || entry === 'open')
+    assert.deepEqual(shown, ['a', 'b', 'c', 'd', 'e', 'waiting', 'open'])
+    assert.equal(hidden, 2)
+  })
+
+  it('hides nothing when everything fits', () => {
+    assert.deepEqual(capSidebarInbox(['a', 'b'], () => false), { shown: ['a', 'b'], hidden: 0 })
   })
 })
