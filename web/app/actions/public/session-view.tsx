@@ -59,6 +59,7 @@ import type { AppRequest, AppsList, ClaudeSession, Message, Origin, Routine, San
 import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
+import { leaveDocument } from './quiet-back.ts'
 
 const bottomSlack = 96
 const headerScrollDepth = 140
@@ -214,7 +215,7 @@ export const SessionView = clientEntry(
       if (!next || next === followed) return
       followed = next
       toast.success('Claude moved to a new session', 'Following it here.')
-      location.assign(`/sandboxes/${encodeURIComponent(currentSandboxName())}/sessions/${encodeURIComponent(next)}`)
+      leaveDocument(`/sandboxes/${encodeURIComponent(currentSandboxName())}/sessions/${encodeURIComponent(next)}`)
     }
 
     function isAtBottom() {
@@ -661,7 +662,7 @@ export const SessionView = clientEntry(
       let neverStarted = action === 'archive' && Boolean(session.starting) && !session.lastPrompt && !session.lastMessage && log.events.length === 0
       let ok = await runSessionAction(session, action)
       if (ok && action === 'delete') {
-        location.href = '/sessions'
+        leaveDocument('/sessions')
         return
       }
       if (ok && neverStarted) {

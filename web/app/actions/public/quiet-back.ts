@@ -3,6 +3,7 @@ const quietTraversal = { quietTraversal: true }
 let pendingQuietBacks = 0
 let quietPopActive = false
 let afterQuietBacks: (() => void)[] = []
+let leavingDocument = false
 
 function settleQuietBack() {
   pendingQuietBacks = Math.max(0, pendingQuietBacks - 1)
@@ -24,6 +25,9 @@ export function installQuietTraversals() {
     },
     { capture: true },
   )
+  window.addEventListener('pageshow', () => {
+    leavingDocument = false
+  })
   window.addEventListener(
     'popstate',
     () => {
@@ -33,7 +37,13 @@ export function installQuietTraversals() {
   )
 }
 
+export function leaveDocument(href: string) {
+  leavingDocument = true
+  location.assign(href)
+}
+
 export function quietBack() {
+  if (leavingDocument) return
   pendingQuietBacks++
   if (window.navigation?.canGoBack) window.navigation.back({ info: quietTraversal })
   else history.back()

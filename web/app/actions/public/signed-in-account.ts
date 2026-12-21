@@ -1,6 +1,7 @@
 import { api, holdRequestsWhileLeaving } from './api.ts'
 import { closeLiveEvents } from './live.ts'
 import { disablePush } from './push-notifications.ts'
+import { leaveDocument } from './quiet-back.ts'
 
 const accountKey = 'ent-account'
 const signedOutKey = 'ent-signed-out'
@@ -70,7 +71,7 @@ export async function signOutThisDevice() {
     await api('/api/v1/auth/logout', { method: 'POST' })
   } catch {}
   tellOtherTabsSignedOut()
-  location.href = '/login'
+  leaveDocument('/login')
 }
 
 export function tellOtherTabsSignedOut() {
@@ -84,6 +85,6 @@ export function followSignOutInOtherTabs(userId: string | undefined) {
   window.addEventListener('storage', (event) => {
     if (event.key !== signedOutKey || !event.newValue) return
     stopTalkingToTheServer()
-    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
+    leaveDocument(`/login?next=${encodeURIComponent(location.pathname + location.search)}`)
   })
 }

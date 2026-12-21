@@ -9,6 +9,7 @@ import { Markdown } from './session-markdown.tsx'
 import { showToast } from './toast.ts'
 import type { ExtensionPage, PageAction, PageActionResult, PageChoice, PageField, PageSection, PageStat, PageTable } from './types.ts'
 import { ConfirmDialog, Dialog, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
+import { leaveDocument } from './quiet-back.ts'
 
 type Pressed = { section: number; action: PageAction; form: HTMLFormElement | null }
 
@@ -141,7 +142,7 @@ export function PageSections(handle: Handle<{ page: ExtensionPage; target: PageT
       let result = await api<PageActionResult>(pageActionPath(handle.props.target, pressed.action.id), { method: 'POST', body: { values } })
       if (result?.open) {
         leaving = true
-        location.assign(result.open)
+        leaveDocument(result.open)
         return
       }
       if (result?.message) showToast(toastTone(result.tone), result.message)

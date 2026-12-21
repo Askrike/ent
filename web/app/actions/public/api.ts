@@ -1,5 +1,6 @@
 import { sameOriginPath } from './page-format.ts'
 import { showToast } from './toast.ts'
+import { leaveDocument } from './quiet-back.ts'
 
 export const startRefusedCode = 'start_refused'
 
@@ -55,7 +56,7 @@ export async function api<T = unknown>(
   }
   if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
     leavingSignedOut = true
-    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`
+    leaveDocument(`/login?next=${encodeURIComponent(location.pathname + location.search)}`)
     throw new ApiError(401, 'Your session expired. Sign in again.')
   }
   let text = await response.text()

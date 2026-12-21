@@ -22,6 +22,7 @@ import { signOutBody, signOutThisDevice, stopTalkingToTheServer, tellOtherTabsSi
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
+import { leaveDocument } from './quiet-back.ts'
 
 const slowAfterMs = 300
 
@@ -1570,7 +1571,7 @@ export const SettingsView = clientEntry(
                           stopTalkingToTheServer()
                           await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
                           tellOtherTabsSignedOut()
-                          location.href = '/login'
+                          leaveDocument('/login')
                         },
                       }
                       handle.update()

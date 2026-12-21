@@ -13,6 +13,7 @@ import { accountDefaultModel, modelChoice, modelOptions } from './session-models
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
 import { Dialog, ErrorText, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
 import { acpEnabled } from './engine.tsx'
+import { leaveDocument } from './quiet-back.ts'
 
 const home = '~'
 const otherFolder = '\u0000other'
@@ -504,7 +505,7 @@ export function NewSessionComposer(
       attachments.clear()
       remember(sandboxId, folder.trim() || home, model)
       handle.update()
-      window.location.assign(sessionHref(created))
+      leaveDocument(sessionHref(created))
       return
     } catch (caught) {
       if (handle.signal.aborted) return

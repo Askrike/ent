@@ -13,6 +13,7 @@ import { PageSections } from './page-sections.tsx'
 import type { AdminPanel, AdminUser, AdminUserDetail, ExtensionPage, PageRef } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
 import { QuotaFields, quotaSummary, readQuota } from './users-view.tsx'
+import { leaveDocument } from './quiet-back.ts'
 
 function PersonPage(handle: Handle<{ userId: string; page: PageRef }>) {
   let loaded: ExtensionPage | null = null
@@ -197,7 +198,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
     try {
       await api(`/api/v1/admin/users/${encodeURIComponent(detail.id)}`, { method: 'DELETE', body: { confirm: confirmLogin } })
       toast.success(`Deleted ${detail.login}`)
-      location.assign('/users')
+      leaveDocument('/users')
       return
     } catch (caught) {
       error = errorMessage(caught)

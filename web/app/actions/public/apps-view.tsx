@@ -34,6 +34,7 @@ import { slackCardShown, slackMatches } from './slack-format.ts'
 import { toast } from './toast.ts'
 import type { App, AppConnection, AppRequest, AppsList, Sandbox, SlackStatus, PageRef } from './types.ts'
 import { ConfirmDialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
+import { leaveDocument } from './quiet-back.ts'
 
 
 function addPanel(appId: string) {
@@ -167,7 +168,7 @@ export const AppsView = clientEntry(
         return
       }
       if (takesPersonalKey(app)) return saveKey(app, form, name)
-      location.assign(authorizeHref(app.id, { account: name, request: requestFor(app, name), returnTo: settingsReturn(app.id) }))
+      leaveDocument(authorizeHref(app.id, { account: name, request: requestFor(app, name), returnTo: settingsReturn(app.id) }))
     }
 
     async function confirm() {
