@@ -117,6 +117,30 @@ function writeDismissed(ids: Set<string>) {
   } catch {}
 }
 
+function unsentKey(sessionId: string) {
+  return `ent-unsent:${sessionId}`
+}
+
+function readUnsent(sessionId: string): LocalSend[] {
+  try {
+    let saved: unknown = JSON.parse(sessionStorage.getItem(unsentKey(sessionId)) ?? '[]')
+    if (!Array.isArray(saved)) return []
+    return saved.filter((local): local is LocalSend => typeof local?.key === 'string' && typeof local?.text === 'string' && typeof local?.failed === 'string')
+  } catch {
+    return []
+  }
+}
+
+function writeUnsent(sessionId: string, locals: LocalSend[]) {
+  let unsent = locals.filter((local) => local.failed).map(({ key, text, failed, seenBefore }) => ({ key, text, failed, seenBefore }))
+  let json = JSON.stringify(unsent)
+  try {
+    if (unsent.length > 0) {
+      if (sessionStorage.getItem(unsentKey(sessionId)) !== json) sessionStorage.setItem(unsentKey(sessionId), json)
+    } else sessionStorage.removeItem(unsentKey(sessionId))
+  } catch {}
+}
+
 export const SessionView = clientEntry(
   import.meta.url,
   function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState; access?: 'view' | 'use'; owner?: string; messages?: Message[] }>) {
@@ -505,7 +529,7 @@ export const SessionView = clientEntry(
       setImageBase(sandboxId, sessionId)
       log = recentTranscript(connectedTo)
       expanded = new Set()
-      locals = []
+      locals = readUnsent(sessionId)
       sendingKeys = new Set()
       pressed = new Map()
       pausedLocally = false
@@ -964,6 +988,7 @@ export const SessionView = clientEntry(
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
+      if (connectedTo === `${sandboxId}/${session.id}`) writeUnsent(session.id, locals)
       for (let message of outgoing) rememberSentBubble(message.text)
       let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
       let turnShown = !backlogLoaded || log.state.turnOpen || handingOver
