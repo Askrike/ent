@@ -71,7 +71,7 @@ export function streamSessionEvents(
       if (source?.readyState !== EventSource.CLOSED) return
       source = null
       attempts++
-      retry = setTimeout(open, Math.min(15_000, 1000 * 2 ** Math.min(attempts, 4)))
+      retry = setTimeout(open, Math.min(5_000, 1000 * 2 ** Math.min(attempts, 3)))
     })
   }
 
@@ -92,10 +92,18 @@ export function streamSessionEvents(
     reconnectNow()
   }
 
+  function reconnectWhenShown() {
+    if (document.visibilityState !== 'visible') return
+    if (source) reconnectIfSilent()
+    else reconnectNow()
+  }
+
   let silenceCheck = setInterval(reconnectIfSilent, silenceCheckMs)
   window.addEventListener('online', reconnectNow)
+  document.addEventListener('visibilitychange', reconnectWhenShown)
   signal.addEventListener('abort', () => {
     window.removeEventListener('online', reconnectNow)
+    document.removeEventListener('visibilitychange', reconnectWhenShown)
     clearInterval(silenceCheck)
     clearTimeout(retry)
     source?.close()
