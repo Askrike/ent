@@ -530,7 +530,7 @@ impl Store {
     }
 
     pub fn record_stats(&mut self, id: String, stats: crate::api::Stats) {
-        let boot = self.sandbox(&id).and_then(|s| s.started_at.clone());
+        let boot = self.any_sandbox(&id).and_then(|s| s.started_at.clone());
         if self.stats_boot.get(&id).is_some_and(|known| *known != boot) {
             self.usage.remove(&id);
         }
@@ -546,12 +546,12 @@ impl Store {
         let requests: Vec<(String, i64)> = ids
             .into_iter()
             .map(|id| {
-                let same_boot = self.sandbox(&id).is_some_and(|sandbox| self.stats_from_this_boot(sandbox));
+                let same_boot = self.any_sandbox(&id).is_some_and(|sandbox| self.stats_from_this_boot(sandbox));
                 let from = self.usage.get(&id).filter(|_| same_boot).and_then(|u| u.last()).map(|s| s.t).unwrap_or(now - USAGE_SECONDS);
                 (id, from as i64)
             })
             .collect();
-        let boots: std::collections::HashMap<String, Option<String>> = requests.iter().map(|(id, _)| (id.clone(), self.sandbox(id).and_then(|s| s.started_at.clone()))).collect();
+        let boots: std::collections::HashMap<String, Option<String>> = requests.iter().map(|(id, _)| (id.clone(), self.any_sandbox(id).and_then(|s| s.started_at.clone()))).collect();
         let task = self.call(cx, move |c| {
             Ok(std::thread::scope(|scope| {
                 let handles: Vec<_> = requests
@@ -565,7 +565,7 @@ impl Store {
             let results = task.await.unwrap_or_default();
             this.update(cx, |this, cx| {
                 for (id, stats) in results {
-                    let boot = this.sandbox(&id).and_then(|s| s.started_at.clone());
+                    let boot = this.any_sandbox(&id).and_then(|s| s.started_at.clone());
                     if boots.get(&id) != Some(&boot) {
                         continue;
                     }
@@ -1685,6 +1685,21 @@ pub fn preview_link_at(link: &str, target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn running(id: &str, started_at: &str) -> Sandbox {
+        Sandbox { id: id.into(), name: id.into(), state: "running".into(), started_at: Some(started_at.into()), ..Default::default() }
+    }
+
+    #[test]
+    fn keeps_the_usage_of_a_shared_sandbox_from_its_current_boot() {
+        let mut store = Store::new(Snapshot::default());
+        let shared = running("sb-shared", "2026-12-21T01:00:00Z");
+        store.shared_sandboxes.push(shared.clone());
+        store.record_stats(shared.id.clone(), crate::api::Stats::default());
+        assert!(store.stats_from_this_boot(&shared));
+        let restarted = running("sb-shared", "2026-12-21T02:00:00Z");
+        assert!(!store.stats_from_this_boot(&restarted));
+    }
 
     #[test]
     fn remembers_the_default_session_model_until_settings_load() {
