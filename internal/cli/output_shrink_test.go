@@ -42,7 +42,7 @@ func TestTruncateCellKeepsStylesWhereTheyWere(t *testing.T) {
 	}
 }
 
-func TestShrinkColumnsLetsTheLastColumnGiveWayWhenTheOthersCannot(t *testing.T) {
+func TestShrinkColumnsLetsTheLastColumnGiveWayOnlyWhenThatMakesTheTableFit(t *testing.T) {
 	widths := []int{16, 7, 16, 14, 6, 16}
 	shrinkColumns(widths, 80)
 	if widths[5] != 6 || widths[2] != 16 {
@@ -50,7 +50,7 @@ func TestShrinkColumnsLetsTheLastColumnGiveWayWhenTheOthersCannot(t *testing.T) 
 	}
 	widths = []int{40, 7, 30}
 	shrinkColumns(widths, 50)
-	if widths[2] != narrowestLastColumn {
-		t.Fatalf("shrank the last column below its narrowest width: %v", widths)
+	if widths[2] != narrowestShrunkColumn {
+		t.Fatalf("cut the last column of a table that cannot fit anyway: %v", widths)
 	}
 }
