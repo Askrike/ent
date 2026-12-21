@@ -5,6 +5,7 @@ import { installPendingNavLinks } from './nav-pending.ts'
 import { installQuietTraversals } from './quiet-back.ts'
 import { installRouteAnnouncer } from './route-announcer.ts'
 import { installRowLinks } from './row-links.ts'
+import { replayEarlyClicks } from './early-clicks.ts'
 import { universalZone } from './routine-format.ts'
 import { followSignOutInOtherTabs, forgetOtherAccounts } from './signed-in-account.ts'
 
@@ -35,6 +36,8 @@ const app = run({
 app.addEventListener('error', (event) => {
   console.error('Component error:', event.error)
 })
+
+app.ready().then(replayEarlyClicks, replayEarlyClicks)
 
 let navigationApi = (window as { navigation?: EventTarget & { transition: unknown; reload(options: { info: unknown }): unknown } }).navigation
 let slowNavigationTimer: ReturnType<typeof setTimeout> | undefined

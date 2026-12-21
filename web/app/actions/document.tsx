@@ -1,3 +1,4 @@
+import { unsafeHTML } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
@@ -7,6 +8,7 @@ import { SessionSwitcher } from './public/session-switcher.tsx'
 import { InboxBadge, NavMore, inboxEntries, NewSessionButton, SessionMenu, SidebarResizer, WorkingSessions } from './public/shell-parts.tsx'
 import { Toaster } from './public/toaster.tsx'
 import { defaultSidebarWidth } from './public/sidebar-width.ts'
+import { holdEarlyClicksScript } from './public/early-clicks.ts'
 import { PublicPageLinks } from './public/public-page-view.tsx'
 import type { ClaudeSession, PageRef, Status } from './public/types.ts'
 
@@ -43,6 +45,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <link rel="stylesheet" href={assets.xtermStylesheetHref} />
           <link rel="stylesheet" href={assets.stylesheetHref} />
           <link rel="expect" href="#content-end" {...renderBlocking} />
+          <script innerHTML={unsafeHTML(holdEarlyClicksScript)} />
           <ImportMap value={importMap} />
           {preloads.map((preloadHref) => (
             <link key={preloadHref} rel="modulepreload" href={preloadHref} />
