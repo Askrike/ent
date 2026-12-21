@@ -396,8 +396,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
         }
         if (insideKeyboardCapture(event.target) || optionTypesCharacter(event)) return
         if (matchesCommandShortcut(event, sessionSwitcherShortcut)) {
-          if (!paletteOpen && otherDialogOpen(dialog)) return
           event.preventDefault()
+          if (!paletteOpen && otherDialogOpen(dialog)) return
           event.stopPropagation()
           if (paletteOpen) moveSelection(1)
           else openPalette()
