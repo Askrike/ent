@@ -57,6 +57,8 @@ export const settingsRevealEvent = 'settings-reveal'
 
 export const settingsFilterEvent = 'settings-filter'
 
+export const settingsAppsQueryEvent = 'settings-apps-query'
+
 function pinSection(target: HTMLElement | null) {
   if (target) window.dispatchEvent(new CustomEvent(settingsRevealEvent, { detail: target.id }))
 }
@@ -110,6 +112,10 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
   }
 
   function refilter() {
+    if (handle.props.current === 'apps' && query !== filteredQuery) {
+      filteredQuery = query
+      window.dispatchEvent(new CustomEvent(settingsAppsQueryEvent, { detail: query }))
+    }
     if (!onGeneral()) return
     let shown = filterGeneralSections(query, matches())
     if (query !== filteredQuery) {
@@ -164,7 +170,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
     let wanted = normalizeQuery(query)
     let found = matches()
     let elsewhere = otherMatches()
-    let nothing = wanted && elsewhere.length === 0 && (onGeneral() ? shownCards === 0 : found.length === 0)
+    let nothing = wanted && handle.props.current !== 'apps' && elsewhere.length === 0 && (onGeneral() ? shownCards === 0 : found.length === 0)
     return (
       <div class="settings-search" role="search">
         <label class="filter-search">

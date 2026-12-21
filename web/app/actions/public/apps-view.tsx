@@ -27,6 +27,7 @@ import {
 import type { AppGroup } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { settingsAppsQueryEvent } from './settings-search.tsx'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { SlackCard } from './slack-card.tsx'
 import { slackCardShown, slackMatches } from './slack-format.ts'
@@ -83,6 +84,14 @@ export const AppsView = clientEntry(
     }
 
     handle.queueTask(() => {
+      window.addEventListener(
+        settingsAppsQueryEvent,
+        (event) => {
+          query = String((event as CustomEvent<string>).detail ?? '')
+          handle.update()
+        },
+        { signal: handle.signal },
+      )
       subscribe((event) => {
         if (event.type === 'apps' || event.type === 'resync') reload()
         if (event.type === 'app_request' && request && event.appRequest.id === request.id) {
@@ -490,27 +499,6 @@ export const AppsView = clientEntry(
           <SettingsTabs current="apps" admin={handle.props.admin} pages={handle.props.pages} />
           <div class="page-header settings-intro apps-intro">
             <p class="page-subtitle">Apps Claude can use in your sandboxes. Connect one here, or Claude asks you in the chat when a task needs it. Sign-ins stay encrypted on your ent server and Claude never sees them.</p>
-            <label class="session-search apps-search">
-              <Icon name="search" size={14} />
-              <input
-                type="search"
-                placeholder="Search apps"
-                aria-label="Search apps"
-                value={query}
-                mix={[
-                  on('input', (event) => {
-                    query = event.currentTarget.value
-                    handle.update()
-                  }),
-                  on('keydown', (event) => {
-                    if (event.key !== 'Escape') return
-                    query = ''
-                    event.currentTarget.value = ''
-                    handle.update()
-                  }),
-                ]}
-              />
-            </label>
           </div>
           {RequestBanner()}
           {CategoryChips(everyGroup, allGroups)}
