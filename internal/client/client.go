@@ -225,7 +225,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		failure := unreachable(ctx, c.URL, err)
+		failure := Unreachable(ctx, c.URL, err)
 		if lost, ok := failure.(*UnreachableError); ok {
 			lost.MaybeDone = requestMayHaveArrived(method, err)
 		}
@@ -686,6 +686,9 @@ func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 				return nil, err
 			}
 		}
+		if resp == nil {
+			return nil, Unreachable(ctx, c.URL, err)
+		}
 		return nil, err
 	}
 	return tunnel.WSConn(context.Background(), ws), nil
@@ -831,7 +834,7 @@ func unreachableCause(err error) string {
 	return err.Error()
 }
 
-func unreachable(ctx context.Context, base string, err error) error {
+func Unreachable(ctx context.Context, base string, err error) error {
 	if ctx.Err() != nil {
 		return err
 	}
@@ -851,7 +854,7 @@ func (c *Client) raw(ctx context.Context, method, path string, body io.Reader) (
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, unreachable(ctx, c.URL, err)
+		return nil, Unreachable(ctx, c.URL, err)
 	}
 	if resp.StatusCode >= 300 {
 		defer resp.Body.Close()

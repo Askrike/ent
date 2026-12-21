@@ -226,3 +226,17 @@ func TestAWriteCutOffMidAnswerSaysItMayHaveHappened(t *testing.T) {
 		t.Fatalf("refused post err = %v", err)
 	}
 }
+
+func TestConnectingToAnUnreachableServerIsExplainedInPlainWords(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "http://" + listener.Addr().String()
+	listener.Close()
+	c, _ := New(Config{URL: address, Token: "ent_test"})
+	_, err = c.connectOnce(context.Background(), "web")
+	if want := "could not reach " + address + " (nothing answered there)"; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("err = %v, want it to start with %q", err, want)
+	}
+}

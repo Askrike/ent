@@ -129,7 +129,7 @@ func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, erro
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, client.Unreachable(ctx, serverOrigin(url), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
