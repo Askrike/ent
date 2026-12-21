@@ -444,10 +444,18 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	}
 	code, err := runRemote(ctx, c, sandbox, ex, false)
 	if err == nil && code == 0 {
-		success("session %s is running in %s", bold(id[:8]), bold(sandbox))
-		fmt.Printf("\n  %s  %s\n", cyan(backInCommand(sandbox, id)), dim("attach to it"))
+		output(backgroundSession{ID: id, Sandbox: sandbox, Running: true}, func() {
+			success("session %s is running in %s", bold(id[:8]), bold(sandbox))
+			fmt.Printf("\n  %s  %s\n", cyan(backInCommand(sandbox, id)), dim("attach to it"))
+		})
 	}
 	return exitWith(code, err)
+}
+
+type backgroundSession struct {
+	ID      string `json:"id"`
+	Sandbox string `json:"sandbox"`
+	Running bool   `json:"running"`
 }
 
 func startSession(ctx context.Context, c *client.Client, sandbox, cwd string, req claudeRequest) error {
@@ -482,12 +490,14 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 		}
 		s.Tmux = ""
 		if req.background {
-			success("session %s is running in %s again", bold(s.ID[:8]), bold(sandbox))
-			return nil
+			return output(backgroundSession{ID: s.ID, Sandbox: sandbox, Running: true}, func() {
+				success("session %s is running in %s again", bold(s.ID[:8]), bold(sandbox))
+			})
 		}
 	} else if req.background {
-		success("session %s is already running in %s", bold(s.ID[:8]), bold(sandbox))
-		return nil
+		return output(backgroundSession{ID: s.ID, Sandbox: sandbox, Running: true}, func() {
+			success("session %s is already running in %s", bold(s.ID[:8]), bold(sandbox))
+		})
 	} else if len(req.args) > 0 {
 		info("that session is already running, so you're attached as it is; %s was not passed on", strings.Join(req.args, " "))
 	}

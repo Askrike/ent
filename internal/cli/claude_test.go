@@ -6,6 +6,7 @@ import (
 	"github.com/Askrike/ent/internal/claudelive"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"reflect"
 	"slices"
@@ -307,5 +308,24 @@ func TestCheckModelCatchesTyposBeforeStartingClaude(t *testing.T) {
 	}
 	if err := checkClaudeModels(parseClaudeArgs([]string{"--model=fable", "--subagent-model", "gpt-5", "hi"})); err == nil || !strings.HasPrefix(err.Error(), `--subagent-model "gpt-5"`) {
 		t.Errorf("subagent typo = %v", err)
+	}
+}
+
+func TestBackgroundSessionIsJSONWhenPiped(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = write
+	err = openSession(context.Background(), nil, api.ClaudeSession{ID: "3f9a12345678", SandboxName: "web", Running: true}, claudeRequest{background: true})
+	os.Stdout = stdout
+	write.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got backgroundSession
+	if err := json.NewDecoder(read).Decode(&got); err != nil || got.ID != "3f9a12345678" || got.Sandbox != "web" || !got.Running {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }
