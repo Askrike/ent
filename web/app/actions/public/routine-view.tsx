@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { ApiError, api, errorMessage, failureMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
+import { guardUnsavedChanges } from './leave-guard.ts'
 import { subscribe, upsert } from './live.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { copyDraft, draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
@@ -330,6 +331,7 @@ export const RoutineView = clientEntry(
         if (url) revealed.set(trigger.id, url)
       }
       handle.update()
+      guardUnsavedChanges(() => dirty(), 'Leave without saving? Your changes to this routine will be lost.', handle.signal)
       subscribe((event) => {
         if (event.type === 'run' && event.run.routineId === routine.id) runs = upsert(runs, event.run, newestFirst)
         else if (event.type === 'routine' && event.routine.id === routine.id) adopt(event.routine)
