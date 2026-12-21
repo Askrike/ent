@@ -22,6 +22,23 @@ describe('powerSandbox toasts', () => {
       ['Starting api…', 'Starting web…'],
     )
   })
+
+  it('shows one toast with the billing link when a start is refused, not a second one under it', async () => {
+    let sandbox = { id: 'sb6', name: 'first' } as Sandbox
+    let refusal = { error: 'Your free credit is used up. Choose a plan to keep going.', code: 'start_refused', link: { href: '/settings/x/billing/billing', label: 'Open billing' } }
+    globalThis.fetch = (async () => new Response(JSON.stringify(refusal), { status: 403 })) as typeof fetch
+    let shown: Toast[] = []
+    let controller = new AbortController()
+    watchToasts((toasts) => (shown = toasts), controller.signal)
+    let before = shown.length
+    await powerSandbox(sandbox, 'start')
+    controller.abort()
+    let added = shown.slice(before)
+    assert.deepEqual(
+      added.map((toast) => [toast.title, toast.detail, toast.link?.label]),
+      [['Could not start first', 'Your free credit is used up. Choose a plan to keep going.', 'Open billing']],
+    )
+  })
 })
 
 describe('stillListed', () => {

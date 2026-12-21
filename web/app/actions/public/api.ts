@@ -80,7 +80,7 @@ export async function api<T = unknown>(
     let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     let link = data && typeof data === 'object' && 'link' in data && isServerLink(data.link) ? data.link : undefined
     if (code === startRefusedCode && !options.refusalShownInline) {
-      showToast('error', "This sandbox can't start", message, link && toastLink(link), 15000)
+      showToast('error', "This sandbox can't start", message, link && toastLink(link), refusalToastMs)
     }
     throw new ApiError(response.status, message, fits, code, link)
   }
@@ -96,7 +96,9 @@ function isServerLink(value: unknown): value is ServerLink {
   return Boolean(value) && typeof value === 'object' && typeof (value as ServerLink).href === 'string' && typeof (value as ServerLink).label === 'string'
 }
 
-function toastLink(link: ServerLink) {
+export const refusalToastMs = 15000
+
+export function toastLink(link: ServerLink) {
   let local = typeof location === 'undefined' ? null : sameOriginPath(link.href, location.origin)
   return local ? { href: local, label: link.label } : { href: link.href, label: link.label, document: true }
 }

@@ -1,8 +1,8 @@
-import { api, errorMessage } from './api.ts'
+import { api, errorLink, errorMessage, refusalToastMs, toastLink } from './api.ts'
 import { withRoomAdvice } from './capacity.ts'
 import { asSentence } from './format.ts'
 import { subscribe } from './live.ts'
-import { dismissToast, toast } from './toast.ts'
+import { dismissToast, showToast, toast } from './toast.ts'
 import type { Sandbox, SandboxState } from './types.ts'
 
 export type PowerAction = 'start' | 'stop' | 'restart'
@@ -57,12 +57,15 @@ function dismissPowerToastWhenSettled(sandbox: Sandbox, action: PowerAction, toa
 
 export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
   try {
-    let updated = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/${action}`, { method: 'POST' })
+    let updated = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/${action}`, { method: 'POST', refusalShownInline: true })
     let toastId = replacePowerToast(sandbox.id, () => toast.info(`${actionLabels[action]} ${sandbox.name}…`))
     dismissPowerToastWhenSettled(sandbox, action, toastId)
     return updated
   } catch (error) {
-    replacePowerToast(sandbox.id, () => toast.error(`Could not ${action} ${sandbox.name}`, asSentence(withRoomAdvice(errorMessage(error)))))
+    let link = errorLink(error)
+    replacePowerToast(sandbox.id, () =>
+      showToast('error', `Could not ${action} ${sandbox.name}`, asSentence(withRoomAdvice(errorMessage(error))), link && toastLink(link), link && refusalToastMs),
+    )
     return null
   }
 }

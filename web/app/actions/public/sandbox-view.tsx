@@ -1231,7 +1231,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
             pending = true
             handle.update()
             try {
-              let forked = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/fork`, { method: 'POST', body: name ? { name } : {} })
+              let forked = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/fork`, { method: 'POST', body: name ? { name } : {}, refusalShownInline: true })
               toast.success(`Forking ${sandbox.name} into ${forked.name}`)
               navigate(sandboxHref(forked))
               return
