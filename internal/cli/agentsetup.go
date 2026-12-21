@@ -71,7 +71,7 @@ func setUpAgents() ([]agentSetupResult, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var results []agentSetupResult
+	results := []agentSetupResult{}
 	skillDirs := map[string]bool{}
 	for _, h := range agentHarnesses {
 		if info, err := os.Stat(expandHome(home, h.detect)); err != nil || !info.IsDir() {
@@ -93,7 +93,7 @@ func setUpAgents() ([]agentSetupResult, []string, error) {
 		results = append(results, result)
 		skillDirs[expandHome(home, h.skillsDir)] = true
 	}
-	dirs := slices.Sorted(maps.Keys(skillDirs))
+	dirs := append([]string{}, slices.Sorted(maps.Keys(skillDirs))...)
 	for _, d := range dirs {
 		if err := writeSkills(d); err != nil {
 			return results, dirs, err
