@@ -522,7 +522,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   class="switcher-list"
                   id="switcher-list"
                   role="listbox"
-                  aria-label="Recently opened sessions"
+                  aria-label={listed.settingsFrom >= 0 ? 'Sessions and settings' : 'Recently opened sessions'}
                   mix={ref((node) => {
                     list = node
                   })}
