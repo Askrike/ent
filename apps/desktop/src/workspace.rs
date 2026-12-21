@@ -1220,6 +1220,7 @@ impl Workspace {
             Command::NextAttention => self.next_attention(window, cx),
             Command::OpenSession(a, b) => self.open_session(a, b, window, cx),
             Command::OpenSandbox(id) => self.navigate(Route::Sandbox(id), window, cx),
+            Command::OpenRoutine(id) => self.navigate(Route::Routine(id), window, cx),
             Command::StartSandbox(id) => self.store.update(cx, |store, cx| store.start_sandbox(id, cx)),
             Command::StopSandbox(id) => self.confirm_power(id, false, window, cx),
             Command::RenameSandbox(id) => self.open_rename(id, window, cx),

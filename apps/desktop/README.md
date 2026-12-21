@@ -74,7 +74,7 @@ apps/desktop/scripts/build.sh windows-check   # proves the Windows build compile
 apps/desktop/scripts/build.sh bench --events transcript.sse --copies 5
 ```
 
-`ent-desktop --open <page>` opens a page once the window is up, so a page can be looked at (for example with a screenshot of the window) without driving the app: `home`, `new-session`, `sandboxes`, `routines`, `templates`, `settings`, `settings:<card>` (a Settings search label, such as `Environment`), `sandbox:<id>` or `session:<sandbox id>/<session id>`.
+`ent-desktop --open <page>` opens a page once the window is up, so a page can be looked at (for example with a screenshot of the window) without driving the app: `home`, `new-session`, `sandboxes`, `routines`, `templates`, `settings`, `settings:<card>` (a Settings search label, such as `Environment`), `sandbox:<id>`, `routine:<id>` or `session:<sandbox id>/<session id>`.
 
 Linux needs `libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev pkg-config clang`. Builds use `CARGO_BUILD_JOBS=4` and `nice` so they share a machine politely.
 

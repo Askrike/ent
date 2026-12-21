@@ -36,6 +36,7 @@ pub enum Command {
     NextAttention,
     OpenSession(String, String),
     OpenSandbox(String),
+    OpenRoutine(String),
     StartSandbox(String),
     StopSandbox(String),
     RenameSandbox(String),
@@ -68,6 +69,7 @@ impl Command {
             ("settings", "") => Some(Self::Settings),
             ("settings", label) => Some(Self::OpenSetting(label.to_string())),
             ("sandbox", id) if !id.is_empty() => Some(Self::OpenSandbox(id.to_string())),
+            ("routine", id) if !id.is_empty() => Some(Self::OpenRoutine(id.to_string())),
             ("session", ids) => ids.split_once('/').filter(|(sandbox, session)| !sandbox.is_empty() && !session.is_empty()).map(|(sandbox, session)| Self::OpenSession(sandbox.to_string(), session.to_string())),
             _ => None,
         }
@@ -374,6 +376,8 @@ mod tests {
         assert_eq!(Command::from_open_flag("session:sb/s1"), Some(Command::OpenSession("sb".into(), "s1".into())));
         assert_eq!(Command::from_open_flag("session:sb"), None);
         assert_eq!(Command::from_open_flag("sandbox:"), None);
+        assert_eq!(Command::from_open_flag("routine:rt1"), Some(Command::OpenRoutine("rt1".into())));
+        assert_eq!(Command::from_open_flag("routine:"), None);
         assert_eq!(Command::from_open_flag("delete:sb"), None);
     }
 
