@@ -612,6 +612,9 @@ function focusComposer() {
   document.querySelector<HTMLTextAreaElement>('.transcript-dock textarea')?.focus({ preventScroll: true })
 }
 
+const emptyPromptRereads = 4
+const emptyPromptRereadMs = 400
+
 export function PromptBanner(
   handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
 ) {
@@ -627,6 +630,8 @@ export function PromptBanner(
   let typedField: HTMLInputElement | null = null
   let closeTimer: ReturnType<typeof setTimeout> | undefined
   let countdown: ReturnType<typeof setInterval> | undefined
+  let emptyReads = 0
+  let rereadTimer: ReturnType<typeof setTimeout> | undefined
   let slowTimer =
     typeof window === 'undefined'
       ? undefined
@@ -638,6 +643,7 @@ export function PromptBanner(
     clearTimeout(closeTimer)
     clearInterval(countdown)
     clearTimeout(slowTimer)
+    clearTimeout(rereadTimer)
   })
 
   function trackCountdown(next: SessionPrompt) {
@@ -654,6 +660,12 @@ export function PromptBanner(
       let next = await fetchPrompt(handle.props.target, signal)
       if (handle.signal.aborted) return
       let signature = promptSignature(next)
+      if (!signature && !prompt && !handle.props.tool && emptyReads < emptyPromptRereads) {
+        emptyReads++
+        clearTimeout(rereadTimer)
+        rereadTimer = setTimeout(() => load(), emptyPromptRereadMs)
+        return
+      }
       if (!signature && promptSignature(prompt)) {
         closed = true
         handle.props.onSettled?.()
