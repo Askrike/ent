@@ -122,9 +122,9 @@ func (s *Store) Routines(ctx context.Context, where string, args ...any) ([]Rout
 
 func (s *Store) UserRoutines(ctx context.Context, userID string) ([]RoutineRecord, error) {
 	if userID == "" {
-		return s.Routines(ctx, `ORDER BY r.created_at DESC`)
+		return s.Routines(ctx, `ORDER BY r.created_at DESC, r.rowid DESC`)
 	}
-	return s.Routines(ctx, `WHERE r.user_id = ? ORDER BY r.created_at DESC`, userID)
+	return s.Routines(ctx, `WHERE r.user_id = ? ORDER BY r.created_at DESC, r.rowid DESC`, userID)
 }
 
 func (s *Store) RoutineNameTaken(ctx context.Context, userID, name, exceptID string) (bool, error) {

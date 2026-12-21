@@ -443,7 +443,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '', t.permissions, t.limited FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '', t.permissions, t.limited FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC, t.rowid DESC`, userID)
 	if err != nil {
 		return nil, err
 	}

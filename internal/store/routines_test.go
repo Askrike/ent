@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -227,5 +228,30 @@ func TestDeliveredFirstMessageClearsTheStartingDetail(t *testing.T) {
 	saved, _ := st.Run(ctx, run.ID)
 	if saved.Status != api.RunRunning || saved.StateDetail != "" || saved.SessionID != "sess1" {
 		t.Fatalf("status %s detail %q session %q", saved.Status, saved.StateDetail, saved.SessionID)
+	}
+}
+
+func TestRoutinesCreatedInTheSameSecondListNewestFirst(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 21, 1, 54, 33, 0, time.UTC)
+	for _, id := range []string{"zeta", "alpha", "mid", "beta"} {
+		r := RoutineRecord{ID: id, UserID: "u1", Name: id, Prompt: "p", Status: api.RoutineActive, Action: api.ActionStart, Timezone: "UTC", CreatedBy: "user", CreatedAt: at}
+		if err := st.CreateRoutine(ctx, r, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 5 {
+		list, err := st.UserRoutines(ctx, "u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range list {
+			names = append(names, r.Name)
+		}
+		if strings.Join(names, ",") != "beta,mid,alpha,zeta" {
+			t.Fatalf("routines listed as %v", names)
+		}
 	}
 }
