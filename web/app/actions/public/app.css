@@ -5710,6 +5710,10 @@ html[data-terminal-docked] {
   animation-duration: 0s;
 }
 
+.transcript > .msg-user[data-sent] {
+  animation: none;
+}
+
 .transcript-page[data-quiet] > .transcript-bar {
   transition: none;
 }

@@ -77,6 +77,19 @@ const barHideDelayMs = 900
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
+const sentBubbleMemoryMs = 30_000
+const sentBubbles = new Map<string, number>()
+
+function rememberSentBubble(text: string) {
+  sentBubbles.set(text.trim(), Date.now())
+}
+
+function replacesSentBubble(text: string) {
+  let shownAt = sentBubbles.get(text.trim())
+  if (shownAt === undefined) return false
+  sentBubbles.delete(text.trim())
+  return Date.now() - shownAt < sentBubbleMemoryMs
+}
 
 function recentTranscript(key: string, log = recentTranscripts.get(key) ?? new EventLog()) {
   recentTranscripts.delete(key)
@@ -951,6 +964,7 @@ export const SessionView = clientEntry(
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending
+      for (let message of outgoing) rememberSentBubble(message.text)
       let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
       let turnShown = !backlogLoaded || log.state.turnOpen || handingOver
       let mailboxWaiting = waitingMessages(messages).length
@@ -1555,6 +1569,7 @@ function UserBubble(handle: Handle<{ text: string }>) {
 
 function UserMessage(handle: Handle<{ event: SessionEvent }>) {
   let showAll = false
+  let replacesBubble = handle.props.event.from?.kind !== 'session' && replacesSentBubble(handle.props.event.text ?? '')
   return () => {
     let { event } = handle.props
     let { text, files } = splitAttachments(event.text ?? '')
@@ -1562,7 +1577,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
     let clamped = long && !showAll
     let label = event.from?.kind === 'person' ? null : fromLabel(event.from)
     return (
-      <div class="msg-user" title={eventTime(event)} data-from={event.from?.kind}>
+      <div class="msg-user" title={eventTime(event)} data-from={event.from?.kind} data-sent={replacesBubble ? '' : undefined}>
         <div class="msg-user-stack">
           {label && (
             <span class="msg-user-from">
