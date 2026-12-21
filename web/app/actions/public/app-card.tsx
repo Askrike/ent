@@ -56,7 +56,7 @@ function SlackSteps(handle: Handle<{}>) {
     if (status) return <SlackCard status={status} sandboxes={sandboxes} inChat />
     if (error) return <ErrorText message={error} />
     return (
-      <span class="hint">
+      <span class="hint reveal-late">
         <Spinner size={12} /> Checking Slack on this server
       </span>
     )

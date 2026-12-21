@@ -217,7 +217,7 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
           toast.success(`Saved ${app.name}`)
         })}
       >
-        {takesClient(app) && <p class="hint">{app.name} needs an OAuth app of your own. Create one there with this redirect URL, then enter its client ID and secret.</p>}
+        {takesClient(app) && <p class="hint">{app.name} does not let ent register itself, so create an OAuth app there with this redirect URL and enter its client ID and secret below.</p>}
         {takesClient(app) && (
           <>
             {RedirectField(redirectUrl)}
