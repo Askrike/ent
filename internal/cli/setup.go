@@ -20,7 +20,7 @@ const githubConnectTimeout = 15 * time.Minute
 var promptReader = bufio.NewReader(os.Stdin)
 
 func readAnswer() (string, error) {
-	line, err := promptReader.ReadString('\n')
+	line, err := readInterruptibly(func() (string, error) { return promptReader.ReadString('\n') })
 	if err != nil && line == "" {
 		return "", err
 	}
@@ -229,7 +229,7 @@ func claudeSignedIn(label, account, hint string) string {
 }
 
 func readAnswerCase() (string, error) {
-	line, err := promptReader.ReadString('\n')
+	line, err := readInterruptibly(func() (string, error) { return promptReader.ReadString('\n') })
 	if err != nil && line == "" {
 		return "", err
 	}

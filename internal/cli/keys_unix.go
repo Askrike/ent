@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"time"
@@ -20,6 +21,8 @@ func keyReader(fd int) (func() ([]string, error), func()) {
 			select {
 			case <-resized:
 				return nil, nil
+			case <-interrupted:
+				return nil, context.Canceled
 			default:
 			}
 			var set unix.FdSet

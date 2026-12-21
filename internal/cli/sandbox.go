@@ -344,7 +344,11 @@ func confirm(yes bool, prompt string) error {
 		return errors.New("not confirmed: stdin is not a terminal, so pass --yes")
 	}
 	fmt.Fprint(os.Stderr, prompt+" [y/N] ")
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	line, err := readInterruptibly(func() (string, error) { return bufio.NewReader(os.Stdin).ReadString('\n') })
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(os.Stderr, dim("nothing changed"))
+		return err
+	}
 	line = strings.ToLower(strings.TrimSpace(line))
 	if line == "y" || line == "yes" {
 		return nil

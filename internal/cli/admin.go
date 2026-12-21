@@ -555,9 +555,18 @@ func envToSet(args []string, read func(prompt string) (string, error)) (map[stri
 func readSecret(prompt string) (string, error) {
 	if isTTY(os.Stdin) {
 		fmt.Fprint(os.Stderr, prompt)
-		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fd := int(os.Stdin.Fd())
+		before, _ := term.GetState(fd)
+		typed, err := readInterruptibly(func() (string, error) {
+			b, err := term.ReadPassword(fd)
+			return string(b), err
+		})
+		if errors.Is(err, context.Canceled) && before != nil {
+			term.Restore(fd, before)
+			return "", err
+		}
 		fmt.Fprintln(os.Stderr)
-		return strings.TrimSpace(string(b)), err
+		return strings.TrimSpace(typed), err
 	}
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
