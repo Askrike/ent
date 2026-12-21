@@ -167,3 +167,12 @@ func TestAMistypedFlagSuggestsTheClosestOne(t *testing.T) {
 		t.Fatal("changed a shorthand error")
 	}
 }
+
+func TestAServerSentenceContinuesTheErrorLabelInLowercase(t *testing.T) {
+	if got := afterErrorLabel("There's no room for a new sandbox right now. Try again in a few minutes."); got != "there's no room for a new sandbox right now. Try again in a few minutes." {
+		t.Fatalf("got %q", got)
+	}
+	if got := afterErrorLabel(`sandbox "x" not found`); got != `sandbox "x" not found` {
+		t.Fatalf("got %q", got)
+	}
+}

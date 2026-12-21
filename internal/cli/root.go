@@ -76,7 +76,7 @@ func Execute() int {
 			}
 			printJSON(out)
 		} else {
-			fmt.Fprintln(os.Stderr, red("error: ")+err.Error())
+			fmt.Fprintln(os.Stderr, red("error: ")+afterErrorLabel(err.Error()))
 			if hint != "" {
 				fmt.Fprintln(os.Stderr, dim("› "+hint))
 			}
@@ -164,6 +164,13 @@ func suggestFlag(cmd *cobra.Command, err error) error {
 		return fmt.Errorf("unknown flag --%s; did you mean --%s?", m[1], guess)
 	}
 	return fmt.Errorf("unknown flag --%s: %s --help lists the flags", m[1], cmd.CommandPath())
+}
+
+func afterErrorLabel(message string) string {
+	if rest, ok := strings.CutPrefix(message, "There's "); ok {
+		return "there's " + rest
+	}
+	return message
 }
 
 func plainFlagError(err error) error {
