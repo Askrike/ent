@@ -518,7 +518,29 @@ export const RoutineView = clientEntry(
       }
     }
 
+    function showOtherRoutine() {
+      routine = handle.props.routine
+      runs = [...handle.props.runs].sort(newestFirst)
+      now = handle.props.now
+      draft = draftFromRoutine(routine, ownZone())
+      saved = JSON.stringify(draftToInput(draft, ownZone()))
+      base = `/api/v1/routines/${encodeURIComponent(routine.id)}`
+      saveError = null
+      duplicateOpen = false
+      deletingHere = false
+      leaving = false
+      confirm = null
+      busyRuns = new Set()
+      pendingRuns = new Set()
+      revealed = new Map()
+      for (let trigger of routine.triggers ?? []) {
+        let url = trigger.url ?? takeWebhookUrl(trigger.id)
+        if (url) revealed.set(trigger.id, url)
+      }
+    }
+
     return () => {
+      if (handle.props.routine.id !== routine.id) showOtherRoutine()
       let { zone, baseUrl } = handle.props
       let label = routineLabel(routine)
       let webhook = routine.triggers?.find((trigger) => trigger.kind === 'webhook')
