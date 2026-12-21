@@ -147,7 +147,7 @@ async function page(context: AppContext, status: Status, section: Section | unde
   let path = context.url.pathname
   return renderDocument(
     context,
-    title,
+    section === 'admin' && title !== 'Admin' ? `${title} · Admin` : title,
     <Shell
       status={status}
       section={section}
