@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -243,11 +244,11 @@ func statusCmd() *cobra.Command {
 			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			return output(out, func() {
-				fmt.Printf("%s %s %s\n\n", bold("ent"), c.URL, dim("v"+st.Version))
+				fmt.Printf("%s %s %s\n\n", bold("ent"), c.URL, dim(versionLabel(st.Version)))
 				if outdated(st.Version) {
-					fmt.Printf("  %s cli          v%s, server runs v%s (ent update)\n", yellow("!"), version.Version, st.Version)
+					fmt.Printf("  %s cli          %s, server runs %s (ent update)\n", yellow("!"), versionLabel(version.Version), versionLabel(st.Version))
 				} else {
-					fmt.Printf("  %s cli          v%s\n", green("✓"), version.Version)
+					fmt.Printf("  %s cli          %s\n", green("✓"), versionLabel(version.Version))
 				}
 				online := 0
 				var offline []string
@@ -291,6 +292,15 @@ func statusCmd() *cobra.Command {
 			})
 		},
 	}
+}
+
+var semverWithoutV = regexp.MustCompile(`^[0-9]+\.[0-9]+`)
+
+func versionLabel(v string) string {
+	if semverWithoutV.MatchString(v) {
+		return "v" + v
+	}
+	return v
 }
 
 func versionCmd() *cobra.Command {

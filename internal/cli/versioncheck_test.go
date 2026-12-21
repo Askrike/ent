@@ -40,3 +40,18 @@ func TestVersionCheckSkipsLocalCommands(t *testing.T) {
 		t.Fatal("ent worker ls should check the version")
 	}
 }
+
+func TestVersionLabelAddsOneLeadingV(t *testing.T) {
+	cases := map[string]string{
+		"v0.1.0-656-gdceb5711": "v0.1.0-656-gdceb5711",
+		"0.2.0":                "v0.2.0",
+		"dev":                  "dev",
+		"8feaced":              "8feaced",
+		"":                     "",
+	}
+	for in, want := range cases {
+		if got := versionLabel(in); got != want {
+			t.Errorf("versionLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
