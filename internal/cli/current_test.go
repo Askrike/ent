@@ -79,3 +79,15 @@ func TestAMistypedSubcommandWithArgumentsIsSuggestedNotTooManyArguments(t *testi
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAMissingArgumentNamesTheRequiredOneAfterAnOptionalSandbox(t *testing.T) {
+	exec := commandTree(&cobra.Command{Use: "exec [sandbox] -- <command...>", Args: cobra.MinimumNArgs(2), RunE: noop})
+	err := exec.Args(exec, nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "missing <command...>\n") {
+		t.Fatalf("exec with no arguments: %v", err)
+	}
+	optional := commandTree(&cobra.Command{Use: "pull [path]", Args: cobra.MinimumNArgs(1), RunE: noop})
+	if err := optional.Args(optional, nil); err == nil || !strings.HasPrefix(err.Error(), "missing [path]\n") {
+		t.Fatalf("only optional names left: %v", err)
+	}
+}

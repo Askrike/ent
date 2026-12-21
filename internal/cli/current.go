@@ -221,7 +221,7 @@ func mistypedSubcommand(cmd *cobra.Command, name string) bool {
 func argProblem(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, err error) string {
 	switch {
 	case validate(cmd, append(append([]string(nil), args...), "x")) == nil || validate(cmd, append(append([]string(nil), args...), "x", "x")) == nil:
-		if name := argName(cmd, len(args)); name != "" {
+		if name := missingArgName(cmd, len(args)); name != "" {
 			return "missing " + name
 		}
 		return "missing an argument"
@@ -229,6 +229,18 @@ func argProblem(cmd *cobra.Command, args []string, validate cobra.PositionalArgs
 		return "too many arguments"
 	}
 	return err.Error()
+}
+
+func missingArgName(cmd *cobra.Command, position int) string {
+	for i := position; ; i++ {
+		name := argName(cmd, i)
+		if name == "" {
+			return argName(cmd, position)
+		}
+		if !strings.HasPrefix(name, "[") {
+			return name
+		}
+	}
 }
 
 func argName(cmd *cobra.Command, position int) string {
