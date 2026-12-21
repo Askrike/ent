@@ -909,9 +909,13 @@ func sortSessions(sessions []api.ClaudeSession) {
 }
 
 func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
-	all, err := fromRunningSandboxes(r.Context(), s, requestedScope(r), "list claude sessions", s.cachedSandboxSessions)
+	all, unlisted, err := fromRunningSandboxes(r.Context(), s, requestedScope(r), "list claude sessions", s.cachedSandboxSessions)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if unlisted > 0 && time.Since(s.started) < reconnectGrace {
+		writeError(w, http.StatusServiceUnavailable, "sandboxes are reconnecting after an ent update; try again in a few seconds")
 		return
 	}
 	s.applyReads(r.Context(), all)
@@ -921,14 +925,15 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 	writeRevalidatedJSON(w, r, all)
 }
 
-func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxScope, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
+func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxScope, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, int, error) {
 	recs, err := s.scopedSandboxes(ctx, scope)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	all := []T{}
+	unlisted := 0
 	for _, rec := range recs {
 		if rec.State != api.SandboxRunning {
 			continue
@@ -939,6 +944,9 @@ func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxSc
 			found, err := list(ctx, sb)
 			if err != nil {
 				s.log.Debug(what, "sandbox", sb.Name, "err", err)
+				mu.Lock()
+				unlisted++
+				mu.Unlock()
 				return
 			}
 			mu.Lock()
@@ -947,7 +955,7 @@ func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxSc
 		}(rec.Sandbox)
 	}
 	wg.Wait()
-	return all, nil
+	return all, unlisted, nil
 }
 
 func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Request) {

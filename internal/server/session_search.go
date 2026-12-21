@@ -84,7 +84,7 @@ func (s *Server) handleSearchSessions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
-	sessions, err := fromRunningSandboxes(ctx, s, scopeMine, "search claude sessions", s.cachedSandboxSessions)
+	sessions, _, err := fromRunningSandboxes(ctx, s, scopeMine, "search claude sessions", s.cachedSandboxSessions)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
