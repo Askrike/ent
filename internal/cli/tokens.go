@@ -84,19 +84,28 @@ func tokensCmd() *cobra.Command {
 	createCmd.Flags().StringArrayVar(&sandboxes, "sandbox", nil, "reach only this sandbox and the ones the token creates (repeatable)")
 	createCmd.Flags().BoolVar(&isolated, "isolated", false, "reach only the sandboxes the token creates itself")
 	revokeCmd := &cobra.Command{
-		Use:     "revoke <id>",
+		Use:     "revoke <id-or-name>",
 		Aliases: []string{"rm"},
 		Short:   "Revoke one API token",
+		Example: "  ent tokens revoke ci\n  ent tokens revoke h5863k8qei",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			if err := c.DeleteAPIToken(cmd.Context(), args[0]); err != nil {
+			tokens, err := c.ListAPITokens(cmd.Context())
+			if err != nil {
 				return err
 			}
-			success("revoked %s", bold(args[0]))
+			token, err := tokenNamed(tokens, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.DeleteAPIToken(cmd.Context(), token.ID); err != nil {
+				return err
+			}
+			success("revoked %s", bold(token.Name))
 			return nil
 		},
 	}
@@ -196,4 +205,27 @@ func until(t time.Time) string {
 	default:
 		return fmt.Sprintf("in %dd", int(d.Hours()/24))
 	}
+}
+
+func tokenNamed(tokens []api.APIToken, idOrName string) (api.APIToken, error) {
+	var named []api.APIToken
+	for _, t := range tokens {
+		if t.ID == idOrName {
+			return t, nil
+		}
+		if t.Name == idOrName {
+			named = append(named, t)
+		}
+	}
+	switch len(named) {
+	case 0:
+		return api.APIToken{}, fmt.Errorf("no API token has the id or name %q: ent tokens ls lists yours", idOrName)
+	case 1:
+		return named[0], nil
+	}
+	ids := make([]string, len(named))
+	for i, t := range named {
+		ids[i] = t.ID
+	}
+	return api.APIToken{}, fmt.Errorf("%d tokens are named %s: revoke one by its id (%s)", len(named), idOrName, strings.Join(ids, ", "))
 }
