@@ -45,6 +45,8 @@ function markFound(target: HTMLElement | null) {
   target.removeAttribute('data-found')
   target.getBoundingClientRect()
   target.setAttribute('data-found', '')
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
   let done = (event: AnimationEvent) => {
     if (event.target !== target) return
     target.removeAttribute('data-found')

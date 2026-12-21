@@ -156,7 +156,8 @@ pre,
   outline-offset: 2px;
 }
 
-form[tabindex='-1']:focus-visible {
+form[tabindex='-1']:focus-visible,
+.settings-section[tabindex='-1']:focus-visible {
   outline: none;
 }
 
