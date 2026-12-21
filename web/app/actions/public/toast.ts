@@ -29,7 +29,8 @@ export function dismissToast(id: number) {
 
 export function showToast(tone: ToastTone, title: string, detail?: string, link?: ToastLink, durationMs?: number) {
   let toast = { id: nextId++, tone, title, detail, link }
-  toasts = [...toasts.slice(-3), toast]
+  let earlier = tone === 'success' ? toasts.filter((shown) => shown.tone !== 'error') : toasts
+  toasts = [...earlier.slice(-3), toast]
   publish()
   setTimeout(() => dismissToast(toast.id), durationMs ?? (tone === 'error' ? 7000 : 4000))
   return toast.id
