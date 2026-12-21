@@ -680,16 +680,16 @@ impl Workspace {
         };
         let memory = match &stats {
             Some(stats) if charts => usage_card(&theme)
-                .child(meter_head(Icon::Memory, "Memory", parts::format_memory(stats.mem_used_mb.round()).into(), format!("of {}", parts::format_memory(stats.mem_total_mb.round())).into(), &theme))
+                .child(meter_head(Icon::Memory, "Memory", parts::format_memory(stats.mem_used_mb.round()).into(), format!("of {}", parts::format_memory(parts::planned_or(sandbox.memory_mb, stats.mem_total_mb).round())).into(), &theme))
                 .child(sparkline(usage.iter().map(|s| (s.t, s.mem_used_mb)).collect(), from, to, stats.mem_total_mb, theme.accent)),
             Some(stats) => usage_card(&theme)
-                .child(meter_head(Icon::Memory, "Memory", parts::format_memory(stats.mem_used_mb.round()).into(), format!("of {}", parts::format_memory(stats.mem_total_mb.round())).into(), &theme))
+                .child(meter_head(Icon::Memory, "Memory", parts::format_memory(stats.mem_used_mb.round()).into(), format!("of {}", parts::format_memory(parts::planned_or(sandbox.memory_mb, stats.mem_total_mb).round())).into(), &theme))
                 .child(bar(stats.mem_used_mb / stats.mem_total_mb.max(1.), &theme)),
             None => idle(Icon::Memory, "Memory", parts::format_memory(sandbox.memory_mb as f64)),
         };
         let disk = match &stats {
             Some(stats) => usage_card(&theme)
-                .child(meter_head(Icon::Disk, "Disk", format!("{:.1} GB", stats.disk_used_gb).into(), format!("of {:.0} GB", stats.disk_total_gb).into(), &theme))
+                .child(meter_head(Icon::Disk, "Disk", format!("{:.1} GB", stats.disk_used_gb).into(), format!("of {}", parts::format_disk(parts::planned_or(sandbox.disk_gb, stats.disk_total_gb))).into(), &theme))
                 .child(div().h(px(56.)).flex().flex_col().justify_end().child(bar(stats.disk_used_gb / stats.disk_total_gb.max(1.), &theme))),
             None => idle(Icon::Disk, "Disk", parts::format_disk(sandbox.disk_gb as f64)),
         };

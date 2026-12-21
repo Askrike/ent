@@ -159,6 +159,10 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
     }))
 }
 
+pub fn planned_or(planned: u32, measured: f64) -> f64 {
+    if planned > 0 { planned as f64 } else { measured }
+}
+
 pub fn format_memory(megabytes: f64) -> String {
     if megabytes == 0. || megabytes >= 1024. {
         let gigabytes = megabytes / 1024.;
@@ -373,6 +377,8 @@ mod tests {
         assert_eq!(format_memory(1536.), "1.5 GB");
         assert_eq!(format_memory(512.), "512 MB");
         assert_eq!(size_summary(8, 16384, 100), "8 vCPU · 16 GB · 100 GB");
+        assert_eq!(format_memory(planned_or(16384, 15974.)), "16 GB");
+        assert_eq!(format_disk(planned_or(0, 96.)), "96 GB");
         assert_eq!(format_duration(29. * 3600. + 120.), "1d 5h");
         assert_eq!(format_duration(3700.), "1h 1m");
         assert_eq!(typed_name("My App_two"), "my-app-two");

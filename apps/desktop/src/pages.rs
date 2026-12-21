@@ -285,7 +285,7 @@ impl Workspace {
                                 .text_size(px(11.5))
                                 .text_color(theme.muted)
                                 .child(format!("CPU {:.0}%", stats.cpu))
-                                .child(format!("{} of {}", format_memory(stats.mem_used_mb.round()), format_memory(stats.mem_total_mb.round()))),
+                                .child(format!("{} of {}", format_memory(stats.mem_used_mb.round()), format_memory(crate::parts::planned_or(sandbox.memory_mb, stats.mem_total_mb).round()))),
                         ),
                 )
             })

@@ -899,7 +899,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                     format={formatMemory}
                     display={
                       <>
-                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(stats.memTotalMB)}</span>
+                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(sandbox.memoryMB || stats.memTotalMB)}</span>
                       </>
                     }
                   />
@@ -911,7 +911,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                     max={stats.memTotalMB}
                     display={
                       <>
-                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(stats.memTotalMB)}</span>
+                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(sandbox.memoryMB || stats.memTotalMB)}</span>
                       </>
                     }
                   />
@@ -928,7 +928,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                     max={stats.diskTotalGB}
                     display={
                       <>
-                        {stats.diskUsedGB.toFixed(1)} GB <span>of {stats.diskTotalGB.toFixed(0)} GB</span>
+                        {stats.diskUsedGB.toFixed(1)} GB <span>of {formatDisk(sandbox.diskGB || stats.diskTotalGB)}</span>
                       </>
                     }
                   />

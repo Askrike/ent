@@ -244,7 +244,7 @@ export const SandboxesView = clientEntry(
                 <span class="sandbox-usage-text num">
                   {live.latest.cpu !== undefined && <span>CPU {Math.round(live.latest.cpu)}%</span>}
                   <span>
-                    {formatMemory(live.latest.memUsedMB)} of {formatMemory(live.latest.memTotalMB)}
+                    {formatMemory(live.latest.memUsedMB)} of {formatMemory(sandbox.memoryMB || live.latest.memTotalMB)}
                   </span>
                 </span>
                 </>
