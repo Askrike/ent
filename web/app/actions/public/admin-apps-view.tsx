@@ -129,7 +129,7 @@ export const AdminAppsView = clientEntry(
         list = { ...list, apps: [...list.apps.filter((app) => app.id !== created.id), created] }
         adding = false
         focus = created.id
-        toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server, you included, can connect it in Settings → Apps.' : created.needsAdmin)
+        toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server, you included, can connect it in Settings → Apps.' : `Press the gear on ${created.name} to finish setting it up.`)
       } catch (caught) {
         addError = errorMessage(caught)
       }
@@ -169,14 +169,22 @@ export const AdminAppsView = clientEntry(
             }),
           ]}
         >
-          {app.needsAdmin && app.enabled && <p class="app-row-note">{app.needsAdmin}</p>}
+          {app.source === 'custom' && (
+            <div class="field">
+              <span class="label">MCP server URL</span>
+              <div class="row app-panel-row">
+                <input class="input mono" type="text" readonly value={app.mcpUrl} aria-label="MCP server URL" />
+                <CopyButton value={app.mcpUrl} name="Copy the MCP server URL" />
+              </div>
+              <span class="hint">To use another URL, remove the app and add it again.</span>
+            </div>
+          )}
           {takesClient(app) && (
             <>
               <p class="hint">
                 {app.needsAdmin || app.auth.needsClient
-                  ? `${app.name} needs an OAuth app of your own.`
-                  : 'Optional: ent registers itself with most sign-in servers. Enter your own OAuth app to use it instead.'}{' '}
-                Use this redirect URL there.
+                  ? `${app.name} does not let ent register itself, so create an OAuth app there with this redirect URL and enter its client ID and secret below.`
+                  : 'Optional: ent registers itself with most sign-in servers. Enter your own OAuth app to use it instead, with this redirect URL.'}
               </p>
               <div class="field">
                 <span class="label">Redirect URL</span>

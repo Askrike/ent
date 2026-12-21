@@ -306,7 +306,7 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
     if (loadError) return <ErrorText message={loadError} />
     if (!list) {
       return (
-        <span class="hint">
+        <span class="hint reveal-late">
           <Spinner size={12} /> Checking {request.appName} on this server
         </span>
       )
