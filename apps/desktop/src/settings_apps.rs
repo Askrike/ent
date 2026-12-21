@@ -174,6 +174,15 @@ fn with_all_apps(groups: Vec<(String, String, Vec<AppEntry>)>) -> Vec<(String, S
     out
 }
 
+pub fn empty_apps_hint(admin: bool, searching: bool) -> &'static str {
+    match (searching, admin) {
+        (true, true) => "Try another name, or turn the app on in Admin → Apps.",
+        (true, false) => "Try another name, or ask an admin to turn on the app you need.",
+        (false, true) => "Turn apps on in Admin → Apps.",
+        (false, false) => "Ask an admin to turn on the app you need.",
+    }
+}
+
 pub fn authorize_path(app: &str, account: &str) -> String {
     let mut query = Vec::new();
     if !account.is_empty() {
@@ -419,7 +428,7 @@ impl SettingsPage {
                         .gap_2()
                         .child(glyph(Glyph::Plug, 20., theme.muted))
                         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(if query.is_empty() { "No apps yet".to_string() } else { format!("No app matches “{query}”") }))
-                        .child(div().text_size(px(12.5)).text_color(theme.muted).child(if query.is_empty() { "Ask an admin to turn on the app you need." } else { "Try another name, or ask an admin to turn on the app you need." })),
+                        .child(div().text_size(px(12.5)).text_color(theme.muted).child(empty_apps_hint(list.admin, !query.is_empty()))),
                 ),
             );
         }
@@ -852,6 +861,13 @@ mod tests {
         assert!(valid_account_name("work2"));
         assert!(!valid_account_name("2work"));
         assert_eq!(account_label("Gmail", "work"), "Gmail (work)");
+    }
+
+    #[test]
+    fn the_empty_hint_tells_admins_where_to_turn_apps_on() {
+        assert_eq!(empty_apps_hint(true, false), "Turn apps on in Admin → Apps.");
+        assert_eq!(empty_apps_hint(false, false), "Ask an admin to turn on the app you need.");
+        assert_eq!(empty_apps_hint(true, true), "Try another name, or turn the app on in Admin → Apps.");
     }
 
     #[test]

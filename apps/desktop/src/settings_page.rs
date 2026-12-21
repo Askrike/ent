@@ -341,11 +341,13 @@ impl SettingsPage {
         subscriptions.push(submit(cx, window, &inputs.settings_search, Self::jump_to_best_setting));
         subscriptions.push(submit(cx, window, &inputs.app_account, Self::submit_app_account));
         subscriptions.push(submit(cx, window, &inputs.app_key, Self::submit_app_key));
-        for entity in [inputs.claude_label.clone(), inputs.apps_search.clone(), inputs.settings_search.clone()] {
+        for entity in [inputs.claude_label.clone(), inputs.apps_search.clone(), inputs.settings_search.clone(), inputs.app_account.clone(), inputs.app_key.clone()] {
             subscriptions.push(cx.subscribe_in(&entity, window, |this: &mut Self, entity, event: &InputEvent, window, cx| {
                 if let InputEvent::Cancel = event {
                     if *entity == this.inputs.claude_label {
                         this.renaming = None;
+                    } else if *entity == this.inputs.app_account || *entity == this.inputs.app_key {
+                        this.apps.panel = None;
                     } else {
                         entity.update(cx, |input, cx| input.set_text("", cx));
                     }
