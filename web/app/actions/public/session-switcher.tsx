@@ -8,7 +8,7 @@ import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './s
 import { altLabel, commandModifierLabel, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession, PageRef } from './types.ts'
 import { Icon } from './icons.tsx'
-import { matchSettings, settingsIndex, type SettingEntry } from './settings-index.ts'
+import { matchSettings, normalizeQuery, settingsIndex, type SettingEntry } from './settings-index.ts'
 import { openSetting, tabNames } from './settings-search.tsx'
 import { switcherOptions } from './switcher-options.ts'
 
@@ -191,6 +191,11 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function paletteOptions() {
     let palette = paletteResults()
     return switcherOptions(palette.rows, palette.suggestedFrom, settingMatches()).options
+  }
+
+  function settingNamedExactly() {
+    let wanted = normalizeQuery(query)
+    return Math.max(0, paletteOptions().findIndex((option) => option.kind === 'setting' && normalizeQuery(option.setting.label) === wanted))
   }
 
   function optionCount() {
@@ -495,7 +500,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                 mix={[
                   on('input', (event) => {
                     query = event.currentTarget.value
-                    selected = 0
+                    selected = settingNamedExactly()
                     searchClaude()
                     handle.update()
                   }),
