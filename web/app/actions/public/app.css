@@ -9663,7 +9663,8 @@ body:has(.ask-done.is-sending) .transcript-waiting {
     margin: -13px 0;
     vertical-align: middle;
   }
-  .name-cell a.name.sandbox-name {
+  .name-cell a.name.sandbox-name,
+  .worker-card-head .title {
     display: inline-block;
     min-height: 0;
     padding: 13px 0;
