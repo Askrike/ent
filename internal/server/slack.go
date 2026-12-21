@@ -546,7 +546,7 @@ func (s *Server) handleAdminAddSlackInstall(w http.ResponseWriter, r *http.Reque
 	}
 	token := strings.TrimSpace(req.BotToken)
 	if !strings.HasPrefix(token, "xoxb-") {
-		writeError(w, http.StatusBadRequest, "paste the Bot User OAuth Token, which starts with xoxb-")
+		writeError(w, http.StatusBadRequest, "That is not a bot token. Paste the Bot User OAuth Token from the app's OAuth & Permissions page in Slack; it starts with xoxb-.")
 		return
 	}
 	o := s.slackOrg(ctx)
@@ -560,16 +560,16 @@ func (s *Server) handleAdminAddSlackInstall(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if who.BotID == "" || who.TeamID == "" {
-		writeError(w, http.StatusBadRequest, "that is not a bot token for a workspace")
+		writeError(w, http.StatusBadRequest, "Slack says that token does not belong to a bot in a workspace. Paste the Bot User OAuth Token from the app's OAuth & Permissions page in Slack.")
 		return
 	}
 	var bot slackBotInfo
 	if err := slack.CallForm(ctx, "bots.info", url.Values{"token": {token}, "bot": {who.BotID}}, "", "", &bot); err != nil {
-		writeError(w, http.StatusBadGateway, "Slack did not say which app the token belongs to: "+err.Error())
+		writeError(w, http.StatusBadGateway, slackTokenProblem("Slack did not say which app the token belongs to", "Try again in a minute.", err))
 		return
 	}
 	if o.AppID != "" && bot.Bot.AppID != o.AppID {
-		writeError(w, http.StatusBadRequest, "that token belongs to Slack app "+cmpOr(bot.Bot.AppID, "unknown")+", not "+o.AppID)
+		writeError(w, http.StatusBadRequest, "That token belongs to Slack app "+cmpOr(bot.Bot.AppID, "unknown")+", not the one ent created ("+o.AppID+"). Copy the token from this app's OAuth & Permissions page in Slack.")
 		return
 	}
 	auditTarget(r, "slack", who.TeamID, who.Team)
