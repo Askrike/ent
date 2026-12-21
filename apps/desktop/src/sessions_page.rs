@@ -53,6 +53,13 @@ pub struct SessionsPage {
     pub sort_menu: bool,
 }
 
+pub fn first_session_commands(sandbox: Option<&str>) -> String {
+    match sandbox {
+        Some(name) => format!("ent claude {name}"),
+        None => "ent new\nent claude".to_string(),
+    }
+}
+
 impl SessionsPage {
     pub fn new(composer: Entity<NewSession>, search: Entity<TextInput>) -> Self {
         Self { composer, search, filter: Filter::All, collapsed: HashSet::new(), open_families: HashSet::new(), sort_menu: false }
@@ -553,6 +560,7 @@ impl Workspace {
             return div().id("sessions-page").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element();
         }
         if total == 0 {
+            let first_sandbox = self.store.read(cx).sandboxes.first().map(|sandbox| sandbox.name.clone());
             body = body.child(
                 ui::grouped(&theme)
                     .p_8()
@@ -561,7 +569,7 @@ impl Workspace {
                     .child(ui::icon(Icon::Message, 24., theme.muted))
                     .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("No Claude sessions yet"))
                     .child(div().text_size(px(13.)).text_color(theme.muted).child("Sessions you start here or from a terminal show up as soon as Claude Code runs in a sandbox."))
-                    .child(div().mt_2().px_3().py_2().rounded(px(8.)).bg(theme.code_bg).child(ui::mono("ent use my-sandbox\nent claude").text_color(theme.text))),
+                    .child(div().mt_2().px_3().py_2().rounded(px(8.)).bg(theme.code_bg).child(ui::mono(first_session_commands(first_sandbox.as_deref())).text_color(theme.text))),
             );
             return div().id("sessions-page").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element();
         }
@@ -719,5 +727,16 @@ impl Workspace {
             body = body.child(list);
         }
         div().id("sessions-page").size_full().overflow_y_scroll().bg(theme.page).child(body).into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_empty_page_names_a_sandbox_you_have() {
+        assert_eq!(first_session_commands(Some("mossy-oak")), "ent claude mossy-oak");
+        assert_eq!(first_session_commands(None), "ent new\nent claude");
     }
 }
