@@ -152,3 +152,18 @@ func TestAMissingRequiredFlagReadsLikeAMissingArgument(t *testing.T) {
 		t.Fatal("changed an unrelated error")
 	}
 }
+
+func TestAMistypedFlagSuggestsTheClosestOne(t *testing.T) {
+	cmd := &cobra.Command{Use: "new", RunE: noop}
+	cmd.Flags().String("size", "", "")
+	cmd.Flags().Int("memory", 0, "")
+	if got := suggestFlag(cmd, errors.New("unknown flag: --szie")).Error(); got != "unknown flag --szie; did you mean --size?" {
+		t.Fatalf("got %q", got)
+	}
+	if got := suggestFlag(cmd, errors.New("unknown flag: --colour")).Error(); got != "unknown flag --colour: new --help lists the flags" {
+		t.Fatalf("got %q", got)
+	}
+	if other := errors.New("unknown shorthand flag: 'l' in -l"); suggestFlag(cmd, other) != other {
+		t.Fatal("changed a shorthand error")
+	}
+}

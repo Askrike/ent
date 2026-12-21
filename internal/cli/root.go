@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/version"
@@ -42,7 +43,7 @@ func Execute() int {
 		},
 	}
 	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON")
-	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return plainFlagError(err) })
+	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error { return suggestFlag(cmd, plainFlagError(err)) })
 	root.SetHelpCommand(helpCmd(root))
 	root.AddGroup(
 		&cobra.Group{ID: "sandbox", Title: "Sandboxes:"},
@@ -139,6 +140,30 @@ func plainRequiredFlags(cmd *cobra.Command, err error) error {
 		flags = append(flags, "--"+strings.Trim(name, `"`))
 	}
 	return fmt.Errorf("missing %s\nusage: %s", strings.Join(flags, " and "), cmd.UseLine())
+}
+
+var unknownLongFlag = regexp.MustCompile(`^unknown flag: --([^\s=]+)$`)
+
+func suggestFlag(cmd *cobra.Command, err error) error {
+	m := unknownLongFlag.FindStringSubmatch(err.Error())
+	if m == nil {
+		return err
+	}
+	var names []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if !f.Hidden {
+			names = append(names, f.Name)
+		}
+	})
+	cmd.InheritedFlags().VisitAll(func(f *pflag.Flag) {
+		if !f.Hidden {
+			names = append(names, f.Name)
+		}
+	})
+	if guess := closestWord(m[1], names); guess != "" {
+		return fmt.Errorf("unknown flag --%s; did you mean --%s?", m[1], guess)
+	}
+	return fmt.Errorf("unknown flag --%s: %s --help lists the flags", m[1], cmd.CommandPath())
 }
 
 func plainFlagError(err error) error {
