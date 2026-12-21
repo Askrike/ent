@@ -27,7 +27,7 @@ import {
 import type { AppGroup } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
-import { settingsAppsQueryEvent } from './settings-search.tsx'
+import { settingsTabQueryEvent } from './settings-search.tsx'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { SlackCard } from './slack-card.tsx'
 import { slackCardShown, slackMatches } from './slack-format.ts'
@@ -35,7 +35,6 @@ import { toast } from './toast.ts'
 import type { App, AppConnection, AppRequest, AppsList, Sandbox, SlackStatus, PageRef } from './types.ts'
 import { ConfirmDialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 import { leaveDocument } from './quiet-back.ts'
-
 
 function addPanel(appId: string) {
   return `${appId}+add`
@@ -86,7 +85,7 @@ export const AppsView = clientEntry(
 
     handle.queueTask(() => {
       window.addEventListener(
-        settingsAppsQueryEvent,
+        settingsTabQueryEvent,
         (event) => {
           query = String((event as CustomEvent<string>).detail ?? '')
           handle.update()

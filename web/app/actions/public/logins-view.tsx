@@ -36,6 +36,7 @@ import { whenQuietBacksSettle } from './quiet-back.ts'
 import { toast } from './toast.ts'
 import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret, PageRef } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, prefersAutofocus } from './ui.tsx'
+import { settingsTabQueryEvent } from './settings-search.tsx'
 
 type Pending = { kind: 'delete'; login: SavedLogin } | { kind: 'revoke'; login: SavedLogin; sandboxId: string }
 
@@ -82,6 +83,14 @@ export const LoginsView = clientEntry(
 
     handle.queueTask(() => {
       now = Date.now()
+      window.addEventListener(
+        settingsTabQueryEvent,
+        (event) => {
+          query = String((event as CustomEvent<string>).detail ?? '')
+          handle.update()
+        },
+        { signal: handle.signal },
+      )
       handle.update()
     })
 
@@ -521,26 +530,6 @@ export const LoginsView = clientEntry(
             </div>
           ) : (
             <>
-              <div class="filter-bar" role="search">
-                <label class="filter-search">
-                  <Icon name="search" size={14} />
-                  <input
-                    class="input"
-                    type="search"
-                    name="q"
-                    aria-label="Search logins"
-                    placeholder="Search site, account or sandbox"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck={false}
-                    mix={on('input', (event) => {
-                      query = event.currentTarget.value
-                      handle.update()
-                    })}
-                  />
-                </label>
-                <span class="muted small nowrap">{query.trim() ? `${shown.length} of ${logins.length}` : `${logins.length} ${logins.length === 1 ? 'login' : 'logins'}`}</span>
-              </div>
               <div class="card table-card">
                 <table class="table logins-table">
                   <thead>
