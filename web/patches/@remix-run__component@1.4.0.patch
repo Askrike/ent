@@ -54,7 +54,7 @@ index e974f6ca6f853f0515d2fde405c55bff1f3387cb..15eadd2d9280105d5d58edd484c7e749
              !event.altKey &&
              !event.ctrlKey &&
 diff --git a/dist/runtime/vdom.js b/dist/runtime/vdom.js
-index 8ee724d269319e4365eaf64c48599c45c02719b9..6b08192e6b3a816b167cdc0e3f9ec2837c9020ba 100644
+index 8ee724d269319e4365eaf64c48599c45c02719b9..6b741378a4b0b7ad5bdff261125253c8a80edf12 100644
 --- a/dist/runtime/vdom.js
 +++ b/dist/runtime/vdom.js
 @@ -855,16 +855,20 @@ export function reconcileVNodes(curr, node, domParent, vParent, context, fragmen
@@ -79,3 +79,12 @@ index 8ee724d269319e4365eaf64c48599c45c02719b9..6b08192e6b3a816b167cdc0e3f9ec283
              }
              let mounting = node;
              mounting._handle = handle;
+@@ -1796,6 +1800,8 @@ function patchHostProp(dom, name, value, prev, isSvg, select, hydrating) {
+             catch { }
+         }
+         try {
++            if (hydrating && dom[name] === value)
++                return;
+             dom[name] = value;
+             return;
+         }
