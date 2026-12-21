@@ -54,3 +54,14 @@ func TestShrinkColumnsLetsTheLastColumnGiveWayOnlyWhenThatMakesTheTableFit(t *te
 		t.Fatalf("cut the last column of a table that cannot fit anyway: %v", widths)
 	}
 }
+
+func TestOptionalColumnsThatAreEmptyEverywhereAreLeftOut(t *testing.T) {
+	header, rows := withoutEmptyColumns([]string{"NAME", "TITLE", "STATUS"}, [][]string{{"a", "", "on"}, {"b", "", "off"}}, "TITLE", "MISSING")
+	if len(header) != 2 || header[1] != "STATUS" || len(rows[0]) != 2 || rows[1][1] != "off" {
+		t.Fatalf("got %v %v", header, rows)
+	}
+	header, rows = withoutEmptyColumns([]string{"NAME", "TITLE"}, [][]string{{"a", ""}, {"b", "Nightly"}}, "TITLE")
+	if len(header) != 2 || rows[1][1] != "Nightly" {
+		t.Fatalf("dropped a column with a value: %v %v", header, rows)
+	}
+}

@@ -219,7 +219,7 @@ func routineListCmd() *cobra.Command {
 					}
 					rows = append(rows, []string{bold(r.Name), r.Title, string(r.Status), routineWhen(r), strings.TrimPrefix(r.Target, "→ "), last})
 				}
-				table([]string{"NAME", "TITLE", "STATUS", "WHEN", "WHERE", "LAST RUN"}, rows)
+				table(withoutEmptyColumns([]string{"NAME", "TITLE", "STATUS", "WHEN", "WHERE", "LAST RUN"}, rows, "TITLE"))
 			})
 		},
 	}
@@ -756,7 +756,7 @@ func routineRunsCmd() *cobra.Command {
 					}
 					rows = append(rows, []string{r.ID, runColor(r.Status), runAttempt(r), ago(r.CreatedAt), where, detail})
 				}
-				table([]string{"RUN", "STATUS", "TRY", "WHEN", "SESSION", "DETAIL"}, rows)
+				table(withoutEmptyColumns([]string{"RUN", "STATUS", "TRY", "WHEN", "SESSION", "DETAIL"}, rows, "TRY"))
 			})
 		},
 	}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,22 @@ func visibleWidth(s string) int {
 
 func table(header []string, rows [][]string) {
 	printTable(header, rows, true)
+}
+
+func withoutEmptyColumns(header []string, rows [][]string, optional ...string) ([]string, [][]string) {
+	for _, name := range optional {
+		i := slices.Index(header, name)
+		if i < 0 || slices.ContainsFunc(rows, func(r []string) bool { return i < len(r) && r[i] != "" }) {
+			continue
+		}
+		header = slices.Delete(slices.Clone(header), i, i+1)
+		trimmed := make([][]string, len(rows))
+		for j, r := range rows {
+			trimmed[j] = slices.Delete(slices.Clone(r), i, i+1)
+		}
+		rows = trimmed
+	}
+	return header, rows
 }
 
 func wholeValuesTable(header []string, rows [][]string) {
