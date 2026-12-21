@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestAnHTMLErrorPageIsNotPrintedAsTheMessage(t *testing.T) {
@@ -33,6 +35,44 @@ func TestARefusalLinkIsPartOfTheMessage(t *testing.T) {
 	err := Public(context.Background(), srv.URL, http.MethodPost, "/api/v1/sandboxes", nil, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.Message != "Out of credit. Open billing: https://ent.example.com/x/billing/portal" {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAProxyThatCannotReachTheServerIsExplainedAndReadsRetry(t *testing.T) {
+	var seen atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if seen.Add(1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	saved := readRetryDelays
+	readRetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { readRetryDelays = saved }()
+	c, _ := New(Config{URL: srv.URL, Token: "ent_test"})
+	if _, err := c.ListRoutines(context.Background()); err != nil {
+		t.Fatalf("a read after two 502s from the proxy: %v", err)
+	}
+	seen.Store(-100)
+	err := c.DeleteRoutine(context.Background(), "nightly")
+	var unreachable *UnreachableError
+	if !errors.As(err, &unreachable) || unreachable.MaybeDone || !strings.Contains(err.Error(), "not answering behind its proxy (502 Bad Gateway)") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestAServerErrorWithAMessageIsStillShown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "GitHub rejected the manifest conversion", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	err := Public(context.Background(), srv.URL, http.MethodPost, "/api/v1/x", nil, nil)
+	var ae *APIError
+	if !errors.As(err, &ae) || ae.Status != http.StatusBadGateway || ae.Message != "GitHub rejected the manifest conversion" {
 		t.Fatalf("got %v", err)
 	}
 }

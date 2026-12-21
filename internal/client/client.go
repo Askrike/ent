@@ -235,6 +235,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if resp.StatusCode >= 300 {
 		var e api.Error
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		if proxyCouldNotReachServer(resp.StatusCode, resp.Header.Get("Content-Type"), raw) {
+			return &UnreachableError{URL: c.URL, Err: &gatewayError{Status: resp.Status}, MaybeDone: resp.StatusCode == http.StatusGatewayTimeout && method != http.MethodGet && method != http.MethodHead}
+		}
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			e.Error = strings.TrimSpace(string(raw))
 			if e.Error == "" || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
@@ -757,6 +760,13 @@ func (e *UnreachableError) Error() string {
 	if errors.As(e.Err, &dns) && dns.IsNotFound {
 		return fmt.Sprintf("there is no server at %s: check the address, it is the one your ent dashboard opens at", e.URL)
 	}
+	var gateway *gatewayError
+	if errors.As(e.Err, &gateway) && e.MaybeDone {
+		return fmt.Sprintf("the server at %s did not answer in time behind its proxy (%s): it may be restarting and may already have done this, so check before you try again", e.URL, gateway.Status)
+	}
+	if errors.As(e.Err, &gateway) {
+		return fmt.Sprintf("the server at %s is not answering behind its proxy (%s): it may be restarting, so try again in a minute", e.URL, gateway.Status)
+	}
 	if e.MaybeDone {
 		return fmt.Sprintf("lost the connection to %s before it answered (%s): the server may be restarting and may already have done this, so check before you try again", e.URL, unreachableCause(e.Err))
 	}
@@ -780,6 +790,21 @@ func requestMayHaveArrived(method string, err error) bool {
 }
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
+
+type gatewayError struct {
+	Status string
+}
+
+func (e *gatewayError) Error() string {
+	return "its proxy answered " + e.Status
+}
+
+func proxyCouldNotReachServer(status int, contentType string, body []byte) bool {
+	if status != http.StatusBadGateway && status != http.StatusServiceUnavailable && status != http.StatusGatewayTimeout {
+		return false
+	}
+	return len(bytes.TrimSpace(body)) == 0 || strings.HasPrefix(contentType, "text/html")
+}
 
 func unreachableCause(err error) string {
 	var timeout interface{ Timeout() bool }
