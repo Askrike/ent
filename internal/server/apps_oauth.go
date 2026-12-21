@@ -406,6 +406,9 @@ func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp
 	tok, err := apps.Refresh(ctx, appsHTTP, cfg, secret.Token)
 	if err != nil {
 		s.log.Warn("refreshing an app sign-in failed", "app", a.def.ID, "account", account, "user", userID, "err", err)
+		if !apps.RefreshRefused(err) {
+			return credential{}, signInServerDown(name, err)
+		}
 		s.markConnection(ctx, userID, a.def.ID, account, api.AppNeedsReauth, signedOutProblem(name), -1)
 		return credential{}, errNeedsReconnect
 	}

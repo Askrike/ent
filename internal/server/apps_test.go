@@ -42,6 +42,7 @@ type fakeApp struct {
 	registeredLogo  string
 	insufficient    string
 	refuseRefresh   bool
+	tokenDown       bool
 }
 
 func newFakeApp(t *testing.T) *fakeApp {
@@ -123,6 +124,13 @@ func newFakeApp(t *testing.T) *fakeApp {
 		json.NewEncoder(w).Encode(map[string]any{"client_id": "client-1", "redirect_uris": []string{"https://ent.example.com/api/v1/apps/callback"}, "token_endpoint_auth_method": "none"})
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		down := f.tokenDown
+		f.mu.Unlock()
+		if down {
+			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		r.ParseForm()
 		switch r.Form.Get("grant_type") {
 		case "authorization_code":
@@ -706,6 +714,34 @@ func TestAdminCannotAddAnAppOverAnExistingOne(t *testing.T) {
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
 			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
 		}
+	}
+}
+
+func TestAppSignInServerOutageKeepsTheConnection(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	f.revokeAll()
+	f.mu.Lock()
+	f.tokenDown = true
+	f.mu.Unlock()
+	a, _ := s.resolvedApp(t.Context(), "fake-tracker")
+	_, err := s.appCredential(t.Context(), admin.ID, a, "", true)
+	if err == nil || errors.Is(err, errNeedsReconnect) || !strings.Contains(err.Error(), "You are still signed in") {
+		t.Fatalf("refresh during an outage: %v", err)
+	}
+	if conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker", ""); conn.Status != api.AppConnected {
+		t.Fatalf("connection after an outage: %+v", conn)
+	}
+	f.mu.Lock()
+	f.tokenDown = false
+	f.mu.Unlock()
+	if _, err := s.appCredential(t.Context(), admin.ID, a, "", true); err != nil {
+		t.Fatalf("refresh after the outage: %v", err)
 	}
 }
 

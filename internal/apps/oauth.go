@@ -306,6 +306,17 @@ func Exchange(ctx context.Context, c *http.Client, cfg *oauth2.Config, d Discove
 	return cfg.Exchange(ctx, code, append([]oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}, resourceOption(d)...)...)
 }
 
+func RefreshRefused(err error) bool {
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) {
+		return false
+	}
+	if re.ErrorCode != "" {
+		return true
+	}
+	return re.Response != nil && (re.Response.StatusCode == http.StatusBadRequest || re.Response.StatusCode == http.StatusUnauthorized)
+}
+
 func Refresh(ctx context.Context, c *http.Client, cfg *oauth2.Config, tok *oauth2.Token) (*oauth2.Token, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, c)
 	expired := *tok

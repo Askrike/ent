@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -416,6 +417,12 @@ func lastReason(err error) string {
 		reason = reason[i+2:]
 	}
 	return strings.Trim(strings.TrimSpace(reason), `"`)
+}
+
+const signInServerDownText = "sign-in server did not answer"
+
+func signInServerDown(name string, err error) error {
+	return errors.New(name + "'s " + signInServerDownText + " (" + lastReason(err) + "), so ent could not renew the sign-in. You are still signed in; try again in a minute.")
 }
 
 func signInUnreachable(name, mcpURL string, err error) string {

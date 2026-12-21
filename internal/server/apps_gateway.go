@@ -500,6 +500,8 @@ func (s *Server) callRemote(ctx context.Context, userID string, c connectedApp, 
 	msg := fmt.Sprintf("Calling %s on %s failed: %v", tool, c.label(), lastErr)
 	if needsReconnect(lastErr) {
 		msg = fmt.Sprintf("%s needs to be connected again. Call %s, then try again.", c.label(), c.reconnectHint())
+	} else if lastErr != nil && strings.Contains(lastErr.Error(), signInServerDownText) {
+		msg = fmt.Sprintf("%s's %s, so ent could not renew its sign-in. The user is still signed in: try %s again in a minute, and do not call connect_app for this.", c.label(), signInServerDownText, tool)
 	}
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
 }
