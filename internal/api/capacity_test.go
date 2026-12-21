@@ -84,7 +84,7 @@ func TestDiskCountsWhatExistingSandboxesMayStillWrite(t *testing.T) {
 		t.Fatalf("42 GB fits in (100 - 5) x 2 - 148: %s", problem)
 	}
 	problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 43})
-	if problem != "home has 100 GB disk free, and its running sandboxes can still grow by 148 GB" {
+	if problem != "home has 100 GB disk free, and its running sandboxes can still grow by 148 GB, which leaves room for a disk of 42 GB at most" {
 		t.Fatalf("shortfall = %q", problem)
 	}
 }
@@ -173,5 +173,17 @@ func TestADiskLargerThanTheFreeSpaceSaysHowLargeItIs(t *testing.T) {
 	n.Stats.SandboxDiskMB = nil
 	if problem := n.Shortfall(Size{CPUs: 1, MemoryMB: 2048, DiskGB: 50}); problem != "home has 39 GB disk free, too little for a 50 GB disk" {
 		t.Fatalf("shortfall = %q", problem)
+	}
+}
+
+func TestTheDiskShortfallSaysHowLargeADiskStillFits(t *testing.T) {
+	n := readyNode(65536, 0, 53)
+	n.DiskGrowthMB = 83636
+	if got := n.DiskShortfall(30); got != "home has 53 GB disk free, and its running sandboxes can still grow by 82 GB, which leaves room for a disk of 14 GB at most" {
+		t.Fatalf("shortfall = %q", got)
+	}
+	n.DiskGrowthMB = 100 * 1024
+	if got := n.DiskShortfall(30); got != "home has 53 GB disk free, and its running sandboxes can still grow by 100 GB, which leaves no room for another disk" {
+		t.Fatalf("shortfall = %q", got)
 	}
 }
