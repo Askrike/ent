@@ -235,7 +235,8 @@ func statusCmd() *cobra.Command {
 				return err
 			}
 			integ, err := c.Integrations(ctx)
-			if err != nil {
+			limited := forbidden(err)
+			if err != nil && !limited {
 				return err
 			}
 			sbs, err := c.ListEverySandbox(ctx)
@@ -243,6 +244,9 @@ func statusCmd() *cobra.Command {
 				return err
 			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
+			if limited {
+				delete(out, "integrations")
+			}
 			return output(out, func() {
 				fmt.Printf("%s %s %s\n\n", bold("ent"), c.URL, dim(versionLabel(st.Version)))
 				if outdated(st.Version) {
@@ -267,6 +271,11 @@ func statusCmd() *cobra.Command {
 				}
 				if roomiest, ok := roomiestWorker(nodes); ok {
 					fmt.Printf("  %s\n", capacityLine(roomiest, nodes))
+				}
+				if limited {
+					fmt.Printf("  %s token        limited permissions, so GitHub, Claude Code and ent access are not shown\n", dim("-"))
+					fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
+					return
 				}
 				gh := "not connected (Settings → GitHub)"
 				if integ.GitHub.Installed {
@@ -295,6 +304,11 @@ func statusCmd() *cobra.Command {
 }
 
 var semverWithoutV = regexp.MustCompile(`^[0-9]+\.[0-9]+`)
+
+func forbidden(err error) bool {
+	var refusal *client.APIError
+	return errors.As(err, &refusal) && refusal.Status == http.StatusForbidden
+}
 
 func versionLabel(v string) string {
 	if semverWithoutV.MatchString(v) {

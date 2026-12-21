@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Askrike/ent/internal/client"
 	"github.com/Askrike/ent/internal/version"
 )
 
@@ -53,5 +56,14 @@ func TestVersionLabelAddsOneLeadingV(t *testing.T) {
 		if got := versionLabel(in); got != want {
 			t.Errorf("versionLabel(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestForbiddenSpotsALimitedTokenRefusal(t *testing.T) {
+	if !forbidden(&client.APIError{Status: http.StatusForbidden, Message: "this API token has limited permissions"}) {
+		t.Fatal("a 403 is a refusal")
+	}
+	if forbidden(&client.APIError{Status: http.StatusUnauthorized}) || forbidden(errors.New("boom")) || forbidden(nil) {
+		t.Fatal("only a 403 is a refusal")
 	}
 }
