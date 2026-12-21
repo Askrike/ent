@@ -20,6 +20,10 @@ export function publishAllSessions(sessions: ClaudeSession[]) {
   for (let listener of listeners) listener(sessions)
 }
 
+export function knownSessions() {
+  return latest ?? []
+}
+
 export function watchAllSessions(listener: (sessions: ClaudeSession[]) => void, signal: AbortSignal) {
   listeners.add(listener)
   signal.addEventListener('abort', () => listeners.delete(listener))

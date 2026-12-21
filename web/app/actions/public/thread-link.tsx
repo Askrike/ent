@@ -1,6 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
+import { knownSessions } from './all-sessions.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { plainText } from './markdown.ts'
@@ -111,6 +112,7 @@ export function ThreadLink(handle: Handle<{ target: ThreadTarget; label: RemixNo
   return () => {
     let { target, label } = handle.props
     handle.queueTask(() => lookUp())
+    session ??= knownSessions().find((candidate) => matchesThread(candidate, target.sessionId))
     let title = session ? sessionTitle(session) : `Session ${target.sessionId.slice(0, 8)}`
     let state = session && !session.archived ? sessionState(session) : undefined
     let otherSandbox = session && session.sandboxId !== currentSessionSandbox()
