@@ -6,7 +6,7 @@ import { Icon } from './icons.tsx'
 import { NewSessionComposer, type ComposerSandbox, type Remembered } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { markRead } from './session-input.ts'
-import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
+import { openedTime, readOpens, sortByRecentlyOpened } from './recent-sessions.ts'
 import { followAllSessions } from './all-sessions.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import { sessionFamilies, sessionKey, type Family } from './session-family.ts'
@@ -110,7 +110,8 @@ function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolea
 
 function groupByOpened(sessions: ClaudeSession[], now: number, membersOf: (session: ClaudeSession) => ClaudeSession[]): Group[] {
   let groups: Group[] = []
-  let familyOpened = new Map(sessions.map((session) => [session, Math.max(...[session, ...membersOf(session)].map((member) => openedTime(member)))]))
+  let opens = readOpens()
+  let familyOpened = new Map(sessions.map((session) => [session, Math.max(...[session, ...membersOf(session)].map((member) => openedTime(member, opens)))]))
   let ordered = sortByRecentlyOpened(sessions).sort((a, b) => familyOpened.get(b)! - familyOpened.get(a)!)
   let opened = ordered.filter((session) => familyOpened.get(session)! > 0)
   for (let bucket of buckets) {

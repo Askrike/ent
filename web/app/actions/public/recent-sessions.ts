@@ -1,5 +1,5 @@
 import { api, mySessionsPath } from './api.ts'
-import { byUpdated, isSessionPath } from './session-format.ts'
+import { isSessionPath } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
 const opensKey = 'ent-session-opens'
@@ -13,7 +13,7 @@ function keyOf(session: SessionRef) {
   return `${session.sandboxId}/${session.id}`
 }
 
-function readOpens(): Record<string, number> {
+export function readOpens(): Record<string, number> {
   try {
     let stored = JSON.parse(localStorage.getItem(opensKey) ?? '{}')
     return stored && typeof stored === 'object' ? stored : {}
@@ -39,8 +39,12 @@ export function openedTime(session: ClaudeSession, opens = readOpens()) {
 
 export function sortByRecentlyOpened(sessions: ClaudeSession[]) {
   let opens = readOpens()
-  let times = new Map(sessions.map((session) => [session, openedTime(session, opens)]))
-  return [...sessions].sort((a, b) => times.get(b)! - times.get(a)! || byUpdated(a, b))
+  let times = new Map(sessions.map((session) => [session, { opened: openedTime(session, opens), updated: Date.parse(session.updatedAt) }]))
+  return [...sessions].sort((a, b) => {
+    let first = times.get(a)!
+    let second = times.get(b)!
+    return second.opened - first.opened || second.updated - first.updated
+  })
 }
 
 export function isCurrentSession(session: SessionRef) {
