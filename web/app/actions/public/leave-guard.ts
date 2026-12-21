@@ -1,29 +1,37 @@
+const answeredLeaveMs = 30_000
+
 export function guardUnsavedChanges(unsaved: () => boolean, question: string, signal: AbortSignal) {
   if (typeof window === 'undefined') return
-  let answered = false
-  let rememberAnswerForThisNavigation = () => {
-    answered = true
-    setTimeout(() => {
-      answered = false
-    }, 0)
+  let unloadAskedAt = 0
+  let leaveConfirmedAt = 0
+  let answeredRecently = (at: number) => at > 0 && performance.now() - at < answeredLeaveMs
+  let forgetAnswers = () => {
+    unloadAskedAt = 0
+    leaveConfirmedAt = 0
   }
+  window.addEventListener('pointerdown', forgetAnswers, { capture: true, signal })
+  window.addEventListener('keydown', forgetAnswers, { capture: true, signal })
   window.addEventListener(
     'beforeunload',
     (event) => {
-      if (answered || !unsaved()) return
+      if (!unsaved() || answeredRecently(leaveConfirmedAt)) return
+      unloadAskedAt = performance.now()
       event.preventDefault()
       event.returnValue = ''
-      rememberAnswerForThisNavigation()
     },
     { signal },
   )
   window.navigation?.addEventListener(
     'navigate',
     (event) => {
-      if (answered || !event.cancelable || event.hashChange || event.downloadRequest !== null || event.navigationType === 'reload') return
+      if (!event.cancelable || event.hashChange || event.downloadRequest || event.navigationType === 'reload') return
       if (new URL(event.destination.url).pathname === location.pathname || !unsaved()) return
+      if (answeredRecently(unloadAskedAt)) {
+        unloadAskedAt = 0
+        return
+      }
       if (window.confirm(question)) {
-        rememberAnswerForThisNavigation()
+        leaveConfirmedAt = performance.now()
         return
       }
       event.preventDefault()
