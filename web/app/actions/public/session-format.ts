@@ -72,8 +72,13 @@ export function promptSummary(text: string) {
   return `📎 ${files.map((file) => file.name).join(', ')}`
 }
 
-export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt' | 'id'>) {
-  let title = session.title?.trim() || promptSummary(session.firstPrompt ?? '').trim()
+function titlePrompt(text: string | undefined) {
+  let summary = promptSummary(text ?? '').trim()
+  return summary === '/clear' ? '' : summary
+}
+
+export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt' | 'id'> & { lastPrompt?: string }) {
+  let title = session.title?.trim() || titlePrompt(session.firstPrompt) || titlePrompt(session.lastPrompt)
   if (!title) return `Session ${session.id.slice(0, 8)}`
   return title.split('\n')[0]
 }

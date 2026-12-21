@@ -59,6 +59,8 @@ describe('session formatting', () => {
   it('falls back to the first prompt for the title', () => {
     assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: 'Fix it\nplease' }), 'Fix it')
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '' }), 'Session abcdef12')
+    assert.equal(sessionTitle({ id: 'abcdef123456', title: '', firstPrompt: '/clear', lastPrompt: 'Add a login page' }), 'Add a login page')
+    assert.equal(sessionTitle({ id: 'abcdef123456', title: '', firstPrompt: '/clear', lastPrompt: '/clear' }), 'Session abcdef12')
   })
 
   it('shortens MCP tool names', () => {
