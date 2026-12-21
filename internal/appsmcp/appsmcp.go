@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,8 +23,9 @@ import (
 )
 
 const (
-	connectWaitLimit = 10 * time.Minute
-	retryPause       = 5 * time.Second
+	connectWaitLimit     = 10 * time.Minute
+	connectedToolsListed = 8
+	retryPause           = 5 * time.Second
 )
 
 const Instructions = `This server holds the tools of the third-party apps the user connected to ent (Linear, Notion, Sentry, Figma, Jira and others, plus custom apps an admin added). Each app's tools are named <app>_<tool>, such as linear_create_issue; a second account of the same app, connected under a name such as work, has its own tools named <app>_<account>_<tool>, such as gmail_work_search.
@@ -259,7 +261,7 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 		case api.AppRequestConnected:
 			prefix := api.AppToolPrefix(current.AppID, current.Account)
 			b.awaitTools(ctx, prefix)
-			return textResult(fmt.Sprintf("%s is connected. Its tools are now in this server as mcp__apps__%s*; continue the task with them.", name, prefix)), nil
+			return textResult(connectedMessage(name, prefix, b.toolsWithPrefix(prefix))), nil
 		case api.AppRequestDeclined:
 			return textResult("The user declined connecting " + name + ". Do not ask again unless they bring it up; carry on without it if you can."), nil
 		}
@@ -270,6 +272,33 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 		}
 	}
 	return textResult(fmt.Sprintf("The user has not connected %s yet. The Connect card stays in their dashboard; tell them it is waiting (%s) and call connect_app again later.", name, current.ConnectURL)), nil
+}
+
+func (b *bridge) toolsWithPrefix(prefix string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var names []string
+	for name := range b.tools {
+		if strings.HasPrefix(name, prefix) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func connectedMessage(name, prefix string, tools []string) string {
+	if len(tools) == 0 {
+		return fmt.Sprintf("%s is connected. Its tools are now in this server as mcp__apps__%s*; continue the task with them.", name, prefix)
+	}
+	if len(tools) > connectedToolsListed {
+		tools = tools[:connectedToolsListed]
+	}
+	full := make([]string, len(tools))
+	for i, t := range tools {
+		full[i] = "mcp__apps__" + t
+	}
+	return fmt.Sprintf("%s is connected. Its tools are in this server now, such as %s. If they are not loaded in this session, load them with ToolSearch (select:%s), then continue the task with them.", name, strings.Join(full, ", "), strings.Join(full, ","))
 }
 
 func (b *bridge) awaitTools(ctx context.Context, prefix string) {
