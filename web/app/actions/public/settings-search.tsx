@@ -85,11 +85,14 @@ export function openSetting(entry: SettingEntry) {
   }
   navigate(entry.href)
     .then(() => {
-      if (hash && location.pathname === path) {
+      if (location.pathname !== path) return
+      if (hash) {
         let target = document.getElementById(hash)
         pinSection(target)
         markFound(target)
+        return
       }
+      document.querySelector<HTMLElement>('nav[aria-label="Settings pages"] a[aria-current="page"]')?.focus({ preventScroll: true })
     })
     .catch(() => {})
 }
