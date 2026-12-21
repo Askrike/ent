@@ -33,6 +33,7 @@ import {
   toolSummary,
   timeBucket,
   withEarlierEvents,
+  splitPathTail,
 } from './session-format.ts'
 import type { SessionEvent } from './types.ts'
 
@@ -541,5 +542,17 @@ describe('proposedPlan', () => {
     assert.equal(proposedPlan({ kind: 'tool_use', tool: 'Bash', input: '{"command":"ls"}' } as SessionEvent), '')
     assert.equal(proposedPlan({ kind: 'tool_use', tool: 'ExitPlanMode', input: 'not json' } as SessionEvent), '')
     assert.equal(proposedPlan(undefined), '')
+  })
+})
+
+describe('splitPathTail', () => {
+  it('keeps the last folder whole and leaves short paths in one piece', () => {
+    assert.deepEqual(splitPathTail('~/us-stress/deep/project'), { head: '~/us-stress/deep/', tail: 'project' })
+    assert.deepEqual(splitPathTail('~/a/x'), { head: '~/a/', tail: 'x' })
+    assert.deepEqual(splitPathTail('~/project/'), { head: '', tail: '~/project/' })
+    assert.deepEqual(splitPathTail('~/ent'), { head: '', tail: '~/ent' })
+    assert.deepEqual(splitPathTail('/tmp'), { head: '', tail: '/tmp' })
+    assert.deepEqual(splitPathTail('~'), { head: '', tail: '~' })
+    assert.deepEqual(splitPathTail('/srv/app/web'), { head: '/srv/app/', tail: 'web' })
   })
 })

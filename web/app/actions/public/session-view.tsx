@@ -26,6 +26,7 @@ import {
   sessionTitle,
   splitAttachments,
   shortenPath,
+  splitPathTail,
   toolKind,
   toolPhrase,
   proposedPlan,
@@ -1032,7 +1033,7 @@ export const SessionView = clientEntry(
               {session.cwd && (
                 <span class="session-meta-item mono" title={session.cwd}>
                   <Icon name="folder" size={13} />
-                  <span class="truncate">{shortenPath(session.cwd)}</span>
+                  {pathParts(shortenPath(session.cwd))}
                 </span>
               )}
               {session.running && session.model ? (
@@ -1710,6 +1711,16 @@ function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: Cla
       </div>
     )
   }
+}
+
+function pathParts(path: string) {
+  let { head, tail } = splitPathTail(path)
+  return (
+    <span class="path-parts">
+      {head && <span class="path-head">{head}</span>}
+      <span class="path-tail">{tail}</span>
+    </span>
+  )
 }
 
 function SlackOrigin(origin: Origin) {

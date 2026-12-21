@@ -108,6 +108,12 @@ export function shortenPath(path: string | undefined) {
   return path.replace(/^\/home\/[^/]+(?=\/|$)/, '~')
 }
 
+export function splitPathTail(path: string) {
+  let cut = path.lastIndexOf('/', path.length - 2)
+  if (cut < 3) return { head: '', tail: path }
+  return { head: path.slice(0, cut + 1), tail: path.slice(cut + 1) }
+}
+
 const summaryKeys = ['command', 'file_path', 'path', 'notebook_path', 'pattern', 'url', 'query', 'description', 'prompt', 'skill', 'subject', 'content']
 
 function oneLine(value: string, max = 160) {

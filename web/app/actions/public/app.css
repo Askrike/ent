@@ -4922,6 +4922,32 @@ html[data-terminal-docked] {
   flex: none;
 }
 
+.path-parts {
+  display: flex;
+  min-width: 0;
+}
+
+.path-head,
+.path-tail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.path-head {
+  flex: 0 1 auto;
+  min-width: 2.5ch;
+}
+
+.path-tail {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.path-head + .path-tail {
+  max-width: calc(100% - 2.5ch);
+}
+
 .transcript {
   display: flex;
   flex: 1;
