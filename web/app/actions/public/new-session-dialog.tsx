@@ -252,6 +252,7 @@ export function NewSessionComposer(
   let pending = false
   let slow = false
   let error: string | null = null
+  let sandboxesFailed = false
   let field: HTMLTextAreaElement | null = null
   let attachments = new AttachmentList(() => handle.update())
   let dragging = false
@@ -401,11 +402,12 @@ export function NewSessionComposer(
       stoppedCache = stopped
       hasSandboxes = all.length > 0
       hasSandboxesCache = hasSandboxes
+      sandboxesFailed = false
       let last = memory().sandboxId
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
     } catch (caught) {
       if (handle.signal.aborted) return
-      if (!running) error = `Could not load your sandboxes: ${errorMessage(caught)}`
+      if (!running) sandboxesFailed = true
     }
     let next = initialSandbox()
     if (next !== sandboxId) pickSandbox(next)
@@ -450,7 +452,7 @@ export function NewSessionComposer(
       return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
     }
     let known = recentSessions().find((session) => session.sandboxId === sandboxId)
-    return [{ value: sandboxId, label: known?.sandboxName ?? (error ? 'No sandbox' : 'Loading…') }]
+    return [{ value: sandboxId, label: known?.sandboxName ?? (error || sandboxesFailed ? 'No sandbox' : 'Loading…') }]
   }
 
   function folderChoices(): Choice[] {
@@ -802,6 +804,23 @@ export function NewSessionComposer(
           <p class="hint ns-progress">
             <Icon name="sandbox" size={13} />
             <span>{stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.</span>
+          </p>
+        )}
+        {sandboxesFailed && !shownProgress && (
+          <p class="hint ns-progress" role="status">
+            <Icon name="alert" size={13} />
+            <span>Could not load your sandboxes.</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-ghost"
+              mix={on('click', () => {
+                sandboxesFailed = false
+                handle.update()
+                loadSandboxes()
+              })}
+            >
+              Try again
+            </button>
           </p>
         )}
         {shownProgress && (
