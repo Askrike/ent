@@ -2,10 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/client"
@@ -576,6 +578,33 @@ func routineEditCmd() *cobra.Command {
 	return cmd
 }
 
+const fieldIndent = "         "
+
+func printField(label, value string) {
+	cols, _, err := term.GetSize(int(os.Stdout.Fd()))
+	if err != nil || cols <= len(fieldIndent)+20 {
+		fmt.Printf("%-8s %s\n", label, value)
+		return
+	}
+	fmt.Print(fieldLines(label, value, cols-1))
+}
+
+func fieldLines(label, value string, width int) string {
+	var b strings.Builder
+	prefix := fmt.Sprintf("%-8s ", label)
+	for _, paragraph := range strings.Split(value, "\n") {
+		lines := wrap(paragraph, width-len(fieldIndent))
+		if len(lines) == 0 {
+			lines = []string{""}
+		}
+		for _, line := range lines {
+			b.WriteString(strings.TrimRight(prefix+line, " ") + "\n")
+			prefix = fieldIndent
+		}
+	}
+	return b.String()
+}
+
 func routineShowCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <routine>",
@@ -595,12 +624,16 @@ func routineShowCmd() *cobra.Command {
 				if r.Title != "" {
 					fmt.Printf("title    %s\n", r.Title)
 				}
-				fmt.Printf("status   %s %s\n", r.Status, dim(r.StatusReason))
+				if r.StatusReason != "" {
+					fmt.Printf("status   %s %s\n", r.Status, dim(r.StatusReason))
+				} else {
+					fmt.Printf("status   %s\n", r.Status)
+				}
 				fmt.Printf("when     %s\n", routineWhen(r))
-				fmt.Printf("where    %s\n", strings.TrimPrefix(r.Target, "→ "))
-				fmt.Printf("policy   overlap %s, catch-up %s, max %d runs a day, timeout %s, pause after %d failures\n", r.Policy.Overlap, r.Policy.Catchup, r.Policy.MaxRunsPerDay, r.Policy.Timeout, r.Policy.PauseAfter)
-				fmt.Printf("retries  %s\n", retrySummary(r.Policy))
-				fmt.Printf("prompt   %s\n", r.Prompt)
+				printField("where", strings.TrimPrefix(r.Target, "→ "))
+				printField("policy", fmt.Sprintf("overlap %s, catch-up %s, max %d runs a day, timeout %s, pause after %d failures", r.Policy.Overlap, r.Policy.Catchup, r.Policy.MaxRunsPerDay, r.Policy.Timeout, r.Policy.PauseAfter))
+				printField("retries", retrySummary(r.Policy))
+				printField("prompt", r.Prompt)
 			})
 		},
 	}
