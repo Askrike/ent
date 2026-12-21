@@ -5,6 +5,7 @@ import { api, errorMessage, mySandboxesPath } from './api.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { replaceUrl } from './replace-url.ts'
+import { lowerLabel } from './saved-logins.ts'
 import {
   defaultSandboxChoices,
   isInstalled,
@@ -504,7 +505,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
         <span class="label">{label}</span>
         <div class="row app-panel-row">
           <input class="input mono" type="text" readonly value={value} aria-label={label} />
-          <CopyButton value={value} name={`Copy the ${label.toLowerCase()}`} />
+          <CopyButton value={value} name={`Copy the ${lowerLabel(label)}`} />
         </div>
       </div>
     )
