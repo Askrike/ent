@@ -539,6 +539,12 @@ func TestAppCallbackErrorPagesLinkBack(t *testing.T) {
 	if cb.Code != http.StatusBadRequest || !strings.Contains(cb.Body.String(), `<a href="/settings/apps">Go back to ent</a>`) || !strings.Contains(cb.Body.String(), "was cancelled or refused") || strings.Contains(cb.Body.String(), "access_denied") {
 		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
 	}
+	started := time.Now()
+	reloaded := httptest.NewRecorder()
+	s.handleAppCallback(reloaded, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?error=access_denied&state="+url.QueryEscape(q.Get("state")), nil))
+	if time.Since(started) > time.Second || !strings.Contains(reloaded.Body.String(), "was cancelled or refused") {
+		t.Fatalf("reloaded refusal after %v: %s", time.Since(started), reloaded.Body)
+	}
 	missing := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/apps/nope/authorize", nil)
 	req.SetPathValue("app", "nope")
