@@ -149,6 +149,15 @@ describe('markdown', () => {
     assert.ok(nodes.every((node) => node.kind !== 'link' || node.href.startsWith('https://')))
   })
 
+  it('reads a link whose text is its own address as one bare link, not a link inside a link', () => {
+    let url = 'https://ent.example/sandboxes/web/sessions/3f9a'
+    assert.deepEqual(parseInline(`[${url}](${url}) and [see **${url}**](${url})`), [
+      { kind: 'link', href: url, children: [{ kind: 'text', text: url }] },
+      { kind: 'text', text: ' and ' },
+      { kind: 'link', href: url, children: [{ kind: 'text', text: 'see ' }, { kind: 'strong', children: [{ kind: 'text', text: url }] }] },
+    ])
+  })
+
   it('keeps dashboard-relative links to sandboxes', () => {
     let nodes = parseInline('see [the fix](/sandboxes/web/sessions/3f9a) or [root](/etc/passwd)')
     assert.deepEqual(

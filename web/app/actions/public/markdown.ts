@@ -159,6 +159,14 @@ export function parseMarkdown(source: string): Block[] {
 const inlinePattern =
   /`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|\*(?=[^\s*])([^*\n]+?)\*|(?<![\w])_(?=[^\s_])([^_\n]+?)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)@]+@[^\s)]+|\/sandboxes\/[^\s)]+|\/(?:pages|settings)(?:[\/?#][^\s)]*)?|#memory-[\w-]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"`*_])/g
 
+function withoutLinks(nodes: Inline[]): Inline[] {
+  return nodes.flatMap((node): Inline[] => {
+    if (node.kind === 'link') return withoutLinks(node.children)
+    if (node.kind === 'strong' || node.kind === 'em') return [{ ...node, children: withoutLinks(node.children) }]
+    return [node]
+  })
+}
+
 export function parseInline(source: string): Inline[] {
   let result: Inline[] = []
   let last = 0
@@ -169,7 +177,7 @@ export function parseInline(source: string): Inline[] {
     if (code !== undefined) result.push({ kind: 'code', text: code })
     else if (strong !== undefined || strongAlt !== undefined) result.push({ kind: 'strong', children: parseInline(strong ?? strongAlt) })
     else if (em !== undefined || emAlt !== undefined) result.push({ kind: 'em', children: parseInline(em ?? emAlt) })
-    else if (label !== undefined) result.push({ kind: 'link', href, children: parseInline(label) })
+    else if (label !== undefined) result.push({ kind: 'link', href, children: withoutLinks(parseInline(label)) })
     else if (bare !== undefined) result.push({ kind: 'link', href: bare, children: [{ kind: 'text', text: bare }] })
     last = at + whole.length
   }
