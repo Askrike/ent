@@ -722,7 +722,7 @@ export const RoutineView = clientEntry(
           <NewRoutineDialog
             open={duplicateOpen}
             zone={ownZone()}
-            initial={duplicateOpen ? copyDraft(draftFromRoutine(routine, ownZone()), `${label} (copy)`) : null}
+            initial={duplicateOpen ? copyDraft(draft, `${label} (copy)`) : null}
             onClose={() => {
               duplicateOpen = false
               handle.update()

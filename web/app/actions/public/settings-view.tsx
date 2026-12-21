@@ -1706,7 +1706,7 @@ export const SettingsView = clientEntry(
                   <select
                     class="select"
                     name="reach"
-                    aria-label="Sandboxes"
+                    aria-label="Sandboxes it reaches"
                     style={{ width: 'auto', flex: 'none' }}
                     mix={on('change', (event) => {
                       tokenReach = event.currentTarget.value as TokenReach
