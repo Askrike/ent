@@ -1,4 +1,5 @@
 import SwiftUI
+import Network
 import EntKit
 
 @main
@@ -14,6 +15,12 @@ struct EntApp: App {
                 .environment(app)
                 .environment(router)
                 .onOpenURL { router.open($0) }
+                .task {
+                    var edge = NetworkEdge()
+                    for await online in NetworkPaths.updates() {
+                        if edge.update(online: online) { app.account?.networkReturned() }
+                    }
+                }
         }
         .onChange(of: app.account == nil) { _, signedOut in
             if signedOut { BackgroundRefresh.forget() }
@@ -55,5 +62,16 @@ enum Launch {
 
     static var deviceName: String {
         UIDevice.current.userInterfaceIdiom == .pad ? "ent for iPad" : "ent for iPhone"
+    }
+}
+
+enum NetworkPaths {
+    static func updates() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in continuation.yield(path.status == .satisfied) }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "ent.network-paths"))
+        }
     }
 }

@@ -283,6 +283,11 @@ public final class SessionModel {
         loadQueue()
     }
 
+    public func networkReturned() {
+        guard feedTask != nil, case .retrying = feed else { return }
+        reconnect()
+    }
+
     public func loadEarlier() {
         guard log.earlierAvailable, !loadingEarlier else { return }
         loadingEarlier = true

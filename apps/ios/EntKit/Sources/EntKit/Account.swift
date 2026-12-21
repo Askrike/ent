@@ -24,6 +24,7 @@ public final class Account {
     public private(set) var sessions: [ClaudeSession] = []
     public private(set) var loadState: LoadState = .idle
     public private(set) var connection: Connection = .connecting
+    public private(set) var networkReturns = 0
     public private(set) var lastRefresh: Date?
     public private(set) var messages: [String: Message] = [:]
     public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
@@ -65,6 +66,14 @@ public final class Account {
     public func activate() {
         if feedTask == nil { connect() }
         refresh()
+    }
+
+    public func networkReturned() {
+        guard !closed else { return }
+        networkReturns += 1
+        guard feedTask != nil, connection != .live else { return }
+        feedTask?.cancel()
+        connect()
     }
 
     public func deactivate() {

@@ -456,6 +456,49 @@ import Testing
         #expect(model.turnShown)
     }
 
+    @Test func notesWhenTheNetworkComesBack() {
+        var edge = NetworkEdge()
+        let returns = [true, false, false, true, true].map { edge.update(online: $0) }
+        #expect(returns == [false, false, false, true, false])
+    }
+
+    @Test func reconnectsTheLiveFeedAtOnceWhenTheNetworkComesBack() async throws {
+        let transport = MockTransport()
+        let account = account(transport)
+        let feeds = { transport.requests("GET", "/api/v1/events").count }
+        account.activate()
+        await until { feeds() >= 3 }
+        #expect(account.connection != .live)
+        let before = feeds()
+        account.networkReturned()
+        #expect(account.networkReturns == 1)
+        await until({ feeds() > before }, timeout: .milliseconds(1200))
+        #expect(feeds() == before + 1)
+        account.close()
+    }
+
+    @Test func reconnectsARetryingSessionAtOnceWhenTheNetworkComesBack() async throws {
+        let transport = MockTransport()
+        let path = "/api/v1/sandboxes/sb1/sessions/s1/events"
+        for _ in 0..<3 { transport.onStream(path, chunks: ["event: error\ndata: {\"error\":\"sandbox unreachable\"}\n\n"]) }
+        transport.onStream(path, chunks: ["event: ready\ndata: {}\n\n"])
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/messages", json: "[]")
+        let account = account(transport)
+        account.upsert(Sandbox(id: "sb1", name: "alpha", state: .running))
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true))
+        let model = SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s1"), account: account)
+        let feeds = { transport.requests("GET", path).count }
+        model.start()
+        await until { feeds() == 3 && model.feed == .retrying("sandbox unreachable") }
+        #expect(model.feed == .retrying("sandbox unreachable"))
+        #expect(!model.backlogLoaded)
+        model.networkReturned()
+        await until({ model.backlogLoaded }, timeout: .milliseconds(1200))
+        #expect(model.backlogLoaded)
+        #expect(feeds() == 4)
+        model.stop()
+    }
+
     @Test func keepsInterruptWhileASentMessageIsHandedOver() async throws {
         let transport = MockTransport()
         transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 201, json: #"{"message":{"id":"m1","claudeId":"s1","sandboxId":"sb1","text":"next","status":"pending","mode":"interrupt","seq":1}}"#)

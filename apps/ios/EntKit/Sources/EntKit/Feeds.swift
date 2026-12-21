@@ -22,6 +22,17 @@ public struct Backoff: Sendable {
     }
 }
 
+public struct NetworkEdge: Sendable {
+    public private(set) var online = true
+
+    public init() {}
+
+    public mutating func update(online now: Bool) -> Bool {
+        defer { online = now }
+        return now && !online
+    }
+}
+
 enum SSEConnection {
     static func open(_ request: URLRequest, transport: any HTTPTransport) -> AsyncThrowingStream<[SSEMessage], any Error> {
         AsyncThrowingStream { continuation in

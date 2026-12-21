@@ -72,6 +72,7 @@ struct SessionScreen: View {
         }
         .onChange(of: model.session) { _, _ in model.sessionDidChange() }
         .onChange(of: account.messages) { _, _ in model.messagesDidChange() }
+        .onChange(of: account.networkReturns) { _, _ in model.networkReturned() }
         .sheet(item: $inspected) { call in
             ToolDetailView(call: call)
         }
