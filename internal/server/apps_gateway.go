@@ -463,7 +463,26 @@ func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToo
 			return s.callRemote(ctx, userID, c, t.Name, args)
 		}
 	}
+	if name, ok := s.turnedOffAppFor(ctx, userID, call.Name); ok {
+		return fail(name + " was turned off by an admin on this ent server, so its tools are gone. Tell the user, and call connect_app only if they want it turned on again.")
+	}
 	return fail("No connected app has a tool called " + call.Name + ". The list of app tools may have changed; check your tools again, or call connect_app.")
+}
+
+func (s *Server) turnedOffAppFor(ctx context.Context, userID, tool string) (string, bool) {
+	list, _ := s.resolvedApps(ctx)
+	conns := s.connections(ctx, userID)
+	for _, a := range list {
+		if a.enabled {
+			continue
+		}
+		for _, conn := range connectionsOf(conns, a.def.ID) {
+			if strings.HasPrefix(tool, api.AppToolPrefix(a.def.ID, conn.Account)) {
+				return a.def.Name, true
+			}
+		}
+	}
+	return "", false
 }
 
 func (s *Server) callRemote(ctx context.Context, userID string, c connectedApp, tool string, args map[string]any) *mcp.CallToolResult {

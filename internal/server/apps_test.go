@@ -1006,3 +1006,29 @@ func TestAddingACustomAppWarnsWhenItsMCPServerDoesNotAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestCallingATurnedOffAppSaysAnAdminTurnedItOff(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/fake-tracker", strings.NewReader(`{"enabled":false}`))
+	req.SetPathValue("app", "fake-tracker")
+	rec := httptest.NewRecorder()
+	s.handleAdminSetApp(rec, withUser(req, admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("turn off: %d %s", rec.Code, rec.Body)
+	}
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"hi"}`)})
+	text := res.Content[0].(*mcp.TextContent).Text
+	if !res.IsError || !strings.HasPrefix(text, "Fake Tracker was turned off by an admin") {
+		t.Fatal(text)
+	}
+	res = s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "nothing_here"})
+	if text := res.Content[0].(*mcp.TextContent).Text; !strings.HasPrefix(text, "No connected app has a tool called nothing_here") {
+		t.Fatal(text)
+	}
+}
