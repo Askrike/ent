@@ -539,11 +539,11 @@ impl Render for NewSession {
         let target = self.target(cx);
         let loaded = self.store.read(cx).loaded || self.store.read(cx).has_cached_data();
         let load_error = self.store.read(cx).load_error.clone();
-        let note: Option<String> = if !loaded {
-            Some(match load_error {
-                Some(error) => format!("Could not load your sandboxes: {error}"),
-                None => "Loading your sandboxes…".to_string(),
-            })
+        let sandboxes_failed = !loaded && load_error.is_some();
+        let note: Option<String> = if sandboxes_failed {
+            None
+        } else if !loaded {
+            Some("Loading your sandboxes…".to_string())
         } else { match target.as_ref().map(|(t, label)| (t.clone(), label.clone())) {
             Some((SessionTarget::Stopped(_), label)) => Some(format!("{} is stopped. It starts when you send your first message.", label.trim_end_matches(" (stopped)"))),
             Some((SessionTarget::New, _)) => Some(match crate::store::first_sandbox_price(&self.store.read(cx).sizes) {
@@ -682,6 +682,20 @@ impl Render for NewSession {
                     ),
             )
             .when_some(note, |d, note| d.child(div().px_1().text_size(px(12.5)).text_color(theme.muted).child(note)))
+            .when(sandboxes_failed, |d| {
+                d.child(
+                    div()
+                        .px_1()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_size(px(12.5))
+                        .text_color(theme.muted)
+                        .child(ui::icon(Icon::Alert, 13., theme.muted))
+                        .child("Could not load your sandboxes.")
+                        .child(ui::button("ns-sandboxes-retry", "Try again").small().ghost().on_click(cx.listener(|this, _, _, cx| this.store.update(cx, |store, cx| store.reload(cx))))),
+                )
+            })
             .when_some(self.error.clone(), |d, error| d.child(div().px_1().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(theme.danger).child(error)))
             .into_any_element()
     }
