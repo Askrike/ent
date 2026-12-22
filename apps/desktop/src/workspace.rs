@@ -1961,7 +1961,10 @@ impl Workspace {
                                 .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).line_height(px(17.)).text_color(theme.muted).child(detail)))
                                 .when_some(toast.link, |d, link| {
                                     let href = link.href.clone();
-                                    d.child(div().pt_1p5().child(ui::button("toast-link", link.label).small().on_click(cx.listener(move |this, _, window, cx| this.open_server_link(&href, window, cx)))))
+                                    d.child(div().pt_1p5().child(ui::button("toast-link", link.label).small().on_click(cx.listener(move |this, _, window, cx| {
+                                        this.store.update(cx, |store, cx| store.dismiss_toast(cx));
+                                        this.open_server_link(&href, window, cx);
+                                    }))))
                                 }),
                         ),
                 )
