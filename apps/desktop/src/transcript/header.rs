@@ -406,7 +406,7 @@ impl SessionView {
                     .font_family(MONO_FONT)
                     .tooltip(kit::tip(cwd.clone()))
                     .child(kit::glyph("folder", 13., theme.faint))
-                    .child(div().max_w(px(320.)).truncate().child(crate::ui::short_path(&cwd))),
+                    .child(path_parts(&crate::ui::short_path(&cwd))),
             );
         }
         if session.running && !session.model.is_empty() {
@@ -804,4 +804,14 @@ impl SessionView {
             .into_any_element(),
         )
     }
+}
+
+fn path_parts(path: &str) -> gpui::Div {
+    let (head, tail) = crate::ui::split_path_tail(path);
+    div()
+        .flex()
+        .min_w_0()
+        .max_w(px(320.))
+        .when(!head.is_empty(), |d| d.child(div().min_w(px(20.)).flex_shrink_1().truncate().child(head.to_string())))
+        .child(div().flex_none().max_w(px(if head.is_empty() { 320. } else { 300. })).truncate().child(tail.to_string()))
 }

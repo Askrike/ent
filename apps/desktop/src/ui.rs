@@ -505,6 +505,14 @@ pub fn bind<A: gpui::Action>(keys: &str, action: A, context: Option<&str>) -> gp
     gpui::KeyBinding::new(keys, action, context)
 }
 
+pub fn split_path_tail(path: &str) -> (&str, &str) {
+    let search_end = path.char_indices().last().map(|(index, _)| index).unwrap_or(0);
+    match path[..search_end].rfind('/') {
+        Some(cut) if cut >= 3 => (&path[..=cut], &path[cut + 1..]),
+        _ => ("", path),
+    }
+}
+
 pub fn short_path(path: &str) -> String {
     match path.strip_prefix("/home/") {
         Some(rest) => match rest.find('/') {
@@ -512,5 +520,23 @@ pub fn short_path(path: &str) -> String {
             None => "~".to_string(),
         },
         None => path.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_path_tail;
+
+    #[test]
+    fn keeps_the_last_folder_whole_and_leaves_short_paths_in_one_piece() {
+        assert_eq!(split_path_tail("~/us-stress/deep/project"), ("~/us-stress/deep/", "project"));
+        assert_eq!(split_path_tail("~/a/x"), ("~/a/", "x"));
+        assert_eq!(split_path_tail("~/project/"), ("", "~/project/"));
+        assert_eq!(split_path_tail("~/ent"), ("", "~/ent"));
+        assert_eq!(split_path_tail("/tmp"), ("", "/tmp"));
+        assert_eq!(split_path_tail("~"), ("", "~"));
+        assert_eq!(split_path_tail(""), ("", ""));
+        assert_eq!(split_path_tail("/srv/app/web"), ("/srv/app/", "web"));
+        assert_eq!(split_path_tail("~/proj/日本"), ("~/proj/", "日本"));
     }
 }
