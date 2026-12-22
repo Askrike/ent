@@ -273,24 +273,17 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		sleepCtx(ctx, time.Duration(ms)*time.Millisecond)
 		return nil
 	case "waitfor", "expect":
-		selector, timeoutText := unquote(rest), ""
-		if i := strings.LastIndex(rest, " "); i >= 0 {
-			if _, err := strconv.Atoi(rest[i+1:]); err == nil {
-				selector, timeoutText = unquote(rest[:i]), rest[i+1:]
-			}
-		}
-		timeout := 15 * time.Second
+		defaultTimeout := 15 * time.Second
 		if command == "expect" {
-			timeout = 2 * time.Second
+			defaultTimeout = 2 * time.Second
 		}
-		if ms, err := strconv.Atoi(timeoutText); err == nil {
-			timeout = time.Duration(ms) * time.Millisecond
-		}
+		selector, timeout := selectorAndTimeout(rest, defaultTimeout)
 		_, _, err := r.find(ctx, selector, timeout, false)
 		return err
 	case "waitgone":
-		encoded, _ := json.Marshal(rest)
-		return r.waitFor(ctx, "("+finderSource+")("+string(encoded)+") === null", 15*time.Second)
+		selector, timeout := selectorAndTimeout(rest, 15*time.Second)
+		encoded, _ := json.Marshal(selector)
+		return r.waitFor(ctx, "("+finderSource+")("+string(encoded)+") === null", timeout)
 	case "eval":
 		value, err := r.eval(ctx, rest)
 		if err == nil && len(value) > 0 && string(value) != "null" {
@@ -398,4 +391,13 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		return os.WriteFile(filepath.Join(r.out, "shots", rest+".png"), data, 0o644)
 	}
 	return fmt.Errorf("unknown step %q", command)
+}
+
+func selectorAndTimeout(rest string, fallback time.Duration) (string, time.Duration) {
+	if i := strings.LastIndex(rest, " "); i >= 0 {
+		if ms, err := strconv.Atoi(rest[i+1:]); err == nil {
+			return unquote(rest[:i]), time.Duration(ms) * time.Millisecond
+		}
+	}
+	return unquote(rest), fallback
 }

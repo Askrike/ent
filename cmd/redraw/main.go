@@ -21,7 +21,7 @@ that last only a few milliseconds.
 
 Steps (--steps FILE, one per line): goto URL, click SEL, dblclick SEL, tap SEL, hover SEL,
 type SEL TEXT, fill SEL TEXT, keys TEXT, press KEY (Enter, Escape, Meta+k, ...), wait MS,
-waitfor SEL [MS], waitgone SEL, expect SEL [MS], eval JS, viewport W H [mobile],
+waitfor SEL [MS], waitgone SEL [MS], expect SEL [MS], eval JS, viewport W H [mobile],
 throttle none|offline|slow3g|fast3g, media light|dark, reload, back, forward,
 scroll SEL DY, mark LABEL, probe NAME[:TAIL] SELECTOR (add or replace a state probe; - removes it), shot NAME, sh CMD (run a shell command and wait for it),
 spawn CMD (start a shell command and go on), copycookies FROM_URL TO_URL (sign a local dev server in
