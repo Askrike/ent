@@ -114,7 +114,8 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 	if token := previewTokenFrom(r.URL.Query()); token != "" {
 		valid := s.validPreviewToken(token, id, port, access.Secret)
 		if !valid && !access.Public {
-			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with "+hostHint+" or from the dashboard.")
+			title, detail := refusedPreviewLink(token, hostHint)
+			previewError(w, http.StatusForbidden, title, detail)
 			return
 		}
 		if valid {
@@ -175,6 +176,15 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		defer s.activity.hold(id, activityPreview)()
 	}
 	proxy.ServeHTTP(w, r.WithContext(ctx))
+}
+
+func refusedPreviewLink(token, hostHint string) (string, string) {
+	next := " Ask whoever shared it for a new one. If the sandbox is yours, get one from the dashboard or with " + hostHint + "."
+	exp, _, _ := strings.Cut(token, ".")
+	if n, err := strconv.ParseInt(exp, 10, 64); err == nil && time.Now().Unix() > n {
+		return "Link expired", "This private link has expired." + next
+	}
+	return "Link no longer works", "This private link was replaced by a newer one." + next
 }
 
 func presentSameOriginAsLocal(pr *httputil.ProxyRequest, port int) {

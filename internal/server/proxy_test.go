@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Askrike/ent/internal/api"
 )
@@ -90,8 +91,12 @@ func TestUnhostingAPortRevokesItsSignedLinks(t *testing.T) {
 	}
 
 	hostPrivatePort(t, s, token, sb.ID, 8000)
-	if got := openPreview(t, s, link).Code; got != http.StatusForbidden {
-		t.Fatalf("old signed link after hosting again: got %d, want 403", got)
+	replaced := openPreview(t, s, link)
+	if replaced.Code != http.StatusForbidden {
+		t.Fatalf("old signed link after hosting again: got %d, want 403", replaced.Code)
+	}
+	if body := replaced.Body.String(); !strings.Contains(body, "Link no longer works") || strings.Contains(body, "expired") {
+		t.Fatalf("old signed link after hosting again should say it was replaced, not that it expired: %s", body)
 	}
 	if got := openPreview(t, s, s.previewURL(sb.ID, 8000)+"/", cookie).Code; got != http.StatusUnauthorized {
 		t.Fatalf("old preview cookie after hosting again: got %d, want 401", got)
@@ -245,5 +250,16 @@ func TestAPreviewWithNothingListeningOpensTheAppOnceItAnswers(t *testing.T) {
 	stopped := open("GET", "text/html").Body.String()
 	if !strings.Contains(stopped, "is not running") || !strings.Contains(stopped, "ent start "+sb.Name) {
 		t.Fatalf("a stopped sandbox should say so: %s", stopped)
+	}
+}
+
+func TestARefusedPreviewLinkSaysWhetherItExpiredOrWasReplaced(t *testing.T) {
+	past := strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10) + ".sig"
+	future := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10) + ".sig"
+	if title, detail := refusedPreviewLink(past, "'ent host box 8000'"); title != "Link expired" || !strings.Contains(detail, "'ent host box 8000'") {
+		t.Fatalf("expired link: %q %q", title, detail)
+	}
+	if title, _ := refusedPreviewLink(future, "'ent host box 8000'"); title != "Link no longer works" {
+		t.Fatalf("replaced link: %q", title)
 	}
 }
