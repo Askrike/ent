@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, asTypedName, firstSessionCommands, forkNameFor, since, timeUntil } from './format.ts'
+import { asSentence, asTypedName, firstSessionCommands, forkNameFor, formatDate, since, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -63,5 +63,14 @@ describe('firstSessionCommands', () => {
   it('names a sandbox the user has, or creates one first', () => {
     assert.equal(firstSessionCommands('mossy-oak'), 'ent claude mossy-oak')
     assert.equal(firstSessionCommands(undefined), 'ent new\nent claude')
+  })
+})
+
+describe('formatDate', () => {
+  it('formats in the zone it is given, and a dash for no date or a broken one', () => {
+    assert.equal(formatDate('2026-12-22T01:05:00Z', 'Europe/Stockholm'), 'Dec 22, 2026, 02:05 GMT+1')
+    assert.equal(formatDate('2026-12-22T01:05:00Z'), 'Dec 22, 2026, 01:05 UTC')
+    assert.equal(formatDate(undefined), '—')
+    assert.equal(formatDate('not a date'), '—')
   })
 })

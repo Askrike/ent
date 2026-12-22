@@ -47,18 +47,30 @@ export function timeAgo(iso: string | undefined, now: number) {
   return `${formatDuration(seconds).split(' ')[0]} ago`
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>()
+
+function dateFormatter(zone: string) {
+  let known = dateFormatters.get(zone)
+  if (!known) {
+    known = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone,
+      timeZoneName: 'short',
+    })
+    dateFormatters.set(zone, known)
+  }
+  return known
+}
+
 export function formatDate(iso: string | undefined, zone = 'UTC') {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: zone,
-    timeZoneName: 'short',
-  })
+  let date = new Date(iso ?? '')
+  if (!iso || Number.isNaN(date.getTime())) return '—'
+  return dateFormatter(zone).format(date)
 }
 
 export function percent(value: number, max: number) {
