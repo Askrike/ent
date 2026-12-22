@@ -104,6 +104,18 @@ pub struct Palette {
 
 impl EventEmitter<PaletteEvent> for Palette {}
 
+fn normalized(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn setting_named_exactly(items: &[PaletteItem], matches: &[(usize, Vec<usize>)], query: &str) -> Option<usize> {
+    let wanted = normalized(query);
+    if wanted.is_empty() {
+        return None;
+    }
+    matches.iter().position(|(index, _)| items.get(*index).is_some_and(|item| item.group == SEARCHED_ONLY && normalized(&item.label) == wanted))
+}
+
 impl Palette {
     pub fn new(items: Vec<PaletteItem>, placeholder: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let placeholder = placeholder.to_string();
@@ -165,8 +177,8 @@ impl Palette {
             scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         }
         self.matches = scored.into_iter().map(|(_, i, p)| (i, p)).take(400).collect();
-        self.selected = 0;
-        self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+        self.selected = setting_named_exactly(&self.items, &self.matches, &query).unwrap_or(0);
+        self.scroll.scroll_to_item(self.selected, gpui::ScrollStrategy::Nearest);
         cx.notify();
     }
 
@@ -367,7 +379,18 @@ impl Render for Palette {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, fuzzy};
+    use super::{Command, PaletteItem, SEARCHED_ONLY, fuzzy, setting_named_exactly};
+
+    #[test]
+    fn picks_the_setting_whose_name_is_the_search() {
+        let item = |group: &'static str, label: &str| PaletteItem { label: label.to_string().into(), detail: "".into(), group, shortcut: None, command: Command::Home };
+        let items = vec![item("Recent", "API tokens for the deploy"), item(SEARCHED_ONLY, "API tokens"), item(SEARCHED_ONLY, "Time zone")];
+        let matches: Vec<(usize, Vec<usize>)> = vec![(0, vec![]), (1, vec![]), (2, vec![])];
+        assert_eq!(setting_named_exactly(&items, &matches, "  api   Tokens "), Some(1));
+        assert_eq!(setting_named_exactly(&items, &matches, "api tok"), None);
+        assert_eq!(setting_named_exactly(&items, &matches, ""), None);
+        assert_eq!(setting_named_exactly(&items, &matches, "API tokens for the deploy"), None);
+    }
 
     #[test]
     fn opens_only_pages_from_the_open_flag() {
