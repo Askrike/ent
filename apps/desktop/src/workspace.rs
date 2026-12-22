@@ -1049,6 +1049,9 @@ impl Workspace {
     }
 
     fn open_palette(&mut self, previews_only: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal.as_ref().is_some_and(|modal| !matches!(modal, Modal::Palette(_))) {
+            return;
+        }
         let items = self.palette_items(previews_only, cx);
         let placeholder = if previews_only { "Open a preview…" } else { "Search sessions, sandboxes, commands and settings…" };
         self.show_palette(items, placeholder, window, cx);
