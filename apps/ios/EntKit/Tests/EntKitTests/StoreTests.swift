@@ -287,6 +287,23 @@ import Testing
         #expect(model.outgoing.isEmpty)
     }
 
+    @Test func keepsANotSentMessageAfterTheSessionScreenIsOpenedAgain() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 502, json: #"{"error":"sandbox unreachable"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        let first = SessionModel(key: key, account: account)
+        first.send("keep me")
+        await until { first.outgoing.first?.state != .sending }
+        let reopened = SessionModel(key: key, account: account)
+        #expect(reopened.outgoing.map(\.text) == ["keep me"])
+        #expect(reopened.outgoing.first?.state == .failed("sandbox unreachable"))
+        #expect(SessionModel(key: SessionKey(sandboxId: "sb1", sessionId: "s2"), account: account).outgoing.isEmpty)
+        reopened.discard(reopened.outgoing[0].id)
+        #expect(SessionModel(key: key, account: account).outgoing.isEmpty)
+    }
+
     @Test func lengthensTheStartOfASessionIdWhenOnlyOneSessionFits() {
         let account = account(MockTransport())
         account.insert(ClaudeSession(id: "1a2b3c4d-aaaa", sandboxId: "sb1", sandboxName: "alpha"))

@@ -33,6 +33,11 @@ public struct OutgoingMessage: Identifiable, Equatable, Sendable {
     public var state: State
     public var messageId: String?
     public var idempotencyKey: String
+
+    public var failed: Bool {
+        if case .failed = state { return true }
+        return false
+    }
 }
 
 @MainActor
@@ -47,7 +52,12 @@ public final class SessionModel {
     public private(set) var loadingEarlier = false
     public private(set) var prompt: SessionPrompt?
     public private(set) var answering = false
-    public private(set) var outgoing: [OutgoingMessage] = []
+    public private(set) var outgoing: [OutgoingMessage] = [] {
+        didSet {
+            let unsent = outgoing.filter(\.failed)
+            account.unsent[key] = unsent.isEmpty ? nil : unsent
+        }
+    }
     public private(set) var serverQueue: [Message] = []
     private var inTranscript: Set<String> = []
     public private(set) var savedLogins: [SavedLogin] = []
@@ -78,6 +88,7 @@ public final class SessionModel {
     public init(key: SessionKey, account: Account) {
         self.key = key
         self.account = account
+        self.outgoing = account.unsent[key] ?? []
     }
 
     public var session: ClaudeSession? { account.session(key) }

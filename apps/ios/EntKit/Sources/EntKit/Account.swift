@@ -38,6 +38,7 @@ public final class Account {
     public private(set) var sizes: [SandboxSize] = SandboxSize.defaults
     public internal(set) var busyRoutines: Set<String> = []
     public var onUnauthorized: (@MainActor () -> Void)?
+    @ObservationIgnored var unsent: [SessionKey: [OutgoingMessage]] = [:]
 
     @ObservationIgnored public let cache: DiskCache
     @ObservationIgnored private var feedTask: Task<Void, Never>?
