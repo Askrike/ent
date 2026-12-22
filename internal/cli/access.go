@@ -131,7 +131,7 @@ func sshCmd() *cobra.Command {
 		Aliases:           []string{"shell"},
 		GroupID:           "access",
 		Short:             "Open a shell in a sandbox",
-		Example:           "  ent ssh\n  ent ssh mossy-oak\n  ent ssh mossy-oak htop\n  ssh -o ProxyCommand='ent ssh --stdio %h' user@mossy-oak",
+		Example:           "  ent ssh\n  ent ssh mossy-oak\n  ent ssh mossy-oak htop\n  ent ssh-config mossy-oak >> ~/.ssh/config   # once, installs your key\n  ssh ent-mossy-oak",
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
