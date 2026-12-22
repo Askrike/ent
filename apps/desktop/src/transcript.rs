@@ -398,7 +398,7 @@ impl SessionView {
                     if tx.unbounded_send(Feed::Down(message)).is_err() {
                         return;
                     }
-                    let wait = Duration::from_millis(500 * 2u64.pow(attempt.min(5))).min(Duration::from_secs(15));
+                    let wait = crate::time::retry_delay(attempt);
                     let until = Instant::now() + wait;
                     while Instant::now() < until {
                         if stop.load(Ordering::Relaxed) {

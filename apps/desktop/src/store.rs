@@ -815,7 +815,7 @@ impl Store {
                     if tx.unbounded_send(Feed::Down { attempt, error }).is_err() {
                         return;
                     }
-                    let wait = Duration::from_millis(500 * 2u64.pow(attempt.min(5))).min(Duration::from_secs(15));
+                    let wait = crate::time::retry_delay(attempt);
                     let until = std::time::Instant::now() + wait;
                     while std::time::Instant::now() < until {
                         if stop.load(Ordering::Relaxed) {

@@ -40,6 +40,10 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+pub fn retry_delay(attempt: u32) -> std::time::Duration {
+    std::time::Duration::from_millis(500 * 2u64.pow(attempt.min(5))).min(std::time::Duration::from_secs(5))
+}
+
 pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -76,6 +80,14 @@ pub fn ago(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retries_a_closed_stream_at_least_every_five_seconds() {
+        assert_eq!(retry_delay(1), std::time::Duration::from_secs(1));
+        assert_eq!(retry_delay(3), std::time::Duration::from_secs(4));
+        assert_eq!(retry_delay(4), std::time::Duration::from_secs(5));
+        assert_eq!(retry_delay(40), std::time::Duration::from_secs(5));
+    }
 
     #[test]
     fn parses_utc_and_offsets() {

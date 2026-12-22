@@ -304,6 +304,13 @@ import Testing
         #expect(SessionModel(key: key, account: account).outgoing.isEmpty)
     }
 
+    @Test func retriesAClosedStreamAtLeastEveryFiveSeconds() {
+        var backoff = Backoff()
+        let delays = (0..<12).map { _ in backoff.next() }
+        #expect(delays.allSatisfy { $0 <= .milliseconds(5750) })
+        #expect(delays.last! >= .milliseconds(4250))
+    }
+
     @Test func lengthensTheStartOfASessionIdWhenOnlyOneSessionFits() {
         let account = account(MockTransport())
         account.insert(ClaudeSession(id: "1a2b3c4d-aaaa", sandboxId: "sb1", sandboxName: "alpha"))

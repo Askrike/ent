@@ -6,7 +6,7 @@ import FoundationNetworking
 public struct Backoff: Sendable {
     public var attempt = 0
     public var base: Double = 0.5
-    public var cap: Double = 15
+    public var cap: Double = 5
 
     public init() {}
 
