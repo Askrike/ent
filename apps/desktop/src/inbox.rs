@@ -197,6 +197,20 @@ pub fn inbox(store: &Store, current: Option<&Key>) -> Inbox {
     Inbox { entries: ranked.into_iter().map(|r| r.2).collect(), attention }
 }
 
+pub const SIDEBAR_INBOX_SHOWN: usize = 5;
+
+pub fn cap_sidebar_inbox<T>(entries: Vec<T>, keep: impl Fn(&T) -> bool) -> (Vec<T>, usize) {
+    let total = entries.len();
+    let shown: Vec<T> = entries.into_iter().enumerate().filter(|(index, entry)| *index < SIDEBAR_INBOX_SHOWN || keep(entry)).map(|(_, entry)| entry).collect();
+    let hidden = total - shown.len();
+    (shown, hidden)
+}
+
+pub fn entry_asks(store: &Store, entry: &Entry) -> bool {
+    let root = entry.root_shown.then_some(&entry.root);
+    root.into_iter().chain(entry.children.iter()).filter_map(|(a, b)| store.session(a, b)).any(|s| mark(store, s) == Mark::Waiting)
+}
+
 pub fn orphan_logins(store: &Store) -> Vec<&crate::api::LoginRequest> {
     store
         .logins
@@ -292,6 +306,15 @@ pub fn model_version(model: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sidebar_shows_five_entries_and_counts_the_rest_keeping_any_that_must_stay_in_view() {
+        let entries = vec!["a", "b", "c", "d", "e", "f", "waiting", "h", "open"];
+        let (shown, hidden) = cap_sidebar_inbox(entries, |entry| *entry == "waiting" || *entry == "open");
+        assert_eq!(shown, vec!["a", "b", "c", "d", "e", "waiting", "open"]);
+        assert_eq!(hidden, 2);
+        assert_eq!(cap_sidebar_inbox(vec!["a", "b"], |_| false), (vec!["a", "b"], 0));
+    }
 
     #[test]
     fn a_session_that_starts_with_clear_is_not_titled_clear() {

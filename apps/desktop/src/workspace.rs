@@ -166,6 +166,7 @@ enum Row {
     Toggle(crate::inbox::Key, Vec<crate::inbox::Mark>, bool, String),
     Recent(crate::inbox::Key),
     Login(String),
+    More(usize),
     Empty(&'static str),
 }
 
@@ -621,7 +622,10 @@ impl Workspace {
         let mut rows = Vec::new();
         if !inbox.entries.is_empty() || !logins.is_empty() {
             rows.push(Row::Label("Needs you"));
-            for entry in &inbox.entries {
+            let (entries, hidden) = crate::inbox::cap_sidebar_inbox(inbox.entries, |entry| {
+                crate::inbox::entry_asks(store, entry) || current.as_ref().is_some_and(|c| &entry.root == c || entry.children.contains(c))
+            });
+            for entry in &entries {
                 rows.push(Row::Inbox(entry.root.clone(), false));
                 if entry.children.is_empty() {
                     continue;
@@ -639,6 +643,9 @@ impl Workspace {
             }
             for login in logins {
                 rows.push(Row::Login(login.id.clone()));
+            }
+            if hidden > 0 {
+                rows.push(Row::More(hidden));
             }
         }
         if !recent.is_empty() {
@@ -1539,6 +1546,18 @@ impl Workspace {
                     .child(ui::section_label(*label, cx))
                     .into_any_element(),
                 Row::Empty(text) => div().py_2().px_2().text_size(px(12.5)).text_color(theme.faint).child(*text).into_any_element(),
+                Row::More(hidden) => div()
+                    .id("sidebar-more")
+                    .px_2()
+                    .pt_0p5()
+                    .pb_1()
+                    .text_size(px(12.))
+                    .text_color(theme.faint)
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(theme.muted))
+                    .child(format!("{hidden} more"))
+                    .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Home, window, cx)))
+                    .into_any_element(),
                 Row::Inbox(key, _) | Row::Recent(key) => {
                     let child = matches!(row, Row::Inbox(_, true));
                     let Some(session) = store.session(&key.0, &key.1) else { continue };
