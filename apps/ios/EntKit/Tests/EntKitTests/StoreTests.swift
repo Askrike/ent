@@ -317,6 +317,13 @@ import Testing
         #expect(model.recalled == RecalledText(text: "fix the typo", serial: 1))
     }
 
+    @Test func readsAnEmptyDialogAgainSoonUpToFourTimes() {
+        #expect(SessionModel.promptPollDelay(emptyReads: 0) == .milliseconds(1500))
+        #expect(SessionModel.promptPollDelay(emptyReads: 1) == .milliseconds(400))
+        #expect(SessionModel.promptPollDelay(emptyReads: 4) == .milliseconds(400))
+        #expect(SessionModel.promptPollDelay(emptyReads: 5) == .milliseconds(1500))
+    }
+
     @Test func putsAnEditedMessageAfterWhatIsAlreadyTyped() {
         let recalled = RecalledText(text: "fix the typo", serial: 1)
         #expect(recalled.appended(to: "") == "fix the typo")

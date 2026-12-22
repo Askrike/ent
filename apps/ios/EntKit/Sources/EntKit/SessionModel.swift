@@ -457,12 +457,19 @@ public final class SessionModel {
         }
         guard promptTask == nil else { return }
         promptTask = Task { [weak self] in
+            var emptyReads = 0
             while let self, !Task.isCancelled, self.isVisible, self.waiting, self.pendingQuestion == nil {
                 await self.loadPrompt()
-                try? await Task.sleep(for: .milliseconds(1500))
+                let rereadSoon = self.prompt?.isEmpty ?? true
+                emptyReads = rereadSoon ? emptyReads + 1 : 0
+                try? await Task.sleep(for: SessionModel.promptPollDelay(emptyReads: emptyReads))
             }
             self?.promptTask = nil
         }
+    }
+
+    static func promptPollDelay(emptyReads: Int) -> Duration {
+        emptyReads > 0 && emptyReads <= 4 ? .milliseconds(400) : .milliseconds(1500)
     }
 
     public func loadPrompt() async {
