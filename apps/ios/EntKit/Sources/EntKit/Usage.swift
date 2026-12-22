@@ -25,6 +25,16 @@ public enum Usage {
         return (existing + incoming.filter { $0.t > last }).filter { $0.t >= cutoff }
     }
 
+    public static func planned(_ planned: Int, or measured: Int) -> Int {
+        planned > 0 ? planned : measured
+    }
+
+    public static func disk(gigabytes: Double) -> String {
+        guard gigabytes >= 1000 else { return "\(Int(gigabytes.rounded())) GB" }
+        let terabytes = gigabytes / 1000
+        return gigabytes.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(terabytes)) TB" : String(format: "%.1f TB", terabytes)
+    }
+
     public static func memory(megabytes: Int) -> String {
         guard megabytes == 0 || megabytes >= 1024 else { return "\(megabytes) MB" }
         let gigabytes = Double(megabytes) / 1024

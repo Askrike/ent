@@ -212,7 +212,7 @@ struct SandboxRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(typeSize.isAccessibilitySize ? 4 : 1)
                     if typeSize.isAccessibilitySize, !busy, !sandbox.state.isTransitioning, let live, sandbox.state == .running {
-                        Text(live.summary)
+                        Text(live.summary(plannedMB: sandbox.memoryMB))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -221,7 +221,7 @@ struct SandboxRow: View {
                 if busy || sandbox.state.isTransitioning {
                     ProgressView()
                 } else if let live, sandbox.state == .running, !typeSize.isAccessibilitySize {
-                    LiveUsage(live: live)
+                    LiveUsage(live: live, plannedMB: sandbox.memoryMB)
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -249,13 +249,14 @@ struct SandboxRow: View {
         var parts = [sandbox.name, sandbox.state.label]
         if let badge = sandbox.sharedBadge { parts.append(badge) }
         parts.append(detail)
-        if let live, sandbox.state == .running { parts.append(live.summary) }
+        if let live, sandbox.state == .running { parts.append(live.summary(plannedMB: sandbox.memoryMB)) }
         return parts.joined(separator: ", ")
     }
 }
 
 struct LiveUsage: View {
     let live: FleetStatsModel.Live
+    let plannedMB: Int
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 3) {
@@ -265,7 +266,7 @@ struct LiveUsage: View {
                 Text(live.cpuText)
                     .font(.caption.monospacedDigit())
             }
-            Text(live.memoryText)
+            Text(live.memoryText(plannedMB: plannedMB))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
@@ -279,12 +280,12 @@ extension FleetStatsModel.Live {
         latest.cpu.map { String(format: "CPU %.0f%%", $0) } ?? "CPU —"
     }
 
-    var memoryText: String {
-        String(format: "%.1f/%.0f GB", Double(latest.memUsedMB) / 1024, Double(latest.memTotalMB) / 1024)
+    func memoryText(plannedMB: Int) -> String {
+        String(format: "%.1f/%.0f GB", Double(latest.memUsedMB) / 1024, Double(Usage.planned(plannedMB, or: latest.memTotalMB)) / 1024)
     }
 
-    var summary: String {
-        "\(cpuText), memory \(memoryText)"
+    func summary(plannedMB: Int) -> String {
+        "\(cpuText), memory \(memoryText(plannedMB: plannedMB))"
     }
 }
 
@@ -676,13 +677,13 @@ struct SandboxDetailView: View {
                     )
                     UsageMeter(
                         title: "Memory",
-                        value: stats.stats.map { "\(Usage.memory(megabytes: $0.memUsedMB)) of \(Usage.memory(megabytes: $0.memTotalMB))" } ?? "—",
+                        value: stats.stats.map { "\(Usage.memory(megabytes: $0.memUsedMB)) of \(Usage.memory(megabytes: Usage.planned(sandbox.memoryMB, or: $0.memTotalMB)))" } ?? "—",
                         points: memoryPoints,
                         fraction: memoryPoints.isEmpty ? stats.stats?.memoryFraction : nil
                     )
                     UsageMeter(
                         title: "Disk",
-                        value: stats.stats.map { String(format: "%.1f of %.0f GB", $0.diskUsedGB, $0.diskTotalGB) } ?? "—",
+                        value: stats.stats.map { String(format: "%.1f of ", $0.diskUsedGB) + Usage.disk(gigabytes: sandbox.diskGB > 0 ? Double(sandbox.diskGB) : $0.diskTotalGB) } ?? "—",
                         points: [],
                         fraction: stats.stats?.diskFraction ?? 0
                     )
