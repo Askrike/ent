@@ -7339,6 +7339,10 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   vertical-align: top;
 }
 
+.md-grid td {
+  overflow-wrap: break-word;
+}
+
 .md-grid th {
   background: var(--bg-subtle);
   font-weight: 600;
