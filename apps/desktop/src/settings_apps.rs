@@ -67,7 +67,17 @@ pub fn app_status(app: &AppEntry) -> Option<(String, Tone)> {
         return Some(("Needs an admin".into(), Tone::Warn));
     }
     let all = connections(app);
-    if all.iter().any(|c| c.status == "needs_reauth") {
+    let signed_out = all.iter().filter(|c| c.status == "needs_reauth").count();
+    if signed_out > 0 && all.len() > 1 {
+        let label = match (signed_out == all.len(), signed_out) {
+            (true, 2) => "Both accounts need sign-in again".to_string(),
+            (true, n) => format!("All {n} accounts need sign-in again"),
+            (false, 1) => format!("1 of {} accounts needs sign-in again", all.len()),
+            (false, n) => format!("{n} of {} accounts need sign-in again", all.len()),
+        };
+        return Some((label, Tone::Warn));
+    }
+    if signed_out > 0 {
         return Some(("Needs sign-in again".into(), Tone::Warn));
     }
     if all.len() > 1 {
@@ -861,6 +871,16 @@ mod tests {
         assert!(valid_account_name("work2"));
         assert!(!valid_account_name("2work"));
         assert_eq!(account_label("Gmail", "work"), "Gmail (work)");
+    }
+
+    #[test]
+    fn the_status_counts_accounts_that_need_sign_in_again() {
+        let ok = AppConnection { status: "connected".into(), tools: 3, ..Default::default() };
+        let out = AppConnection { account: "work".into(), status: "needs_reauth".into(), ..Default::default() };
+        assert_eq!(app_status(&app("oauth", vec![out.clone()])).unwrap().0, "Needs sign-in again");
+        assert_eq!(app_status(&app("oauth", vec![ok.clone(), out.clone()])).unwrap().0, "1 of 2 accounts needs sign-in again");
+        assert_eq!(app_status(&app("oauth", vec![out.clone(), out.clone()])).unwrap().0, "Both accounts need sign-in again");
+        assert_eq!(app_status(&app("oauth", vec![out.clone(), out.clone(), ok])).unwrap().0, "2 of 3 accounts need sign-in again");
     }
 
     #[test]

@@ -131,7 +131,9 @@ export function appStatus(app: App): { label: string; tone: AppTone } | null {
   if (!app.enabled) return { label: 'Turned off by an admin', tone: 'muted' }
   if (app.needsAdmin) return { label: 'Needs an admin', tone: 'warn' }
   let connections = appConnections(app)
-  if (connections.some((connection) => connection.status === 'needs_reauth')) return { label: 'Needs sign-in again', tone: 'warn' }
+  let signedOut = connections.filter((connection) => connection.status === 'needs_reauth').length
+  if (signedOut > 0 && connections.length > 1) return { label: signedOut === connections.length ? (signedOut === 2 ? 'Both accounts need sign-in again' : `All ${signedOut} accounts need sign-in again`) : `${signedOut} of ${connections.length} accounts ${signedOut === 1 ? 'needs' : 'need'} sign-in again`, tone: 'warn' }
+  if (signedOut > 0) return { label: 'Needs sign-in again', tone: 'warn' }
   if (connections.length > 1) return { label: `Connected · ${connections.length} accounts`, tone: 'success' }
   if (connections[0]?.status === 'connected') {
     let tools = connections[0].tools
