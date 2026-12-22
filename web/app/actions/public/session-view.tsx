@@ -82,6 +82,8 @@ const recentTranscripts = new Map<string, EventLog>()
 const sentBubbleMemoryMs = 30_000
 const sentBubbles = new Map<string, number>()
 
+const claudeAsksDetail = 'input needed'
+
 function rememberSentBubble(text: string) {
   sentBubbles.set(text.trim(), Date.now())
 }
@@ -195,7 +197,7 @@ export const SessionView = clientEntry(
     let connectedOnce = false
     let restoringTo: number | undefined
     let resolvingSince = 0
-    let bannerAsks = false
+    let bannerAsks: boolean | undefined
     let turnSentAt = 0
     let freshFrom = 0
     let lastToggle: Element | null = null
@@ -996,8 +998,8 @@ export const SessionView = clientEntry(
         waiting = true
       }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      if (!waiting || question) bannerAsks = false
-      let asking = Boolean(question) || bannerAsks
+      if (!waiting || question) bannerAsks = undefined
+      let asking = Boolean(question) || (bannerAsks ?? session.waitingFor === claudeAsksDetail)
       let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: asking, permission: waiting && !asking, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, seenWhenPressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
