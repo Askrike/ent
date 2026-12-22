@@ -25,7 +25,11 @@ export function installQuietTraversals() {
     },
     { capture: true },
   )
-  window.addEventListener('pageshow', () => {
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && leavingDocument) {
+      location.reload()
+      return
+    }
     leavingDocument = false
   })
   window.addEventListener(
