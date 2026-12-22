@@ -13,6 +13,8 @@ use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 const ANSWER_GRACE: Duration = Duration::from_secs(5);
 const POLL_EVERY: Duration = Duration::from_millis(1500);
 const SLOW_PROMPT: Duration = Duration::from_millis(300);
+const EMPTY_PROMPT_REREADS: u32 = 4;
+const EMPTY_PROMPT_REREAD: Duration = Duration::from_millis(400);
 
 pub struct BannerState {
     pub prompt: Option<SessionPrompt>,
@@ -25,6 +27,7 @@ pub struct BannerState {
     sending: bool,
     pub typed: Entity<TextInput>,
     poll: Option<Task<()>>,
+    empty_reads: u32,
     _subscription: Option<Subscription>,
 }
 
@@ -40,8 +43,12 @@ impl BannerState {
             }
             _ => {}
         });
-        Self { prompt: None, loaded: false, loading_since: None, answered: None, closed: false, closes_at: None, typing: false, sending: false, typed, poll: None, _subscription: Some(subscription) }
+        Self { prompt: None, loaded: false, loading_since: None, answered: None, closed: false, closes_at: None, typing: false, sending: false, typed, poll: None, empty_reads: 0, _subscription: Some(subscription) }
     }
+}
+
+fn rereads_an_empty_prompt(read_is_empty: bool, shown_is_empty: bool, has_tool: bool, empty_reads: u32) -> bool {
+    read_is_empty && shown_is_empty && !has_tool && empty_reads < EMPTY_PROMPT_REREADS
 }
 
 fn option_keys(option: &PromptOption) -> Vec<String> {
@@ -80,6 +87,7 @@ impl SessionView {
                 self.banner.answered = None;
                 self.banner.closed = false;
                 self.banner.typing = false;
+                self.banner.empty_reads = 0;
                 cx.notify();
             }
             return;
@@ -99,7 +107,8 @@ impl SessionView {
             loop {
                 let Ok(Some(task)) = this.update(cx, |this, cx| this.fetch_prompt(cx)) else { break };
                 task.await;
-                cx.background_executor().timer(POLL_EVERY).await;
+                let rereading = this.update(cx, |this, _| !this.banner.loaded).unwrap_or(false);
+                cx.background_executor().timer(if rereading { EMPTY_PROMPT_REREAD } else { POLL_EVERY }).await;
                 let wanted = this.update(cx, |this, _| this.banner_wanted()).unwrap_or(false);
                 if !wanted {
                     this.update(cx, |this, cx| {
@@ -127,7 +136,14 @@ impl SessionView {
             let result = task.await;
             this.update(cx, |this, cx| {
                 if let Ok(next) = result {
-                    this.accept_prompt(next.unwrap_or_default(), cx);
+                    let next = next.unwrap_or_default();
+                    let read_is_empty = format::prompt_signature(Some(&next)).is_empty();
+                    let shown_is_empty = format::prompt_signature(this.banner.prompt.as_ref()).is_empty();
+                    if !this.banner.loaded && rereads_an_empty_prompt(read_is_empty, shown_is_empty, this.current_activity().is_some(), this.banner.empty_reads) {
+                        this.banner.empty_reads += 1;
+                        return;
+                    }
+                    this.accept_prompt(next, cx);
                 }
                 this.banner.loaded = true;
                 cx.notify();
@@ -643,5 +659,20 @@ impl SessionView {
             self.focus_composer(window, cx);
             cx.stop_propagation();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rereads_an_empty_prompt;
+
+    #[test]
+    fn reads_claudes_dialog_again_a_few_times_before_showing_a_generic_card() {
+        assert!(rereads_an_empty_prompt(true, true, false, 0));
+        assert!(rereads_an_empty_prompt(true, true, false, 3));
+        assert!(!rereads_an_empty_prompt(true, true, false, 4));
+        assert!(!rereads_an_empty_prompt(false, true, false, 0));
+        assert!(!rereads_an_empty_prompt(true, false, false, 0));
+        assert!(!rereads_an_empty_prompt(true, true, true, 0));
     }
 }
