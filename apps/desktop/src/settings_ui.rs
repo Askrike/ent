@@ -600,7 +600,7 @@ pub fn time_until(iso: &str, now: i64) -> Option<String> {
     if seconds <= 60. {
         return Some("in a minute".into());
     }
-    Some(format!("in {}", format_duration(seconds)))
+    Some(format!("in {}", format_duration((seconds / 60.).ceil() * 60.)))
 }
 
 pub fn time_ago(iso: Option<&str>, now: i64) -> String {
@@ -662,6 +662,9 @@ mod tests {
         assert_eq!(time_until("2026-12-23T06:00:00Z", now).as_deref(), Some("in 6d 20h"));
         assert_eq!(time_until("2026-12-16T10:00:30Z", now).as_deref(), Some("in a minute"));
         assert_eq!(time_until("2026-12-16T09:00:00Z", now).as_deref(), Some("now"));
+        assert_eq!(time_until("2026-12-16T10:09:30Z", now).as_deref(), Some("in 10m"));
+        assert_eq!(time_until("2026-12-16T10:10:00Z", now).as_deref(), Some("in 10m"));
+        assert_eq!(time_until("2026-12-16T10:01:30Z", now).as_deref(), Some("in 2m"));
         assert_eq!(time_ago(Some("2026-12-16T09:59:40Z"), now), "just now");
         assert_eq!(time_ago(Some("2026-12-14T09:00:00Z"), now), "2d ago");
         assert_eq!(time_ago(None, now), "never");

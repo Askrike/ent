@@ -244,15 +244,7 @@ pub fn time_ago(iso: &str) -> String {
 }
 
 pub fn time_until(iso: &str) -> String {
-    let Some(then) = crate::time::parse_rfc3339(iso) else { return String::new() };
-    let seconds = (then - crate::time::now()) as f64;
-    if seconds <= 0. {
-        "now".into()
-    } else if seconds <= 60. {
-        "in a minute".into()
-    } else {
-        format!("in {}", format_duration(seconds))
-    }
+    crate::settings_ui::time_until(iso, crate::time::now()).unwrap_or_default()
 }
 
 pub fn zone(name: &str) -> jiff::tz::TimeZone {
