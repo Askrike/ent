@@ -160,6 +160,7 @@ export const SessionView = clientEntry(
     let dismissed = new Set<string>()
     let sendingKeys = new Set<string>()
     let pressed = new Map<string, string>()
+    let seenWhenPressed = new Map<string, number>()
     let withdrawing = new Set<string>()
     let pausedLocally = false
     let stoppedAt = 0
@@ -397,7 +398,11 @@ export const SessionView = clientEntry(
     }
 
     function pressAll(reason: string) {
-      for (let message of messages) if (message.status === 'pending' && message.kind === 'person') pressed.set(message.id, reason)
+      for (let message of messages) {
+        if (message.status !== 'pending' || message.kind !== 'person') continue
+        pressed.set(message.id, reason)
+        seenWhenPressed.set(message.id, textSeen(log.state, message.text))
+      }
       for (let local of locals) pressed.set(local.key, reason)
     }
 
@@ -537,6 +542,7 @@ export const SessionView = clientEntry(
       restoredKeys = new Set(locals.map((local) => local.key))
       sendingKeys = new Set()
       pressed = new Map()
+      seenWhenPressed = new Map()
       pausedLocally = false
       dismissed = readDismissed()
       unseen = 0
@@ -993,12 +999,13 @@ export const SessionView = clientEntry(
       if (!waiting || question) bannerAsks = false
       let asking = Boolean(question) || bannerAsks
       let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: asking, permission: waiting && !asking, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
-      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
+      let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, seenWhenPressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let awaitingBacklog = sandboxRunning && !backlogLoaded && !backlogOverdue
       let outgoing = outbox.sending.filter((message) => !(awaitingBacklog && restoredKeys.has(message.key)))
       if (connectedTo === `${sandboxId}/${session.id}`) writeUnsent(session.id, locals)
       for (let message of outgoing) rememberSentBubble(message.text)
+      for (let item of outbox.tray) if (pressed.has(item.key) || (item.messageId && pressed.has(item.messageId))) rememberSentBubble(item.text)
       let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
       let turnShown = !backlogLoaded || log.state.turnOpen || handingOver
       let mailboxWaiting = waitingMessages(messages).length

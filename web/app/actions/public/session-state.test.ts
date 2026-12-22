@@ -439,12 +439,12 @@ describe('a page opened while Claude works', () => {
 })
 
 describe('frame by frame', () => {
-  type Frame = { state: ReturnType<typeof replay>; live?: Live; messages: Message[]; locals?: LocalSend[]; pressed?: Map<string, string> }
+  type Frame = { state: ReturnType<typeof replay>; live?: Live; messages: Message[]; locals?: LocalSend[]; pressed?: Map<string, string>; seenWhenPressed?: Map<string, number> }
 
   function play(frames: Frame[]) {
     let before = new Set<string>()
     return frames.map((frame) => {
-      let page = sessionPage({ state: frame.state, live: frame.live ?? live, messages: frame.messages, locals: frame.locals ?? [], dismissed: new Set(), sendingBefore: before, pressed: frame.pressed, now: 0 })
+      let page = sessionPage({ state: frame.state, live: frame.live ?? live, messages: frame.messages, locals: frame.locals ?? [], dismissed: new Set(), sendingBefore: before, pressed: frame.pressed, seenWhenPressed: frame.seenWhenPressed, now: 0 })
       before = page.sendingKeys
       return page
     })
@@ -490,6 +490,24 @@ describe('frame by frame', () => {
     assert.deepEqual(
       pages.map((page) => page.tray.map((item) => item.reason).join('|') || `sending:${page.sending.length}`),
       ['Interrupting Claude|Interrupting Claude', 'Interrupting Claude|Interrupting Claude', 'Interrupting Claude|Interrupting Claude', 'sending:1', 'sending:1'],
+    )
+  })
+
+  it('an interrupting message leaves Up next in the frame its prompt opens the next turn, before the server reports it delivered', () => {
+    let asked = replay(event('user', { text: 'ask me' }), event('notice', { text: 'Interrupted' }))
+    let hurried = [message({ id: 'a', text: 'birch', mode: 'interrupt' })]
+    let pressed = new Map([['a', interrupting]])
+    let seenWhenPressed = new Map([['a', 0]])
+    let opened = replay(event('user', { text: 'ask me' }), event('notice', { text: 'Interrupted' }), event('user', { text: 'birch' }))
+    let again = replay(event('user', { text: 'birch' }), event('turn_end'))
+    let pages = play([
+      { state: asked, messages: hurried, pressed, seenWhenPressed },
+      { state: opened, messages: hurried, pressed, seenWhenPressed },
+      { state: again, messages: hurried, pressed, seenWhenPressed: new Map([['a', 1]]) },
+    ])
+    assert.deepEqual(
+      pages.map((page) => where(page, 'birch')),
+      ['tray', 'gone', 'tray'],
     )
   })
 

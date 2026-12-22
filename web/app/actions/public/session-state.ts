@@ -183,8 +183,9 @@ function notSentReason(message: Message) {
   return message.error ? upperFirst(message.error) : 'Could not be delivered'
 }
 
-export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; pressed?: string; now: number }): MessageState | null {
-  let { state, live, message, local, ahead, pressed, now } = input
+export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; pressed?: string; seenWhenPressed?: number; now: number }): MessageState | null {
+  let { state, live, message, local, ahead, pressed, seenWhenPressed, now } = input
+  if (pressed && message?.status === 'pending' && seenWhenPressed !== undefined && textSeen(state, message.text) > seenWhenPressed) return { kind: 'sent' }
   if (pressed && (!message || message.status === 'pending')) return pressed === sendingNow ? { kind: 'sending' } : { kind: 'up_next', reason: pressed }
   if (!message) {
     if (local?.failed) return { kind: 'not_sent', reason: local.failed }
@@ -270,11 +271,13 @@ export function sessionPage(input: {
   dismissed: Set<string>
   sendingBefore?: Set<string>
   pressed?: Map<string, string>
+  seenWhenPressed?: Map<string, number>
   now: number
 }): SessionPage {
   let { state, live, locals, dismissed, now } = input
   let messages = input.messages.map(settledStatus)
   let pressed = input.pressed ?? new Map<string, string>()
+  let seenWhenPressed = input.seenWhenPressed ?? new Map<string, number>()
   let sendingBefore = input.sendingBefore ?? new Set<string>()
   let sendingKeys = new Set<string>()
   let tray: TrayItem[] = []
@@ -308,7 +311,7 @@ export function sessionPage(input: {
     if (message && !local && (message.status === 'failed' || message.status === 'expired') && message.kind !== 'person') continue
     let batchable = joinsBatch(entry.text, message, local, state.closedAt)
     let waitsBehind = ahead && !(aheadIsGuessedBatch && batchable)
-    let shown: MessageState | null = messageState({ state, live, message, local, ahead: waitsBehind && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), now })
+    let shown: MessageState | null = messageState({ state, live, message, local, ahead: waitsBehind && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), seenWhenPressed: seenWhenPressed.get(entry.key) ?? (message ? seenWhenPressed.get(message.id) : undefined), now })
     if (!shown || shown.kind === 'sent') continue
     let inTaken = takenWith(message, entry.text)
     if (inTaken && takenArrived) continue
