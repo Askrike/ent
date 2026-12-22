@@ -3398,10 +3398,24 @@ html[data-console-maximized] body {
   }
 }
 
+.table tbody tr.port-warn-row {
+  display: none;
+}
+
 @media (max-width: 860px) {
   .ports-table th,
   .ports-table td {
     padding-inline: 10px;
+  }
+  .table tbody tr.has-warn td {
+    border-bottom: 0;
+  }
+  .table tbody tr.port-warn-row {
+    display: table-row;
+  }
+  .table tbody tr.port-warn-row td {
+    height: auto;
+    padding-top: 0;
   }
 }
 

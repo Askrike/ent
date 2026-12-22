@@ -30,9 +30,9 @@ function baseUrl(port: Port) {
   return port.url.split('?')[0].replace(/\/$/, '')
 }
 
-function HomeWarning() {
+function HomeWarning(handle: Handle<{ class?: string }>) {
   return () => (
-    <span class="badge warn" title="Anyone with the link can read every file in your home folder, including ~/.claude with your Claude login. Serve a project folder instead, for example python3 -m http.server -d dist.">
+    <span class={handle.props.class ? `badge warn ${handle.props.class}` : 'badge warn'} title="Anyone with the link can read every file in your home folder, including ~/.claude with your Claude login. Serve a project folder instead, for example python3 -m http.server -d dist.">
       <Icon name="alert" size={11} />
       Serves your home folder
     </span>
@@ -250,7 +250,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                   let shownPublic = wantedPublic.get(port.port) ?? port.public
                   let link = linkFor(port)
                   return [
-                    <tr key={port.port} class={port.tcpAddress ? 'has-tcp' : undefined}>
+                    <tr key={port.port} class={[port.tcpAddress && 'has-tcp', listener?.servesHome && 'has-warn'].filter(Boolean).join(' ') || undefined}>
                       <td>
                         <div class="port-cell">
                           <span
@@ -263,7 +263,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                               {listener.process}
                             </span>
                           )}
-                          {listener?.servesHome && <HomeWarning />}
+                          {listener?.servesHome && <HomeWarning class="hide-sm" />}
                         </div>
                       </td>
                       <td>
@@ -377,6 +377,13 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                         </div>
                       </td>
                     </tr>,
+                    listener?.servesHome && (
+                      <tr key={`${port.port}-warn`} class={port.tcpAddress ? 'port-warn-row has-tcp' : 'port-warn-row'}>
+                        <td colSpan={4}>
+                          <HomeWarning />
+                        </td>
+                      </tr>
+                    ),
                     port.tcpAddress && (
                       <tr key={`${port.port}-tcp`} class="port-tcp-row">
                         <td colSpan={4}>
