@@ -233,7 +233,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
               )}
             </div>
           ) : (
-            <table class="table">
+            <table class="table ports-table">
               <thead>
                 <tr>
                   <th>Port</th>

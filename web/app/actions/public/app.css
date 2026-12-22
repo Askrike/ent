@@ -3394,6 +3394,13 @@ html[data-console-maximized] body {
   }
 }
 
+@media (max-width: 860px) {
+  .ports-table th,
+  .ports-table td {
+    padding-inline: 10px;
+  }
+}
+
 .port-dot {
   width: 7px;
   height: 7px;
