@@ -668,6 +668,12 @@ impl NewSandboxDialog {
             }
             self.repo_query.update(cx, |input, cx| input.set_text("", cx));
         }
+        let typed_name = self.name.read(cx).text().trim().to_string();
+        if let Some(problem) = crate::dialogs::invalid_name_message(&typed_name).filter(|_| !typed_name.is_empty()) {
+            self.error = Some(problem.into());
+            cx.notify();
+            return;
+        }
         if let Some(problem) = self.size_problem(cx) {
             self.error = Some(problem);
             cx.notify();

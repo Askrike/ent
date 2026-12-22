@@ -66,7 +66,12 @@ impl Dialog {
         let subscription = cx.subscribe_in(&input, window, |this: &mut Self, input, event, _, cx| match event {
             InputEvent::Submit if !this.just_opened() => this.confirm(cx),
             InputEvent::Cancel => cx.emit(DialogEvent::Dismiss),
-            InputEvent::Changed if !this.kind.confirm_only() => input.update(cx, |input, cx| input.name_in_place(cx)),
+            InputEvent::Changed if !this.kind.confirm_only() => {
+                if this.note.take().is_some() {
+                    cx.notify();
+                }
+                input.update(cx, |input, cx| input.name_in_place(cx))
+            }
             _ => {}
         });
         let confirm_focus = cx.focus_handle();
@@ -140,8 +145,8 @@ impl Dialog {
         let text = self.input.read(cx).text().trim().to_string();
         match &self.kind {
             Kind::Rename { sandbox_id, current } => {
-                if text.is_empty() {
-                    return;
+                if let Some(problem) = invalid_name_message(&text) {
+                    return self.warn(problem, cx);
                 }
                 if text == current.trim() {
                     return cx.emit(DialogEvent::Dismiss);
@@ -149,14 +154,19 @@ impl Dialog {
                 cx.emit(DialogEvent::Rename { sandbox_id: sandbox_id.clone(), name: text });
             }
             Kind::Fork { sandbox_id, .. } => {
-                if !text.is_empty() && !valid_name(&text) {
-                    return self.warn("Lowercase letters, digits and dashes, up to 40 characters, with at least one letter", cx);
+                if let Some(problem) = invalid_name_message(&text).filter(|_| !text.is_empty()) {
+                    return self.warn(problem, cx);
                 }
                 cx.emit(DialogEvent::Fork { sandbox_id: sandbox_id.clone(), name: text })
             }
             Kind::Delete { sandbox_id, .. } => cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() }),
             Kind::Power { sandbox_id, restart, .. } => cx.emit(DialogEvent::Power { sandbox_id: sandbox_id.clone(), restart: *restart }),
-            Kind::FromTemplate { template } => cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text }),
+            Kind::FromTemplate { template } => {
+                if let Some(problem) = invalid_name_message(&text).filter(|_| !text.is_empty()) {
+                    return self.warn(problem, cx);
+                }
+                cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text })
+            }
             Kind::Confirm { .. } => cx.emit(DialogEvent::Confirmed),
         }
     }
@@ -328,10 +338,34 @@ impl Render for Dialog {
     }
 }
 
-pub fn valid_name(name: &str) -> bool {
-    name.len() <= 40
-        && name.chars().any(|c| c.is_ascii_lowercase())
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        && !name.starts_with('-')
-        && !name.ends_with('-')
+pub fn invalid_name_message(value: &str) -> Option<&'static str> {
+    let name = value.trim();
+    if name.is_empty() {
+        Some("Enter a name.")
+    } else if !name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+        Some("Use only lowercase letters, digits and dashes.")
+    } else if name.starts_with('-') || name.ends_with('-') {
+        Some("A name can’t start or end with a dash.")
+    } else if !name.chars().any(|c| c.is_ascii_lowercase()) {
+        Some("A name needs at least one letter.")
+    } else if name.chars().count() > 40 {
+        Some("Use at most 40 characters.")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::invalid_name_message;
+
+    #[test]
+    fn says_what_is_wrong_with_a_refused_name() {
+        assert_eq!(invalid_name_message(" "), Some("Enter a name."));
+        assert_eq!(invalid_name_message("web.app"), Some("Use only lowercase letters, digits and dashes."));
+        assert_eq!(invalid_name_message("-web"), Some("A name can’t start or end with a dash."));
+        assert_eq!(invalid_name_message("123"), Some("A name needs at least one letter."));
+        assert_eq!(invalid_name_message(&"a".repeat(41)), Some("Use at most 40 characters."));
+        assert_eq!(invalid_name_message("web-2"), None);
+    }
 }
