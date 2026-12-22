@@ -774,7 +774,8 @@ struct QueueStrip: View {
                         systemImage: "exclamationmark.circle",
                         tint: Color.entDanger,
                         note: failureReason(message),
-                        retry: { model.retry(message.id) }
+                        retry: { model.retry(message.id) },
+                        edit: { model.edit(message.id) }
                     ) {
                         model.discard(message.id)
                     }
@@ -809,6 +810,7 @@ struct QueueRow: View {
     var problem: DeliveryProblem?
     var onSendNow: (() -> Void)?
     var retry: (() -> Void)?
+    var edit: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
@@ -865,6 +867,11 @@ struct QueueRow: View {
             }
             if let retry {
                 Button("Retry", action: retry)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
+            if let edit {
+                Button("Edit", action: edit)
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderless)
             }
@@ -1068,6 +1075,12 @@ struct Composer: View {
             guard !items.isEmpty else { return }
             picked = []
             Task { await attach(items) }
+        }
+        .onChange(of: model.recalled) { _, recalled in
+            guard let recalled else { return }
+            let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            draft = typed.isEmpty ? recalled.text : recalled.text + "\n\n" + typed
+            focused = true
         }
     }
 

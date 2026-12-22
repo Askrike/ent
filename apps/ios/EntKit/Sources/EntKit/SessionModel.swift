@@ -20,6 +20,11 @@ public enum QueueItem: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct RecalledText: Equatable, Sendable {
+    public var text: String
+    public var serial: Int
+}
+
 public struct OutgoingMessage: Identifiable, Equatable, Sendable {
     public enum State: Equatable, Sendable {
         case sending
@@ -59,6 +64,7 @@ public final class SessionModel {
         }
     }
     public private(set) var serverQueue: [Message] = []
+    public private(set) var recalled: RecalledText?
     private var inTranscript: Set<String> = []
     public private(set) var savedLogins: [SavedLogin] = []
     public private(set) var lastFailure: ShownError?
@@ -521,6 +527,12 @@ public final class SessionModel {
             let key = key
             Task { try? await client.cancelMessage(key, messageId: messageId) }
         }
+    }
+
+    public func edit(_ id: String) {
+        guard let message = outgoing.first(where: { $0.id == id }) else { return }
+        discard(id)
+        recalled = RecalledText(text: message.text, serial: (recalled?.serial ?? 0) + 1)
     }
 
     public func sendOutgoingNow(_ id: String) async {

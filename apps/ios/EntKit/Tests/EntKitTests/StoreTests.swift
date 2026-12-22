@@ -304,6 +304,19 @@ import Testing
         #expect(SessionModel(key: key, account: account).outgoing.isEmpty)
     }
 
+    @Test func putsANotSentMessageBackInTheBoxWithEdit() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 502, json: #"{"error":"sandbox unreachable"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let model = SessionModel(key: key, account: account(transport))
+        model.send("fix the typo")
+        await until { model.outgoing.first?.state != .sending }
+        model.edit(model.outgoing[0].id)
+        #expect(model.outgoing.isEmpty)
+        #expect(model.recalled == RecalledText(text: "fix the typo", serial: 1))
+    }
+
     @Test func retriesAClosedStreamAtLeastEveryFiveSeconds() {
         var backoff = Backoff()
         let delays = (0..<12).map { _ in backoff.next() }
