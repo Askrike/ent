@@ -17,6 +17,7 @@ import (
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
 	"github.com/Askrike/ent/internal/brand"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -447,10 +448,7 @@ func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToo
 		}
 		tools, err := s.remoteTools(ctx, userID, c.app, c.account())
 		if err != nil {
-			if needsReconnect(err) {
-				return fail(fmt.Sprintf("%s needs to be connected again. Call %s, then try again.", c.label(), c.reconnectHint()))
-			}
-			return fail(fmt.Sprintf("%s is not reachable: %v. If it needs to be connected again, call %s.", c.label(), err, c.reconnectHint()))
+			return fail(appCallProblem(c.label(), call.Name, c.reconnectHint(), err))
 		}
 		for _, t := range tools {
 			if exposedToolName(c.app.def.ID, c.account(), t.Name) != call.Name {
@@ -497,13 +495,20 @@ func (s *Server) callRemote(ctx context.Context, userID string, c connectedApp, 
 		}
 		r.mu.Unlock()
 	}
-	msg := fmt.Sprintf("Calling %s on %s failed: %v", tool, c.label(), lastErr)
-	if needsReconnect(lastErr) {
-		msg = fmt.Sprintf("%s needs to be connected again. Call %s, then try again.", c.label(), c.reconnectHint())
-	} else if lastErr != nil && strings.Contains(lastErr.Error(), signInServerDownText) {
-		msg = fmt.Sprintf("%s's %s, so ent could not renew its sign-in. The user is still signed in: try %s again in a minute, and do not call connect_app for this.", c.label(), signInServerDownText, tool)
-	}
+	msg := appCallProblem(c.label(), tool, c.reconnectHint(), lastErr)
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
+}
+
+func appCallProblem(label, tool, reconnectHint string, err error) string {
+	switch {
+	case needsReconnect(err):
+		return fmt.Sprintf("%s needs to be connected again. Call %s, then try again.", label, reconnectHint)
+	case err != nil && strings.Contains(err.Error(), signInServerDownText):
+		return fmt.Sprintf("%s's %s, so ent could not renew its sign-in. The user is still signed in: try %s again in a minute, and do not call connect_app for this.", label, signInServerDownText, tool)
+	case appUnreachable(err) && !errors.As(err, new(*jsonrpc.Error)):
+		return fmt.Sprintf("%s's MCP server is not answering right now (%s). The user is still connected: try %s again in a minute, and do not call connect_app for this. If it keeps failing, tell the user %s is not answering.", label, lastReason(err), tool, label)
+	}
+	return fmt.Sprintf("Calling %s on %s failed: %v", tool, label, err)
 }
 
 func (s *Server) handleMetaAppTools(w http.ResponseWriter, r *http.Request) {

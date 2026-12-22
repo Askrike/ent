@@ -400,13 +400,23 @@ func signedOutProblem(name string) string {
 
 var appUnreachableSigns = []string{"not found", "bad gateway", "service unavailable", "gateway timeout", "no such host", "connection refused", "deadline exceeded", "timeout", "eof"}
 
-func keyRefusal(name string, err error) string {
-	reason := lastReason(err)
+func appUnreachable(err error) bool {
+	if err == nil {
+		return false
+	}
 	lower := strings.ToLower(err.Error())
 	for _, sign := range appUnreachableSigns {
 		if strings.Contains(lower, sign) {
-			return name + " is not answering at its address right now (" + reason + "), so ent could not check the key and saved nothing. Try again later."
+			return true
 		}
+	}
+	return false
+}
+
+func keyRefusal(name string, err error) string {
+	reason := lastReason(err)
+	if appUnreachable(err) {
+		return name + " is not answering at its address right now (" + reason + "), so ent could not check the key and saved nothing. Try again later."
 	}
 	return name + " did not accept that key (" + reason + "). Check that you copied all of it."
 }
@@ -712,7 +722,40 @@ func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
 		s.retargetAppRequest(ctx, req.RequestID, principalFrom(ctx).user.ID, a)
 	}
 	s.finishReadyAppRequests(ctx, def.ID)
-	writeJSON(w, http.StatusOK, s.appView(a, nil))
+	view := s.appView(a, nil)
+	view.Warning = unansweredMCPServer(ctx, def.MCPURL)
+	writeJSON(w, http.StatusOK, view)
+}
+
+const mcpProbeLimit = 6 * time.Second
+
+func unansweredMCPServer(ctx context.Context, mcpURL string) string {
+	ctx, cancel := context.WithTimeout(ctx, mcpProbeLimit)
+	defer cancel()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ent","version":"1"}}}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, mcpURL, strings.NewReader(body))
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	reason := ""
+	resp, err := appsHTTP.Do(req)
+	if err != nil {
+		reason = lastReason(err)
+		if ctx.Err() != nil {
+			reason = "no answer in " + mcpProbeLimit.String()
+		}
+	} else {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode >= 500 {
+			reason = strings.TrimSpace(resp.Status)
+		}
+	}
+	if reason == "" {
+		return ""
+	}
+	return "ent added it, but its MCP server at " + hostOf(mcpURL) + " did not answer (" + reason + "), so nobody can connect it yet. Check the URL with the gear; to use another one, remove the app and add it again."
 }
 
 func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {

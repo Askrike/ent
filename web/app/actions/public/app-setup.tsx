@@ -97,7 +97,8 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
         class="stack app-setup"
         mix={submit(async (form) => {
           let created = await api<App>('/api/v1/admin/apps', { method: 'POST', body: { ...customAppBody(new FormData(form)), requestId: request.id } })
-          toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server can connect it now.' : created.needsAdmin)
+          if (created.warning) toast.error(`${created.name} is not answering`, created.warning)
+          else toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server can connect it now.' : created.needsAdmin)
         })}
       >
         <p class="hint">ent has no app called {request.appName} yet. Add it with the address of its MCP server, and everyone on this server can connect it.</p>

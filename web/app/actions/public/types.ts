@@ -1247,6 +1247,7 @@ export interface App {
   needsAdmin?: string
   connection?: AppConnection
   connections?: AppConnection[]
+  warning?: string
 }
 
 export interface AppsList {

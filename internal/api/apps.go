@@ -37,6 +37,7 @@ type App struct {
 	NeedsAdmin  string          `json:"needsAdmin,omitempty"`
 	Connection  *AppConnection  `json:"connection,omitempty"`
 	Connections []AppConnection `json:"connections,omitempty"`
+	Warning     string          `json:"warning,omitempty"`
 }
 
 type AppAuth struct {

@@ -21,6 +21,7 @@ import (
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
 	"github.com/Askrike/ent/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -946,5 +947,62 @@ func TestSettingsAppsListsOnlyUsableAppsForAdminsToo(t *testing.T) {
 	all := appIDs(t, s, s.handleAdminListApps, admin)
 	if !slices.Contains(all, "linear") || !slices.Contains(all, "hubspot") {
 		t.Fatalf("the admin list misses apps: %v", all)
+	}
+}
+
+func TestAppCallProblemDuringAnOutageKeepsClaudeFromReconnecting(t *testing.T) {
+	hint := `connect_app with app "tracker"`
+	tokenDown := errors.New(`calling "initialize": sending "initialize": rejected by transport: Post "https://tracker.example/mcp": Tracker's sign-in server did not answer (Service Unavailable), so ent could not renew the sign-in. You are still signed in; try again in a minute.`)
+	if got := appCallProblem("Tracker", "tracker_whoami", hint, tokenDown); got != "Tracker's sign-in server did not answer, so ent could not renew its sign-in. The user is still signed in: try tracker_whoami again in a minute, and do not call connect_app for this." {
+		t.Fatal(got)
+	}
+	mcpDown := errors.New(`calling "initialize": rejected by transport: sending "initialize": Bad Gateway`)
+	if got := appCallProblem("Tracker", "list_tickets", hint, mcpDown); got != "Tracker's MCP server is not answering right now (Bad Gateway). The user is still connected: try list_tickets again in a minute, and do not call connect_app for this. If it keeps failing, tell the user Tracker is not answering." {
+		t.Fatal(got)
+	}
+	if got := appCallProblem("Tracker", "list_tickets", hint, errNeedsReconnect); got != `Tracker needs to be connected again. Call connect_app with app "tracker", then try again.` {
+		t.Fatal(got)
+	}
+	toolErr := errors.New(`calling "tools/call": invalid params: missing title`)
+	if got := appCallProblem("Tracker", "create_ticket", hint, toolErr); got != `Calling create_ticket on Tracker failed: calling "tools/call": invalid params: missing title` {
+		t.Fatal(got)
+	}
+}
+
+func TestAppCallProblemPassesAToolsOwnNotFoundThrough(t *testing.T) {
+	err := fmt.Errorf("calling %q: %w", "tools/call", &jsonrpc.Error{Code: -32602, Message: "ticket not found"})
+	if got := appCallProblem("Tracker", "get_ticket", "connect_app", err); !strings.HasPrefix(got, "Calling get_ticket on Tracker failed: ") {
+		t.Fatal(got)
+	}
+}
+
+func TestAddingACustomAppWarnsWhenItsMCPServerDoesNotAnswer(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	missing := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(missing.Close)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closedURL := closed.URL
+	closed.Close()
+	cases := []struct {
+		name, url, warning string
+	}{
+		{"Answering Tracker", f.URL + "/mcp", ""},
+		{"Wrong Path", missing.URL + "/nope", "did not answer (404 Not Found)"},
+		{"Closed Port", closedURL + "/mcp", "did not answer (connection refused)"},
+	}
+	for _, c := range cases {
+		body := fmt.Sprintf(`{"name":%q,"mcpUrl":%q,"authKind":"oauth"}`, c.name, c.url)
+		rec := httptest.NewRecorder()
+		s.handleAdminAddApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/apps", strings.NewReader(body)), admin))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+		var got api.App
+		json.Unmarshal(rec.Body.Bytes(), &got)
+		if c.warning == "" && got.Warning != "" || !strings.Contains(got.Warning, c.warning) {
+			t.Fatalf("%s: warning %q", c.name, got.Warning)
+		}
 	}
 }
