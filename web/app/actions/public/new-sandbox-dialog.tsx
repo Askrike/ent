@@ -24,7 +24,7 @@ import { Icon } from './icons.tsx'
 import { largestFixedSizeWithin, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, moveRovingFocus, nameInPlace, namePattern, prefersAutofocus, rovingIndex, slowAfterMs, Spinner } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, invalidNameShownInline, moveRovingFocus, nameInPlace, namePattern, prefersAutofocus, rovingIndex, slowAfterMs, Spinner } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -425,10 +425,18 @@ export function NewSandboxDialog(
                 autocapitalize="off"
                 spellcheck={false}
                 autofocus={prefersAutofocus()}
-                mix={on('input', (event) => {
-                  name = nameInPlace(event.currentTarget)
-                  handle.update()
-                })}
+                mix={[
+                  on('input', (event) => {
+                    name = nameInPlace(event.currentTarget)
+                    handle.update()
+                  }),
+                  invalidNameShownInline((message) => {
+                    error = message
+                    errorHref = undefined
+                    handle.update()
+                    handle.queueTask(() => document.querySelector('#new-sandbox-form .error-text')?.scrollIntoView({ block: 'nearest' }))
+                  }),
+                ]}
               />
             </label>
             {offersWorkerChoice && <label class="field">

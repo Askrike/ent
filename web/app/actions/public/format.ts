@@ -118,6 +118,15 @@ export function asTypedName(value: string) {
   return value.toLowerCase().replace(/[\s_]/g, '-')
 }
 
+export function invalidNameMessage(value: string) {
+  let name = value.trim()
+  if (!name) return 'Enter a name.'
+  if (/[^a-z0-9-]/.test(name)) return 'Use only lowercase letters, digits and dashes.'
+  if (name.startsWith('-') || name.endsWith('-')) return 'A name can’t start or end with a dash.'
+  if (!/[a-z]/.test(name)) return 'A name needs at least one letter.'
+  return 'Use at most 40 characters.'
+}
+
 export function forkNameFor(source: string) {
   return source.slice(0, 40 - '-fork'.length).replace(/-+$/, '') + '-fork'
 }

@@ -36,6 +36,7 @@ import {
   ToggleCard,
   moveRovingFocus,
   namePattern,
+  invalidNameShownInline,
   prefersAutofocus,
   revealSelectedTab,
 } from './ui.tsx'
@@ -1245,7 +1246,20 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
         >
           <label class="field">
             <span class="label">Name</span>
-            <input class="input" name="name" placeholder={forkNameFor(sandbox.name)} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" mix={on('input', (event) => void nameInPlace(event.currentTarget))} />
+            <input class="input" name="name" placeholder={forkNameFor(sandbox.name)} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" mix={[
+                on('input', (event) => {
+                  nameInPlace(event.currentTarget)
+                  if (!error) return
+                  error = null
+                  errorHref = undefined
+                  handle.update()
+                }),
+                invalidNameShownInline((message) => {
+                  error = message
+                  errorHref = undefined
+                  handle.update()
+                }),
+              ]} />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           {noRoom && <p class="hint warn-text">{noRoom}</p>}
@@ -1458,11 +1472,18 @@ function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
               spellcheck={false}
               pattern={namePattern} maxLength={40}
               title="Lowercase letters, digits and dashes, with at least one letter"
-              mix={on('input', (event) => {
-                name = nameInPlace(event.currentTarget)
-                prefillSetup()
-                handle.update()
-              })}
+              mix={[
+                on('input', (event) => {
+                  name = nameInPlace(event.currentTarget)
+                  prefillSetup()
+                  error = null
+                  handle.update()
+                }),
+                invalidNameShownInline((message) => {
+                  error = message
+                  handle.update()
+                }),
+              ]}
             />
             <span class="hint">
               {current && current.version > 0

@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { asSentence, asTypedName, firstSessionCommands, forkNameFor, formatDate, since, timeUntil } from './format.ts'
+import { asSentence, asTypedName, firstSessionCommands, forkNameFor, formatDate, invalidNameMessage, since, timeUntil } from './format.ts'
 
 describe('timeUntil', () => {
   let now = Date.parse('2026-12-13T02:43:00Z')
@@ -38,6 +38,17 @@ describe('asTypedName', () => {
     assert.equal(asTypedName('US Sandboxes B'), 'us-sandboxes-b')
     assert.equal(asTypedName('my_app'), 'my-app')
     assert.equal(asTypedName('mossy-oak-2'), 'mossy-oak-2')
+  })
+})
+
+describe('invalidNameMessage', () => {
+  it('says what is wrong with a name the pattern refuses, in the words people need to fix it', () => {
+    assert.equal(invalidNameMessage('  '), 'Enter a name.')
+    assert.equal(invalidNameMessage('-bad-'), 'A name can’t start or end with a dash.')
+    assert.equal(invalidNameMessage('bad-'), 'A name can’t start or end with a dash.')
+    assert.equal(invalidNameMessage('1234'), 'A name needs at least one letter.')
+    assert.equal(invalidNameMessage('my.app'), 'Use only lowercase letters, digits and dashes.')
+    assert.equal(invalidNameMessage('a'.repeat(41)), 'Use at most 40 characters.')
   })
 })
 

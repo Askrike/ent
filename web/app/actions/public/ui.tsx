@@ -2,7 +2,7 @@ import { navigate, on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { errorMessage, type ServerLink } from './api.ts'
-import { asSentence, asTypedName, percent, stateLabels, transitionalStates } from './format.ts'
+import { asSentence, asTypedName, invalidNameMessage, percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
 import { inAppDestination } from './local-links.ts'
@@ -616,6 +616,22 @@ export function ErrorText(handle: Handle<{ message: string | null | undefined; l
     ) : null
 }
 
+export function invalidNameShownInline(show: (message: string) => void) {
+  return on<HTMLInputElement>('invalid', (event) => {
+    event.preventDefault()
+    let input = event.currentTarget
+    show(invalidNameMessage(input.value))
+    input.focus()
+  })
+}
+
+export function selectAllAfterFocus(input: HTMLInputElement) {
+  input.select()
+  requestAnimationFrame(() => {
+    if (document.activeElement === input) input.select()
+  })
+}
+
 export const namePattern = '(?=.*[a-z])[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'
 
 export function RenameDialog(
@@ -723,11 +739,23 @@ export function RenameDialog(
                 on('focus', (event) => {
                   if (!selectOnFocus) return
                   selectOnFocus = false
-                  event.currentTarget.select()
+                  selectAllAfterFocus(event.currentTarget)
                 }),
                 on('input', (event) => {
                   if (pattern === namePattern) nameInPlace(event.currentTarget)
+                  if (error) {
+                    error = null
+                    handle.update()
+                  }
                 }),
+                ...(pattern === namePattern
+                  ? [
+                      invalidNameShownInline((message) => {
+                        error = message
+                        handle.update()
+                      }),
+                    ]
+                  : []),
               ]}
             />
             <span class="hint">{hint}</span>
