@@ -49,7 +49,14 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
             <div class="toast-title">{item.title}</div>
             {item.detail && <div class="toast-detail">{item.detail}</div>}
             {item.link && (
-              <a class="link toast-link" href={item.link.href} data-rmx-document={item.link.document ? '' : undefined}>
+              <a
+                class="link toast-link"
+                href={item.link.href}
+                data-rmx-document={item.link.document ? '' : undefined}
+                mix={on('click', (event) => {
+                  if (!opensElsewhere(event)) dismissToast(item.id)
+                })}
+              >
                 {item.link.label}
               </a>
             )}
@@ -62,3 +69,7 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
     </div>
   )
 })
+
+function opensElsewhere(event: MouseEvent) {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+}
