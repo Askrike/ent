@@ -343,10 +343,6 @@ impl SettingsPage {
         });
     }
 
-    pub fn apps_search_box(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.search_box(&self.inputs.apps_search, window, cx)
-    }
-
     pub fn settings_search_box(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.search_box(&self.inputs.settings_search, window, cx)
     }
@@ -378,7 +374,7 @@ impl SettingsPage {
             let message = self.errors.get("apps").cloned();
             return div().text_size(px(13.)).text_color(if message.is_some() { theme.danger } else { theme.faint }).child(message.unwrap_or_else(|| "Loading…".into())).into_any_element();
         };
-        let query = self.inputs.apps_search.read(cx).text().to_string();
+        let query = self.inputs.settings_search.read(cx).text().to_string();
         let every_group = group_apps(&list.apps, "");
         let all_groups = if query.trim().is_empty() { every_group.clone() } else { group_apps(&list.apps, &query) };
         if !self.apps.category.is_empty() && !every_group.iter().any(|g| g.0 == self.apps.category) {

@@ -70,8 +70,6 @@ pub struct Inputs {
     pub claude_code: Entity<TextInput>,
     pub claude_token: Entity<TextInput>,
     pub claude_label: Entity<TextInput>,
-    pub login_search: Entity<TextInput>,
-    pub apps_search: Entity<TextInput>,
     pub settings_search: Entity<TextInput>,
     pub app_account: Entity<TextInput>,
     pub app_key: Entity<TextInput>,
@@ -314,8 +312,6 @@ impl SettingsPage {
             claude_code: input(cx, "Authentication code"),
             claude_token: cx.new(|cx| TextInput::new(cx, "sk-ant-oat01-…").masked()),
             claude_label: input(cx, "Work, personal…"),
-            login_search: input(cx, "Search site, account or sandbox"),
-            apps_search: input(cx, "Search apps"),
             settings_search: input(cx, "Search settings"),
             app_account: input(cx, "work"),
             app_key: cx.new(|cx| TextInput::new(cx, "Paste the key").masked()),
@@ -336,12 +332,10 @@ impl SettingsPage {
         subscriptions.push(submit(cx, window, &inputs.claude_code, Self::finish_claude_login));
         subscriptions.push(submit(cx, window, &inputs.claude_token, Self::save_claude_token));
         subscriptions.push(submit(cx, window, &inputs.claude_label, Self::save_claude_label));
-        subscriptions.push(submit(cx, window, &inputs.login_search, |_, _, cx| cx.notify()));
-        subscriptions.push(submit(cx, window, &inputs.apps_search, |_, _, cx| cx.notify()));
         subscriptions.push(submit(cx, window, &inputs.settings_search, Self::jump_to_best_setting));
         subscriptions.push(submit(cx, window, &inputs.app_account, Self::submit_app_account));
         subscriptions.push(submit(cx, window, &inputs.app_key, Self::submit_app_key));
-        for entity in [inputs.claude_label.clone(), inputs.apps_search.clone(), inputs.settings_search.clone(), inputs.app_account.clone(), inputs.app_key.clone()] {
+        for entity in [inputs.claude_label.clone(), inputs.settings_search.clone(), inputs.app_account.clone(), inputs.app_key.clone()] {
             subscriptions.push(cx.subscribe_in(&entity, window, |this: &mut Self, entity, event: &InputEvent, window, cx| {
                 if let InputEvent::Cancel = event {
                     if *entity == this.inputs.claude_label {
@@ -593,6 +587,9 @@ impl SettingsPage {
     }
 
     pub fn set_tab(&mut self, tab: SettingsTab, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab != tab {
+            self.inputs.settings_search.update(cx, |input, cx| input.set_text("", cx));
+        }
         self.tab = tab;
         self.menu = None;
         match tab {
@@ -627,9 +624,17 @@ impl SettingsPage {
         labels.extend(SECTIONS.iter().skip(1).map(|(label, _)| label.to_string()));
         labels.push("This app".into());
         let Some(found) = matching_settings(&query, &labels, &pages) else { return };
+        let current = match self.tab {
+            SettingsTab::General => None,
+            SettingsTab::Passwords => Some("Password manager"),
+            SettingsTab::Apps => Some("Apps"),
+        };
+        let found: Vec<String> = found.into_iter().filter(|label| Some(label.as_str()) != current).collect();
         let Some(best) = best_setting(&query, &found) else { return };
         window.blur(cx);
-        if labels.contains(&best) {
+        if current.is_some() && labels.contains(&best) {
+            self.show_section(&best, window, cx);
+        } else if labels.contains(&best) {
             self.pending_section = Some(best);
             cx.notify();
         } else {
@@ -2656,7 +2661,9 @@ impl Render for SettingsPage {
                 ("Your integrations and defaults, applied to every sandbox you create.".into(), Some(search), self.render_general(window, cx))
             }
             SettingsTab::Passwords => {
-                let action = btn("logins-add", "Add login").primary().glyph(Glyph::Plus).on_click(cx.listener(|this, _, window, cx| this.open_login_editor(crate::settings_logins::Editing::Add, window, cx))).into_any_element();
+                let search = self.settings_search_box(window, cx);
+                let add = btn("logins-add", "Add login").primary().glyph(Glyph::Plus).on_click(cx.listener(|this, _, window, cx| this.open_login_editor(crate::settings_logins::Editing::Add, window, cx)));
+                let action = div().flex_none().flex().items_center().gap_2().child(search).child(add).into_any_element();
                 (
                     "Your ent password manager keeps the logins ent types into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your ent server and Claude never sees them.".into(),
                     Some(action),
@@ -2664,7 +2671,7 @@ impl Render for SettingsPage {
                 )
             }
             SettingsTab::Apps => {
-                let search = self.apps_search_box(window, cx);
+                let search = self.settings_search_box(window, cx);
                 (
                     "Apps Claude can use in your sandboxes. Connect one here, or Claude asks you in the chat when a task needs it. Sign-ins stay encrypted on your ent server and Claude never sees them.".into(),
                     Some(search),

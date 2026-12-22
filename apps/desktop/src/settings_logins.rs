@@ -543,7 +543,7 @@ impl SettingsPage {
         );
     }
 
-    pub fn render_logins(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_logins(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let state = &self.logins;
         let mut column = div().flex().flex_col().gap_3();
@@ -570,40 +570,10 @@ impl SettingsPage {
                 ),
             );
         } else {
-            let query = self.inputs.login_search.read(cx).text().to_string();
+            let query = self.inputs.settings_search.read(cx).text().to_string();
             let names: HashMap<String, String> = state.sandboxes.iter().map(|s| (s.id.clone(), s.name.clone())).collect();
             let name_of = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_string());
             let shown: Vec<SavedLogin> = state.logins.iter().filter(|l| matches_search(l, &query, name_of)).cloned().collect();
-            let count = if query.trim().is_empty() {
-                format!("{} {}", state.logins.len(), if state.logins.len() == 1 { "login" } else { "logins" })
-            } else {
-                format!("{} of {}", shown.len(), state.logins.len())
-            };
-            let focused = self.inputs.login_search.read(cx).focus_handle(cx).is_focused(window);
-            column = column.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1().min_w_0()
-                            .max_w(px(420.))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_2p5()
-                            .h(px(32.))
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_color(if focused { theme.focus_ring } else { theme.border_strong })
-                            .bg(theme.app)
-                            .text_size(px(13.))
-                            .child(glyph(Glyph::Search, 14., theme.faint))
-                            .child(div().flex_1().min_w_0().child(self.inputs.login_search.clone())),
-                    )
-                    .child(div().text_size(px(12.5)).text_color(theme.muted).child(count)),
-            );
             let mut table = sui::card("logins-table", &theme).overflow_hidden().child(table_head(&[("Site", 300.), ("Used by", 0.), ("Last refreshed", 110.), ("Actions", 64.)], &theme).border_t_0());
             if shown.is_empty() {
                 table = table.child(div().px_4().py_3().border_t_1().border_color(theme.border).text_size(px(13.)).text_color(theme.muted).child(format!("No login matches “{}”", query.trim())));
