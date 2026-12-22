@@ -253,14 +253,16 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                     <tr key={port.port} class={port.tcpAddress ? 'has-tcp' : undefined}>
                       <td>
                         <div class="port-cell">
-                          {listening && (
-                            <span
-                              class={listener ? 'port-dot live' : 'port-dot'}
-                              title={listener ? `Listening${listener.process ? ` (${listener.process})` : ''}` : `Nothing is listening on port ${port.port} yet`}
-                            />
-                          )}
+                          <span
+                            class={!listening ? 'port-dot unknown' : listener ? 'port-dot live' : 'port-dot'}
+                            title={!listening ? undefined : listener ? `Listening${listener.process ? ` (${listener.process})` : ''}` : `Nothing is listening on port ${port.port} yet`}
+                          />
                           <span class="mono">{port.port}</span>
-                          {listener?.process && <span class="muted small">{listener.process}</span>}
+                          {listener?.process && (
+                            <span class="muted small port-process" title={listener.process}>
+                              {listener.process}
+                            </span>
+                          )}
                           {listener?.servesHome && <HomeWarning />}
                         </div>
                       </td>

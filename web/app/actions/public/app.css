@@ -3413,6 +3413,23 @@ html[data-console-maximized] body {
   background: var(--success);
 }
 
+.port-dot.unknown {
+  visibility: hidden;
+}
+
+.port-process {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 861px) {
+  .ports-table .port-cell {
+    min-width: 160px;
+  }
+}
+
 .detected-ports {
   padding: 14px 20px;
   border-top: 1px solid var(--border);
