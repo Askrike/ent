@@ -381,15 +381,20 @@ func workerCmd() *cobra.Command {
 					fmt.Println(dim("No workers yet. Add one with ") + cyan("ent worker add"))
 					return
 				}
+				onlyDefaultGroup := !slices.ContainsFunc(nodes, func(n api.Node) bool { return n.Group != "" && n.Group != api.DefaultGroup })
 				rows := [][]string{}
 				for _, n := range nodes {
+					group := n.Group
+					if onlyDefaultGroup {
+						group = ""
+					}
 					image := string(n.Image.State)
 					if n.Image.State == api.ImageBuilding {
 						image = fmt.Sprintf("building %d%%", n.Image.Progress)
 					}
-					rows = append(rows, []string{bold(n.Name), n.Group, stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
+					rows = append(rows, []string{bold(n.Name), group, stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
 				}
-				table([]string{"name", "group", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows)
+				table(withoutEmptyColumns([]string{"name", "group", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows, "group"))
 			})
 		},
 	}
