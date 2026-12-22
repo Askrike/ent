@@ -236,7 +236,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		var e api.Error
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 		if proxyCouldNotReachServer(resp.StatusCode, resp.Header.Get("Content-Type"), raw) {
-			return &UnreachableError{URL: c.URL, Err: &gatewayError{Status: resp.Status}, MaybeDone: resp.StatusCode == http.StatusGatewayTimeout && method != http.MethodGet && method != http.MethodHead}
+			return &UnreachableError{URL: c.URL, Err: &gatewayError{Status: resp.Status}, MaybeDone: gatewayMayHaveDoneIt(resp.StatusCode, method)}
 		}
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			e.Error = strings.TrimSpace(string(raw))
@@ -774,6 +774,16 @@ func (e *UnreachableError) Error() string {
 		return fmt.Sprintf("lost the connection to %s before it answered (%s): the server may be restarting and may already have done this, so check before you try again", e.URL, unreachableCause(e.Err))
 	}
 	return fmt.Sprintf("could not reach %s (%s): check your internet connection; if it works, the server may be restarting, so try again in a minute", e.URL, unreachableCause(e.Err))
+}
+
+func gatewayMayHaveDoneIt(status int, method string) bool {
+	switch status {
+	case http.StatusGatewayTimeout:
+		return method != http.MethodGet && method != http.MethodHead
+	case http.StatusBadGateway:
+		return method == http.MethodPost
+	}
+	return false
 }
 
 func requestMayHaveArrived(method string, err error) bool {

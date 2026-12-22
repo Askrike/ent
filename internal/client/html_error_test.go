@@ -63,6 +63,10 @@ func TestAProxyThatCannotReachTheServerIsExplainedAndReadsRetry(t *testing.T) {
 	if !errors.As(err, &unreachable) || unreachable.MaybeDone || !strings.Contains(err.Error(), "not answering behind its proxy (502 Bad Gateway)") {
 		t.Fatalf("got %v", err)
 	}
+	err = Public(context.Background(), srv.URL, http.MethodPost, "/api/v1/sandboxes", nil, nil)
+	if !errors.As(err, &unreachable) || !unreachable.MaybeDone || !strings.Contains(err.Error(), "may already have done this, so check before you try again") {
+		t.Fatalf("a POST that met a 502 could have been done by a server that died before answering, got %v", err)
+	}
 }
 
 func TestAServerErrorWithAMessageIsStillShown(t *testing.T) {
