@@ -317,6 +317,13 @@ import Testing
         #expect(model.recalled == RecalledText(text: "fix the typo", serial: 1))
     }
 
+    @Test func putsAnEditedMessageAfterWhatIsAlreadyTyped() {
+        let recalled = RecalledText(text: "fix the typo", serial: 1)
+        #expect(recalled.appended(to: "") == "fix the typo")
+        #expect(recalled.appended(to: " \n") == "fix the typo")
+        #expect(recalled.appended(to: "also this\n") == "also this\n\nfix the typo")
+    }
+
     @Test func retriesAClosedStreamAtLeastEveryFiveSeconds() {
         var backoff = Backoff()
         let delays = (0..<12).map { _ in backoff.next() }

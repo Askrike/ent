@@ -23,6 +23,13 @@ public enum QueueItem: Identifiable, Equatable, Sendable {
 public struct RecalledText: Equatable, Sendable {
     public var text: String
     public var serial: Int
+
+    public func appended(to draft: String) -> String {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return text }
+        var kept = draft
+        while let last = kept.last, last.isWhitespace { kept.removeLast() }
+        return kept + "\n\n" + text
+    }
 }
 
 public struct OutgoingMessage: Identifiable, Equatable, Sendable {

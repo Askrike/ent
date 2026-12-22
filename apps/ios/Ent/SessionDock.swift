@@ -1078,8 +1078,7 @@ struct Composer: View {
         }
         .onChange(of: model.recalled) { _, recalled in
             guard let recalled else { return }
-            let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-            draft = typed.isEmpty ? recalled.text : recalled.text + "\n\n" + typed
+            draft = recalled.appended(to: draft)
             focused = true
         }
     }
