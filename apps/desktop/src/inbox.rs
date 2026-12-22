@@ -252,9 +252,15 @@ pub fn prompt_summary(text: &str) -> String {
     format!("📎 {}", files.join(", "))
 }
 
+fn title_prompt(text: &str) -> String {
+    let summary = prompt_summary(text).trim().to_string();
+    if summary == "/clear" { String::new() } else { summary }
+}
+
 pub fn title(session: &Session) -> String {
     let title = session.title.trim();
-    let title = if title.is_empty() { prompt_summary(&session.first_prompt) } else { title.to_string() };
+    let title = if title.is_empty() { title_prompt(&session.first_prompt) } else { title.to_string() };
+    let title = if title.is_empty() { title_prompt(&session.last_prompt) } else { title };
     let title = title.trim();
     if title.is_empty() {
         return format!("Session {}", session.id.chars().take(8).collect::<String>());
@@ -286,6 +292,16 @@ pub fn model_version(model: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_that_starts_with_clear_is_not_titled_clear() {
+        let session = |first: &str, last: &str| Session { id: "abcdef123456".into(), first_prompt: first.into(), last_prompt: last.into(), ..Default::default() };
+        assert_eq!(title(&session("/clear", "Add a login page")), "Add a login page");
+        assert_eq!(title(&session("/clear", "/clear")), "Session abcdef12");
+        assert_eq!(title(&session("", "")), "Session abcdef12");
+        assert_eq!(title(&session("Fix the build\nand test", "")), "Fix the build");
+        assert_eq!(session("", "").display_title(), "Session abcdef12");
+    }
 
     #[test]
     fn names_model_versions() {

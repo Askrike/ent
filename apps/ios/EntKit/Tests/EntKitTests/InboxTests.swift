@@ -3,6 +3,16 @@ import Testing
 @testable import EntKit
 
 @Suite struct InboxTests {
+    @Test func aSessionThatStartsWithClearIsNotTitledClear() {
+        var session = ClaudeSession(id: "abcdef123456", sandboxId: "sb1", sandboxName: "alpha")
+        #expect(session.displayTitle == "Session abcdef12")
+        session.firstPrompt = "/clear"
+        session.lastPrompt = "Add a login page"
+        #expect(session.displayTitle == "Add a login page")
+        session.lastPrompt = "/clear"
+        #expect(session.displayTitle == "Session abcdef12")
+    }
+
     @Test func sortsSessionsIntoSections() throws {
         let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
         let sections = Inbox.sections(sessions)

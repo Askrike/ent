@@ -35,12 +35,13 @@ public extension ClaudeSession {
     var activity: SessionActivity { SessionActivity(self) }
 
     var displayTitle: String {
-        let candidates = [title, firstPrompt, lastPrompt]
-        for candidate in candidates {
-            let line = ToolInput.oneLine(candidate, max: 120)
-            if !line.isEmpty { return line }
+        let named = ToolInput.oneLine(title, max: 120)
+        if !named.isEmpty { return named }
+        for prompt in [firstPrompt, lastPrompt] {
+            let line = ToolInput.oneLine(prompt, max: 120)
+            if !line.isEmpty, line != "/clear" { return line }
         }
-        return "New session"
+        return "Session \(id.prefix(8))"
     }
 
     var preview: String {

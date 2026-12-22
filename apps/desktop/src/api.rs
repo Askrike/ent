@@ -923,12 +923,8 @@ pub fn session_for_link<'a>(sessions: &'a [Session], sandbox: &str, session_id: 
 }
 
 impl Session {
-    pub fn display_title(&self) -> &str {
-        [&self.title, &self.first_prompt, &self.last_prompt]
-            .into_iter()
-            .map(|s| s.trim())
-            .find(|s| !s.is_empty())
-            .unwrap_or("Untitled session")
+    pub fn display_title(&self) -> String {
+        crate::inbox::title(self)
     }
 
     pub fn needs_you(&self) -> bool {
