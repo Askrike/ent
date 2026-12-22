@@ -600,7 +600,7 @@ impl Workspace {
             )));
         }
         let input = self.sandbox_ui.port_input.clone().expect("port input");
-        input.update(cx, |input, cx| input.set_placeholder(example.to_string(), cx));
+        input.update(cx, |input, cx| input.set_placeholder(suggested.unwrap_or(3000).to_string(), cx));
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let submit_id = sandbox.id.clone();
         let public = self.sandbox_ui.port_public;
