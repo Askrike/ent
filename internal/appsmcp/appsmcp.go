@@ -200,7 +200,7 @@ func (b *bridge) addConnectTool(list *api.AppToolList) {
 		"For Slack, the card walks the user through every step in the chat itself: setting up the Slack app, adding it to a workspace (or pasting its bot token when it was added from Slack's side) and linking their Slack account, so call connect_app with \"slack\" for any Slack setup or Slack problem instead of sending them to settings. For an admin the card also adds an app ent does not have yet, turns on a turned-off app and takes the OAuth client or shared key an app needs, so call connect_app even when an app is missing or not set up, and never send the user to Settings."
 	if list != nil {
 		if len(list.Apps) > 0 {
-			desc += " Connected now: " + strings.Join(list.Apps, ", ") + "."
+			desc += " Connected when this description was written: " + strings.Join(list.Apps, ", ") + ". Apps connected or disconnected since then are not in that list, so go by the app tools you have."
 		}
 		if len(list.Errors) > 0 {
 			desc += " Problems: " + strings.Join(list.Errors, " ")
