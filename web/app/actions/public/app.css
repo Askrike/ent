@@ -7698,6 +7698,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 
 .prompt-banner:has(.prompt-options) {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
 }
 
