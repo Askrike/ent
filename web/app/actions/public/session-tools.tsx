@@ -19,6 +19,7 @@ import {
   parseQuestions,
   parseTodos,
   prettyToolInput,
+  asksQuestion,
   promptSignature,
   signInLink,
   toolCommand,
@@ -616,7 +617,7 @@ const emptyPromptRereads = 4
 const emptyPromptRereadMs = 400
 
 export function PromptBanner(
-  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
+  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void; onAsking?: (asking: boolean) => void }>,
 ) {
   let sending = false
   let loaded = false
@@ -675,6 +676,7 @@ export function PromptBanner(
       trackCountdown(next)
       if (promptSignature(next) !== promptSignature(prompt)) handle.queueTask(() => handle.props.onResize?.())
       prompt = next
+      handle.props.onAsking?.(asksQuestion(next))
     } catch {}
     if (!loaded) handle.queueTask(() => handle.props.onResize?.())
     loaded = true

@@ -687,6 +687,10 @@ export function answerSummary(questions: Question[], answers: QuestionAnswer[]) 
   })
 }
 
+export function asksQuestion(prompt: SessionPrompt | undefined) {
+  return Boolean(prompt && prompt.options.length > 0 && prompt.title?.startsWith('Ask · ') && prompt.question?.trim())
+}
+
 export function promptSignature(prompt: SessionPrompt | undefined) {
   if (!prompt) return ''
   if (prompt.options.length > 0) return [prompt.title ?? '', prompt.question ?? '', ...prompt.options.map((option) => option.label)].join('\n')

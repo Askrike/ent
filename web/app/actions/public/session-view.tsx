@@ -194,6 +194,7 @@ export const SessionView = clientEntry(
     let connectedOnce = false
     let restoringTo: number | undefined
     let resolvingSince = 0
+    let bannerAsks = false
     let turnSentAt = 0
     let freshFrom = 0
     let lastToggle: Element | null = null
@@ -989,7 +990,9 @@ export const SessionView = clientEntry(
         waiting = true
       }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
+      if (!waiting || question) bannerAsks = false
+      let asking = Boolean(question) || bannerAsks
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: asking, permission: waiting && !asking, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let awaitingBacklog = sandboxRunning && !backlogLoaded && !backlogOverdue
@@ -1369,6 +1372,11 @@ export const SessionView = clientEntry(
                 target={target}
                 detail={session.waitingFor}
                 tool={activity}
+                onAsking={(next) => {
+                  if (next === bannerAsks) return
+                  bannerAsks = next
+                  handle.update()
+                }}
                 plan={proposedPlan(activity, log.events)}
                 concealed={loadingTranscript}
                 onSettled={() => {

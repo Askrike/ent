@@ -22,6 +22,7 @@ import {
   parseTodos,
   pendingQuestion,
   promptSignature,
+  asksQuestion,
   promptSummary,
   sessionState,
   sessionTitle,
@@ -304,6 +305,14 @@ describe('prompt signatures', () => {
     assert.notEqual(promptSignature(notice), promptSignature({ ...notice, question: 'Proceed?' }))
     assert.equal(promptSignature({ options: [] }), '')
     assert.equal(promptSignature(undefined), '')
+  })
+
+  it('tells a question Claude asks from a permission dialog read off the screen', () => {
+    let options = [{ key: '1', label: 'Venus' }, { key: '2', label: 'Other' }]
+    assert.equal(asksQuestion({ title: 'Ask · Planet', question: 'Which planet do you pick?', options }), true)
+    assert.equal(asksQuestion({ title: 'Ask · Planet', question: 'Which planet?', options: [] }), false)
+    assert.equal(asksQuestion({ title: 'Bash command', question: 'Do you want to proceed?', options }), false)
+    assert.equal(asksQuestion(undefined), false)
   })
 })
 
