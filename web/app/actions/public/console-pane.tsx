@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import type { DesktopKey } from './desktop-keys.ts'
 import { Icon, type IconName } from './icons.tsx'
-import type { ExtraKey } from './terminal-protocol.ts'
+import { fontSizes, type ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { quietBack } from './quiet-back.ts'
 import { toast } from './toast.ts'
@@ -313,6 +313,7 @@ export function ConsolePane(
   function changeFontSize(step: number) {
     let current = session?.fontSize?.()
     if (current) session?.setFontSize?.(current + step)
+    handle.update()
   }
 
   handle.signal.addEventListener('abort', () => {
@@ -532,6 +533,7 @@ export function ConsolePane(
                     class="console-bar-btn text-size smaller"
                     aria-label="Smaller text"
                     title="Smaller text"
+                    disabled={(session?.fontSize?.() ?? fontSizes.phone) <= fontSizes.min}
                     mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => changeFontSize(-1))]}
                   >
                     A
@@ -541,6 +543,7 @@ export function ConsolePane(
                     class="console-bar-btn text-size"
                     aria-label="Larger text"
                     title="Larger text"
+                    disabled={(session?.fontSize?.() ?? fontSizes.phone) >= fontSizes.max}
                     mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => changeFontSize(1))]}
                   >
                     A

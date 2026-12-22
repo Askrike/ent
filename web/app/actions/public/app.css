@@ -2975,8 +2975,12 @@ a.tab {
 }
 
 .console-bar-btn[aria-pressed='true'],
-.console-bar-btn:active {
+.console-bar-btn:active:not(:disabled) {
   background: rgb(255 255 255 / 0.12);
+}
+
+.console-bar-btn:disabled {
+  color: #5c5c5c;
 }
 
 .console-bar-btn.text-size {
