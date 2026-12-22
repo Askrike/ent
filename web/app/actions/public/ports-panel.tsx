@@ -469,7 +469,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                   min={1}
                   max={65535}
                   required
-                  placeholder={String(example)}
+                  placeholder={String(suggested ?? 3000)}
                   value={inputValue}
                   mix={on('input', (event) => {
                     typedPort = event.currentTarget.value
