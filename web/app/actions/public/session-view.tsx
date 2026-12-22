@@ -174,6 +174,7 @@ export const SessionView = clientEntry(
     let backlogLoaded = false
     let backlogSettled = false
     let backlogOverdue = false
+    let restoredKeys = new Set<string>()
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let patienceTimer: ReturnType<typeof setTimeout> | undefined
     let stuck = true
@@ -531,6 +532,7 @@ export const SessionView = clientEntry(
       log = recentTranscript(connectedTo)
       expanded = new Set()
       locals = readUnsent(sessionId)
+      restoredKeys = new Set(locals.map((local) => local.key))
       sendingKeys = new Set()
       pressed = new Map()
       pausedLocally = false
@@ -988,7 +990,8 @@ export const SessionView = clientEntry(
       let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
-      let outgoing = outbox.sending
+      let awaitingBacklog = sandboxRunning && !backlogLoaded && !backlogOverdue
+      let outgoing = outbox.sending.filter((message) => !(awaitingBacklog && restoredKeys.has(message.key)))
       if (connectedTo === `${sandboxId}/${session.id}`) writeUnsent(session.id, locals)
       for (let message of outgoing) rememberSentBubble(message.text)
       let handingOver = outgoing.some((item) => !item.failed) || outbox.tray.some((item) => item.reason === interrupting && !item.failed)
