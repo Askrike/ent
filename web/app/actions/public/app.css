@@ -1494,6 +1494,7 @@ html[data-sidebar-resizing] canvas {
 
 .code pre {
   flex: 1;
+  align-self: center;
   min-width: 0;
   margin: 0;
   padding: 1px 0;
