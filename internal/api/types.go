@@ -130,6 +130,15 @@ type ListeningPort struct {
 	ServesHome bool   `json:"servesHome,omitempty"`
 }
 
+func ServesHomeFolder(listening []ListeningPort, port int) bool {
+	for _, p := range listening {
+		if p.Port == port {
+			return p.ServesHome
+		}
+	}
+	return false
+}
+
 type Sandbox struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`

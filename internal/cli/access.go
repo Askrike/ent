@@ -296,9 +296,7 @@ func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int
 		if wasPublic {
 			fmt.Fprintln(os.Stderr, yellow(fmt.Sprintf("› port %d was public and is private now, so its plain URL no longer opens for others; ent host %s %d --public opens it again", port, sandbox, port)))
 		}
-		if !listensOn(cmd, c, sandbox, port) {
-			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the link works once a server does", port)))
-		}
+		warnAboutListener(cmd, c, sandbox, port, "link")
 	})
 }
 
@@ -310,9 +308,7 @@ func hostTCPAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port 
 	return output(p, func() {
 		fmt.Println(p.TCPAddress)
 		fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› public TCP: anyone with this address reaches port %d, so protect the service itself", port)))
-		if !listensOn(cmd, c, sandbox, port) {
-			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the address works once a server does", port)))
-		}
+		warnAboutListener(cmd, c, sandbox, port, "address")
 	})
 }
 
@@ -329,18 +325,24 @@ func hostedPublicly(cmd *cobra.Command, c *client.Client, sandbox string, port i
 	return false
 }
 
-func listensOn(cmd *cobra.Command, c *client.Client, sandbox string, port int) bool {
+func warnAboutListener(cmd *cobra.Command, c *client.Client, sandbox string, port int, what string) {
 	listening, err := c.ListeningPorts(cmd.Context(), sandbox)
 	if err != nil {
-		return true
+		return
+	}
+	if api.ServesHomeFolder(listening, port) {
+		fmt.Fprintln(os.Stderr, yellow(homeFolderWarning))
+		return
 	}
 	for _, p := range listening {
 		if p.Port == port {
-			return true
+			return
 		}
 	}
-	return false
+	fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the %s works once a server does", port, what)))
 }
+
+const homeFolderWarning = "› this server shares your home folder, including ~/.claude with your Claude login; serve a project folder instead, for example python3 -m http.server -d dist"
 
 func listeningLabel(p api.ListeningPort) string {
 	label := strconv.Itoa(p.Port)
@@ -380,9 +382,6 @@ func hostListening(cmd *cobra.Command, c *client.Client, sandbox string, public 
 	i, err := pick("Host which port of "+sandbox+"?", items, 0)
 	if err != nil {
 		return err
-	}
-	if listening[i].ServesHome {
-		fmt.Fprintln(os.Stderr, yellow("› this server shares your home folder, including ~/.claude with your Claude login"))
 	}
 	return hostAndPrint(cmd, c, sandbox, listening[i].Port, public)
 }

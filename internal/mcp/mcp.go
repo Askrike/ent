@@ -516,6 +516,9 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 			if !p.Public {
 				out.Content = append(out.Content, &sdk.TextContent{Text: "The private URL signs you in with a cookie and then redirects. Browsers handle this; with curl keep the cookie: curl -sL -c jar.txt -b jar.txt '<url>'"})
 			}
+			if listening, err := c.ListeningPorts(ctx, in.Sandbox); err == nil && api.ServesHomeFolder(listening, in.Port) {
+				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("Warning: the server on port %d shares the whole home folder, including ~/.claude with the Claude login. Serve a project folder instead, for example python3 -m http.server %d -d dist, and tell the user.", in.Port, in.Port)})
+			}
 			return out, nil, nil
 		})
 

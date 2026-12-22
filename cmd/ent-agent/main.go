@@ -286,6 +286,9 @@ func expose(args []string) {
 	} else {
 		fmt.Fprintln(os.Stderr, "Private link: it opens without signing in, on any device, for 7 days, for anyone who has the whole link. Give the user the link exactly as printed.")
 	}
+	if agent.ServesHomeFolder(port) {
+		fmt.Fprintf(os.Stderr, "Warning: the server on port %d shares the whole home folder, including ~/.claude with the Claude login. Serve a project folder instead, for example python3 -m http.server %d -d dist, and tell the user.\n", port, port)
+	}
 }
 
 const shareUsage = "usage: share <file>\n\nPrints a link that downloads the file: in the dashboard it shows as a file card, in a browser it opens a page with a preview and a Download button, and curl -fLOJ <link> saves it from any terminal. No sign-in is needed, so anyone with the link can download the file for 7 days. Archive folders first with tar czf."

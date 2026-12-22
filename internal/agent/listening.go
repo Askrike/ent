@@ -123,6 +123,10 @@ func listeningPorts(proc string) []api.ListeningPort {
 	return out
 }
 
+func ServesHomeFolder(port int) bool {
+	return api.ServesHomeFolder(listeningPorts("/proc"), port)
+}
+
 func socketOwners(proc string) map[string]int {
 	owners := map[string]int{}
 	entries, err := os.ReadDir(proc)
