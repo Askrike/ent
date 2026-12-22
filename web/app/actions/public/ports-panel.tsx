@@ -238,7 +238,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                 <tr>
                   <th>Port</th>
                   <th>Access</th>
-                  <th class="hide-sm">URL</th>
+                  <th class="ports-url">URL</th>
                   <th class="actions">
                     <span class="sr-only">Actions</span>
                   </th>
@@ -293,7 +293,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                           </span>
                         </div>
                       </td>
-                      <td class="hide-sm url-cell">
+                      <td class="ports-url url-cell">
                         <div class="truncate">
                           {link ? (
                             <a href={link} target="_blank" rel="noopener" title={port.public ? link : 'Signed link, valid for 7 days'}>
@@ -316,7 +316,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                               mix={on('click', () => addTcp(port))}
                             >
                               <Icon name="plus" size={13} />
-                              <span class="hide-sm">TCP address</span>
+                              <span class="hide-md">TCP address</span>
                             </button>
                           )}
                           <button
@@ -328,7 +328,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                             mix={on('click', () => copyLink(port))}
                           >
                             <Icon name={copied === port.port ? 'check' : 'copy'} size={13} />
-                            <span class="hide-sm">{copied === port.port ? 'Copied' : 'Copy link'}</span>
+                            <span class="hide-md">{copied === port.port ? 'Copied' : 'Copy link'}</span>
                           </button>
                           <a
                             class="btn btn-sm"
@@ -343,7 +343,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                             })}
                           >
                             <Icon name="external" size={13} />
-                            <span class="hide-sm">Open</span>
+                            <span class="hide-md">Open</span>
                           </a>
                           <button
                             type="button"

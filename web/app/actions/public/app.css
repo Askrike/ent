@@ -3407,6 +3407,12 @@ html[data-console-maximized] body {
   display: none;
 }
 
+@media (max-width: 1279px) {
+  .ports-table .ports-url {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   .ports-table th,
   .ports-table td {
