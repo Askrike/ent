@@ -45,7 +45,7 @@ final class Router {
             return key
         case .named(let sandbox, let session):
             guard let id = account.sandbox(named: sandbox)?.id else { return nil }
-            return SessionKey(sandboxId: id, sessionId: session)
+            return SessionKey(sandboxId: id, sessionId: account.fullSessionId(session, inSandbox: id))
         case nil:
             return nil
         }

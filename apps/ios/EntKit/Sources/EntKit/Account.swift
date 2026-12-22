@@ -268,6 +268,13 @@ public final class Account {
         sandboxes.first { $0.name == name }
     }
 
+    public func fullSessionId(_ start: String, inSandbox sandboxId: String) -> String {
+        let inSandbox = sessions.filter { $0.sandboxId == sandboxId }
+        if start.count < 4 || inSandbox.contains(where: { $0.id == start }) { return start }
+        let lengthened = inSandbox.filter { $0.id.hasPrefix(start) }
+        return lengthened.count == 1 ? lengthened[0].id : start
+    }
+
     public func update(_ key: SessionKey, _ change: (inout ClaudeSession) -> Void) {
         guard let index = sessions.firstIndex(where: { $0.id == key.sessionId && $0.sandboxId == key.sandboxId }) else { return }
         var session = sessions[index]

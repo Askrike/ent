@@ -287,6 +287,18 @@ import Testing
         #expect(model.outgoing.isEmpty)
     }
 
+    @Test func lengthensTheStartOfASessionIdWhenOnlyOneSessionFits() {
+        let account = account(MockTransport())
+        account.insert(ClaudeSession(id: "1a2b3c4d-aaaa", sandboxId: "sb1", sandboxName: "alpha"))
+        account.insert(ClaudeSession(id: "1a2b9999-bbbb", sandboxId: "sb1", sandboxName: "alpha"))
+        account.insert(ClaudeSession(id: "77ff0000-cccc", sandboxId: "sb2", sandboxName: "beta"))
+        #expect(account.fullSessionId("1a2b3c", inSandbox: "sb1") == "1a2b3c4d-aaaa")
+        #expect(account.fullSessionId("1a2b", inSandbox: "sb1") == "1a2b")
+        #expect(account.fullSessionId("1a2", inSandbox: "sb1") == "1a2")
+        #expect(account.fullSessionId("77ff", inSandbox: "sb1") == "77ff")
+        #expect(account.fullSessionId("1a2b9999-bbbb", inSandbox: "sb1") == "1a2b9999-bbbb")
+    }
+
     @Test func answersPromptsWithTheExpectedScreen() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
