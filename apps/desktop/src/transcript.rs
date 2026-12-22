@@ -1571,6 +1571,7 @@ impl SessionView {
     fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let hint = format!("Not sent · {}", message_state_text(&message, false));
         let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
+        let (edit_id, edit_text) = (message.id.clone(), message.text.clone());
         div()
             .id(("troubled", index))
             .flex()
@@ -1590,6 +1591,10 @@ impl SessionView {
                     this.send_again(again_id.clone(), cx);
                     this.focus_composer(window, cx);
                 })))
+                    .child(button(("troubled-edit", index), "Edit").small().ghost().on_click(cx.listener(move |this, _, window, cx| {
+                        this.edit_message(edit_id.clone(), edit_text.clone(), cx);
+                        this.focus_composer(window, cx);
+                    })))
                     .child(
                         crate::ui::icon_button(("troubled-dismiss", index), crate::ui::Icon::X, theme)
                             .tooltip(items::tip("Remove"))
@@ -1606,6 +1611,14 @@ impl SessionView {
         let Some(store) = self.store.clone() else { return };
         let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
         store.update(cx, |store, cx| store.resend_message(&sandbox_id, &session_id, message_id, cx));
+    }
+
+    fn edit_message(&mut self, message_id: String, text: String, cx: &mut Context<Self>) {
+        self.dismiss_message(message_id, cx);
+        self.composer.update(cx, |input, cx| {
+            let draft = with_edited_text(input.text(), &text);
+            input.set_text(draft, cx);
+        });
     }
 
     fn dismiss_message(&mut self, message_id: String, cx: &mut Context<Self>) {
@@ -1760,6 +1773,10 @@ fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool) -
     }
 }
 
+fn with_edited_text(draft: &str, text: &str) -> String {
+    if draft.trim().is_empty() { text.to_string() } else { format!("{}\n\n{text}", draft.trim_end()) }
+}
+
 fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool) -> String {
     let source = match message.source.as_str() {
         "dashboard" => "dashboard",
@@ -1887,6 +1904,13 @@ impl Render for SessionView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_puts_a_not_sent_message_after_the_draft() {
+        assert_eq!(with_edited_text("", "fix the typo"), "fix the typo");
+        assert_eq!(with_edited_text("  \n", "fix the typo"), "fix the typo");
+        assert_eq!(with_edited_text("also this\n", "fix the typo"), "also this\n\nfix the typo");
+    }
 
     fn queued(text: &str, created_at: &str) -> api::QueuedMessage {
         api::QueuedMessage { text: text.into(), created_at: created_at.into(), status: "pending".into(), kind: "person".into(), ..Default::default() }
