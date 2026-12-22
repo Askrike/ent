@@ -907,6 +907,21 @@ pub struct Upload {
     pub path: String,
 }
 
+pub fn session_for_link<'a>(sessions: &'a [Session], sandbox: &str, session_id: &str) -> Option<&'a Session> {
+    let in_sandbox = |s: &&Session| s.sandbox_name == sandbox || s.sandbox_id == sandbox;
+    if let Some(exact) = sessions.iter().filter(in_sandbox).find(|s| s.id == session_id) {
+        return Some(exact);
+    }
+    if session_id.len() < 4 {
+        return None;
+    }
+    let mut lengthened = sessions.iter().filter(in_sandbox).filter(|s| s.id.starts_with(session_id));
+    match (lengthened.next(), lengthened.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
+}
+
 impl Session {
     pub fn display_title(&self) -> &str {
         [&self.title, &self.first_prompt, &self.last_prompt]
@@ -1575,6 +1590,26 @@ mod queued_message_tests {
         let event: LiveEvent = serde_json::from_str(r#"{"type":"message","message":{"id":"m1","sandboxId":"sb","claudeId":"c1","seq":7,"kind":"person","text":"hi","mode":"queue","status":"pending","createdAt":"2026-12-14T10:00:00Z"}}"#).unwrap();
         let message = event.message.unwrap();
         assert_eq!((message.claude_id.as_str(), message.seq, message.pending()), ("c1", 7, true));
+    }
+}
+
+#[cfg(test)]
+mod session_link_tests {
+    use super::{session_for_link, Session};
+
+    fn session(id: &str, sandbox: &str) -> Session {
+        Session { id: id.into(), sandbox_id: format!("sb-{sandbox}"), sandbox_name: sandbox.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_link_with_the_start_of_a_session_id_opens_the_only_session_it_fits() {
+        let sessions = vec![session("1a2b3c4d-aaaa", "box"), session("1a2b9999-bbbb", "box"), session("77ff0000-cccc", "other")];
+        assert_eq!(session_for_link(&sessions, "box", "1a2b3c4d-aaaa").map(|s| s.id.as_str()), Some("1a2b3c4d-aaaa"));
+        assert_eq!(session_for_link(&sessions, "box", "1a2b3c").map(|s| s.id.as_str()), Some("1a2b3c4d-aaaa"));
+        assert_eq!(session_for_link(&sessions, "sb-box", "1a2b9").map(|s| s.id.as_str()), Some("1a2b9999-bbbb"));
+        assert!(session_for_link(&sessions, "box", "1a2b").is_none());
+        assert!(session_for_link(&sessions, "box", "1a2").is_none());
+        assert!(session_for_link(&sessions, "box", "77ff").is_none());
     }
 }
 

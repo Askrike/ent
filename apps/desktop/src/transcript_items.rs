@@ -1302,11 +1302,7 @@ fn file_card(row: &Row, id: &str, token: &str, name: &SharedString, href: &str) 
 
 fn session_chip(row: &Row, id: &str, sandbox: &str, session_id: &str, label: Option<&SharedString>) -> AnyElement {
     let theme = row.theme;
-    let found = row
-        .sessions
-        .iter()
-        .find(|s| (s.id == session_id || (session_id.len() >= 8 && s.id.starts_with(session_id))) && (s.sandbox_name == sandbox || s.sandbox_id == sandbox))
-        .or_else(|| row.sessions.iter().find(|s| s.id == session_id));
+    let found = crate::api::session_for_link(row.sessions, sandbox, session_id).or_else(|| row.sessions.iter().find(|s| s.id == session_id));
     let title: SharedString = match (label, found) {
         (Some(label), _) => label.clone(),
         (None, Some(session)) => session.display_title().lines().next().unwrap_or_default().to_string().into(),

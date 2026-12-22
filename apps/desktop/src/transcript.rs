@@ -1035,12 +1035,7 @@ impl SessionView {
 
     pub fn open_session_link(&mut self, sandbox: &str, session_id: &str, cx: &mut Context<Self>) {
         let Some(store) = self.store.clone() else { return };
-        let found = store
-            .read(cx)
-            .sessions
-            .iter()
-            .find(|s| (s.id == session_id || (session_id.len() >= 8 && s.id.starts_with(session_id))) && (s.sandbox_name == sandbox || s.sandbox_id == sandbox))
-            .map(|s| (s.sandbox_id.clone(), s.id.clone()));
+        let found = api::session_for_link(&store.read(cx).sessions, sandbox, session_id).map(|s| (s.sandbox_id.clone(), s.id.clone()));
         let path = format!("/sandboxes/{}/sessions/{}", api::escape(sandbox), api::escape(session_id));
         store.update(cx, |store, cx| match found {
             Some((sandbox_id, id)) => cx.emit(StoreEvent::OpenSession(sandbox_id, id)),
