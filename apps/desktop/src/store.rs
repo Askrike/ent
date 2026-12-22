@@ -90,6 +90,12 @@ pub struct Toast {
     pub link: Option<crate::api::ServerLink>,
 }
 
+impl Toast {
+    pub fn failure_of(&self, titles: &[String]) -> bool {
+        self.error && titles.iter().any(|title| title.as_str() == self.title.as_ref())
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub enum UpdateState {
     Idle,
@@ -411,6 +417,13 @@ impl Store {
             .ok();
         }));
         cx.notify();
+    }
+
+    pub fn dismiss_error_toasts(&mut self, titles: &[String], cx: &mut Context<Self>) {
+        if self.toast.as_ref().is_some_and(|toast| toast.failure_of(titles)) {
+            self.toast = None;
+            cx.notify();
+        }
     }
 
     pub fn dismiss_toast(&mut self, cx: &mut Context<Self>) {
@@ -1684,6 +1697,15 @@ pub fn preview_link_at(link: &str, target: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_action_that_works_on_a_retry_drops_its_own_error_toast_only() {
+        let toast = |title: &str, error: bool| super::Toast { id: 1, title: title.to_string().into(), detail: None, error, link: None };
+        let titles = vec!["Could not pause Nightly".to_string(), "Could not resume Nightly".to_string()];
+        assert!(toast("Could not pause Nightly", true).failure_of(&titles));
+        assert!(!toast("Could not stop box", true).failure_of(&titles));
+        assert!(!toast("Could not pause Nightly", false).failure_of(&titles));
+    }
+
     use super::*;
 
     fn running(id: &str, started_at: &str) -> Sandbox {

@@ -567,7 +567,11 @@ impl Workspace {
                 this.routine_ui.busy.remove(&id);
                 this.routine_ui.toggling = false;
                 match result {
-                    Ok(updated) => this.upsert_routine(updated, cx),
+                    Ok(updated) => {
+                        let failures = [format!("Could not pause {label}"), format!("Could not resume {label}")];
+                        this.store.update(cx, |store, cx| store.dismiss_error_toasts(&failures, cx));
+                        this.upsert_routine(updated, cx)
+                    }
                     Err(error) => {
                         if flips {
                             this.upsert_routine(original, cx);
