@@ -37,6 +37,7 @@ import { interrupting, interruptLabel, interruptible, mergeMessage, sendingNow, 
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe, watchLiveState } from './live.ts'
 import { fromLabel, heldByTerminalDraft, routineHref, routineToolKind, waitingMessages } from './routine-format.ts'
+import { seedRoutineList } from './known-routines.ts'
 import { RoutineToolCard, SessionRoutines, UpNext } from './session-mailbox.tsx'
 import { sessionMoved } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
@@ -965,6 +966,7 @@ export const SessionView = clientEntry(
 
     return () => {
       let { sandboxId } = handle.props
+      seedRoutineList(handle.props.routines)
       let sandboxName = currentSandboxName()
       if (handle.props.session.id !== session.id) session = handle.props.session
       if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)

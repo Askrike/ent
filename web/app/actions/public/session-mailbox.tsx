@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { ApiError, api, errorMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
+import { knownRoutines, lastKnownRoutine, listedBefore, type CardState } from './known-routines.ts'
 import { subscribe } from './live.ts'
 import { textWithoutPreviewTokens } from './local-links.ts'
 import {
@@ -154,27 +155,6 @@ export function UpNext(
   }
 }
 
-type CardState = 'loading' | 'ready' | 'gone'
-
-const routineListTtlMs = 5000
-let routineList: { at: number; routines: Promise<Routine[]> } | null = null
-
-function knownRoutines() {
-  if (!routineList || Date.now() - routineList.at > routineListTtlMs) {
-    let routines = api<Routine[]>('/api/v1/routines').then((list) => list ?? [])
-    routineList = { at: Date.now(), routines }
-    routines.catch(() => {
-      routineList = null
-    })
-  }
-  return routineList
-}
-
-function listedBefore(list: { at: number }, time: string | undefined) {
-  let made = time ? Date.parse(time) : NaN
-  return Number.isFinite(made) && made < list.at - routineListTtlMs
-}
-
 export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: SessionEvent; sandboxName: string; readOnly?: boolean }>) {
   let routine: Routine | null = null
   let state: CardState = 'loading'
@@ -294,6 +274,11 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     let id = routineId()
     if (id && !readOnly && fetchedFor !== id) {
       fetchedFor = id
+      let known = state === 'loading' ? lastKnownRoutine(id, result?.time) : null
+      if (known) {
+        routine = known.routine
+        state = known.state
+      }
       handle.queueTask(() => load(id))
     }
     let zone = userZone()
