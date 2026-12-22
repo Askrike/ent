@@ -38,6 +38,7 @@ var (
 	promptPlanFilePattern = regexp.MustCompile(`\.claude/plans/([A-Za-z0-9_-]+)\.md\b`)
 	promptRuleRunes       = "─╌━-═▔ "
 	promptTabRunes        = "←☐☒✔"
+	promptQuoteBar        = "│"
 )
 
 func parsePrompt(pane string) api.SessionPrompt {
@@ -562,6 +563,9 @@ func promptParagraphs(lines []string, width int) []string {
 		if text == "" || isPromptRule(text) {
 			flush()
 			continue
+		}
+		if unquoted, quoted := strings.CutPrefix(text, promptQuoteBar); quoted && strings.TrimSpace(unquoted) != "" {
+			text = strings.TrimSpace(unquoted)
 		}
 		if strings.ContainsRune(promptTabRunes, []rune(text)[0]) {
 			continue

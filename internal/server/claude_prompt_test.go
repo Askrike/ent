@@ -51,6 +51,26 @@ const describedQuestionPane = `  Ask · Option
   ↑/↓ to navigate · enter to select · esc to cancel
 `
 
+func TestParsePromptJoinsALongQuestionClaudeCodeQuotesWithABar(t *testing.T) {
+	rule := strings.Repeat("─", 60)
+	pane := rule + `
+
+  Ask · Language
+
+  │ We are starting a new command-line tool that needs to be
+  │ easy for the team to maintain, so which language fits?
+
+  ❯ 1. Go
+    2. Rust
+    3. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel
+`
+	got := parsePrompt(pane)
+	if got.Title != "Ask · Language" || got.Question != "We are starting a new command-line tool that needs to be easy for the team to maintain, so which language fits?" {
+		t.Fatalf("got title %q question %q", got.Title, got.Question)
+	}
+}
+
 func TestParsePromptReadsOptionDescriptions(t *testing.T) {
 	got := parsePrompt(describedQuestionPane)
 	details := []string{}
