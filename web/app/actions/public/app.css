@@ -9080,6 +9080,9 @@ body:has(.ask-done.is-sending) .transcript-waiting {
     width: auto;
     min-width: 120px;
   }
+  .routine-when input[type='datetime-local'] {
+    width: min(260px, 100%);
+  }
   .routine-advanced > summary {
     flex-wrap: wrap;
   }
