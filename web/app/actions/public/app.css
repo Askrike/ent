@@ -7692,9 +7692,10 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   margin: 4px 0;
   padding: 4px 8px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-height: 12.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border-radius: 6px;
   background: var(--bg-subtle);
   font-family: var(--mono, ui-monospace, monospace);
