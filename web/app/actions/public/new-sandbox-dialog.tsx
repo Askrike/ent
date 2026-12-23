@@ -1,6 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { composingText } from './shortcuts.ts'
 import { ApiError, api, errorLink, failureMessage, type ServerLink } from './api.ts'
 import {
   customSizeProblem,
@@ -675,6 +676,7 @@ export function NewSandboxDialog(
                           handle.update()
                         }),
                         on('keydown', (event) => {
+                          if (composingText(event)) return
                           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                             let from = activeRepo >= 0 ? activeRepo : event.key === 'ArrowDown' ? visibleRepos.length - 1 : 0
                             let next = rovingIndex(event.key, from, visibleRepos.length)

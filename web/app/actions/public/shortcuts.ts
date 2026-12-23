@@ -37,6 +37,10 @@ export function matchesAltShortcut(event: KeyboardEvent, shortcut: Shortcut) {
   return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === shortcut.code && !optionTypesCharacter(event)
 }
 
+export function composingText(event: KeyboardEvent) {
+  return event.isComposing || event.keyCode === 229
+}
+
 export function commandModifierLabel() {
   return applePlatform() ? '⌘' : 'Ctrl+'
 }

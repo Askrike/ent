@@ -5,7 +5,7 @@ import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
-import { altLabel, commandModifierLabel, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
+import { altLabel, commandModifierLabel, composingText, matchesCommandShortcut, optionTypesCharacter, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession, PageRef } from './types.ts'
 import { Icon } from './icons.tsx'
 import { matchSettings, normalizeQuery, settingsIndex, type SettingEntry } from './settings-index.ts'
@@ -505,6 +505,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                     handle.update()
                   }),
                   on('keydown', (event) => {
+                    if (composingText(event)) return
                     if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
                       event.preventDefault()
                       moveSelection(1)
@@ -618,6 +619,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   }),
                   on('input', (event) => searchCycle(event.currentTarget.value)),
                   on('keydown', (event) => {
+                    if (composingText(event)) return
                     if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
                       event.preventDefault()
                       stepCycle(1)

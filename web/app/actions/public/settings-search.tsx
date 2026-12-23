@@ -1,6 +1,7 @@
 import { navigate, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { composingText } from './shortcuts.ts'
 import { Icon } from './icons.tsx'
 import { matchSettings, normalizeQuery, settingsIndex, textMatches, type SettingEntry } from './settings-index.ts'
 import type { PageRef } from './types.ts'
@@ -195,6 +196,7 @@ export function SettingsSearch(handle: Handle<{ current: string; pages?: PageRef
               ref((node) => (input = node as HTMLInputElement)),
               on('input', (event) => setQuery(event.currentTarget.value)),
               on('keydown', (event) => {
+                if (composingText(event)) return
                 if (event.key === 'Enter') {
                   event.preventDefault()
                   if (matchMedia('(pointer: coarse)').matches) event.currentTarget.blur()
