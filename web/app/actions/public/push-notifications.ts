@@ -22,7 +22,9 @@ async function registration() {
 
 export async function currentSubscription() {
   if (!pushSupport().supported) return null
-  return (await registration()).pushManager.getSubscription()
+  let existing = await navigator.serviceWorker.getRegistration()
+  if (!existing) return null
+  return existing.pushManager.getSubscription()
 }
 
 function applicationServerKey(base64url: string) {
