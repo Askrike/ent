@@ -177,6 +177,9 @@ func (s *Server) buildTriggers(inputs []api.RoutineTriggerInput, existing []stor
 			if err != nil {
 				return out, failWith(http.StatusBadRequest, err.Error())
 			}
+			if expr.NextIn(now, loc).IsZero() {
+				return out, failWith(http.StatusBadRequest, "this schedule never runs: none of its months has that day")
+			}
 			if p := cronPeriod(expr, loc, now); p > 0 && p < minPeriod {
 				return out, failWith(http.StatusBadRequest, fmt.Sprintf("runs must be at least %s apart", schedule.FormatDuration(minPeriod)))
 			}

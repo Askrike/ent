@@ -161,7 +161,28 @@ export function cronProblem(cron: string) {
   }
   let step = /^\*\/(\d+)$/.exec(fields[0])
   if ((fields[0] === '*' || (step && Number(step[1]) < minimumGapMinutes)) && fields[1] === '*') return `Runs must be at least ${minimumGapMinutes} minutes apart.`
+  let days = cronValues(fields[2], 1, 31)
+  let months = cronValues(fields[3], 1, 12)
+  let anyWeekday = fields[4] === '*' || fields[4] === '?'
+  if (days && months && anyWeekday && !months.some((month) => days.some((day) => day <= longestMonth[month - 1])))
+    return `No month in this schedule has day ${Math.min(...days)}, so it would never run.`
   return null
+}
+
+const longestMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function cronValues(field: string, min: number, max: number) {
+  if (field === '*' || field === '?') return null
+  let values: number[] = []
+  for (let item of field.split(',')) {
+    let match = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(item)
+    if (!match) return null
+    let from = match[1] === '*' ? min : Number(match[1])
+    let to = match[2] !== undefined ? Number(match[2]) : match[1] === '*' || match[3] !== undefined ? max : from
+    let every = Number(match[3] ?? 1) || 1
+    for (let value = from; value <= to; value += every) values.push(value)
+  }
+  return values
 }
 
 export function intervalProblem(every: string) {

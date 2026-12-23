@@ -15,6 +15,12 @@ describe('cronProblem', () => {
     assert.equal(cronProblem('0 9 0 * *'), 'Day of month must be 1–31 in a cron schedule, not 0.')
     assert.equal(cronProblem('0 9 * 13 *'), 'Month must be 1–12 in a cron schedule, not 13.')
   })
+  it('refuses a day that none of its months has', () => {
+    assert.equal(cronProblem('0 9 31 2 *'), 'No month in this schedule has day 31, so it would never run.')
+    assert.equal(cronProblem('0 9 30,31 2 *'), 'No month in this schedule has day 30, so it would never run.')
+    assert.equal(cronProblem('0 9 31 4,6,9,11 *'), 'No month in this schedule has day 31, so it would never run.')
+    for (let cron of ['0 9 29 2 *', '0 9 31 1-12 *', '0 9 31 2 1', '0 9 31 */2 *', '0 9 L 2 *']) assert.equal(cronProblem(cron), null, cron)
+  })
   it('refuses schedules more often than every five minutes', () => {
     assert.equal(cronProblem('* * * * *'), 'Runs must be at least 5 minutes apart.')
     assert.equal(cronProblem('*/2 * * * *'), 'Runs must be at least 5 minutes apart.')

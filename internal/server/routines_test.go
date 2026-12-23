@@ -40,6 +40,7 @@ func TestRoutineCRUDAndValidation(t *testing.T) {
 	for body, want := range map[string]int{
 		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"triggers":[{"kind":"cron","cron":"* * * * *"}]}`:          http.StatusBadRequest,
 		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"nope"},"triggers":[{"kind":"cron","cron":"0 9 * * *"}]}`:            http.StatusBadRequest,
+		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"triggers":[{"kind":"cron","cron":"0 9 31 2 *"}]}`:         http.StatusBadRequest,
 		`{"prompt":"","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"}}`:                                                           http.StatusBadRequest,
 		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"triggers":[{"kind":"once","at":"2001-01-01T00:00:00Z"}]}`: http.StatusBadRequest,
 	} {
