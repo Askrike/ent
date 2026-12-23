@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
 func mustClient() (*client.Client, error) {
@@ -219,7 +221,7 @@ func infoCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := c.GetSandbox(cmd.Context(), args[0])
+			s, err := sandboxDetails(cmd.Context(), c, args[0])
 			if err != nil {
 				return err
 			}
@@ -287,6 +289,23 @@ func infoCmd() *cobra.Command {
 			})
 		},
 	}
+}
+
+func sandboxDetails(ctx context.Context, c *client.Client, name string) (api.Sandbox, error) {
+	if isThisSandbox(name) {
+		var s api.Sandbox
+		if err := metadata.RequestContext(ctx, http.MethodGet, "/v1/self", nil, &s); err == nil {
+			return s, nil
+		}
+	}
+	return c.GetSandbox(ctx, name)
+}
+
+func isThisSandbox(name string) bool {
+	if os.Getenv("ENT_SANDBOX_TOKEN") == "" || name == "" {
+		return false
+	}
+	return name == os.Getenv("ENT_SANDBOX_NAME") || name == os.Getenv("ENT_SANDBOX_ID")
 }
 
 func lifecycleCmd(action, short string) *cobra.Command {
