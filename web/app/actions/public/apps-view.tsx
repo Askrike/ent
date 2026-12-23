@@ -434,6 +434,7 @@ export const AppsView = clientEntry(
     function CategoryChips(everyGroup: ReturnType<typeof groupApps>, groups: ReturnType<typeof groupApps>) {
       if (everyGroup.length < 2) return null
       let total = groups.reduce((sum, group) => sum + group.apps.length, 0)
+      if (query && total === 0) return null
       let counts = new Map(appCategories(groups).map((entry) => [entry.key, entry.count]))
       let chip = (key: string, title: string, count: number) => (
         <button
@@ -491,6 +492,7 @@ export const AppsView = clientEntry(
       let allGroups = query ? groupApps(list.apps, query) : everyGroup
       if (category && !everyGroup.some((group) => group.key === category)) category = ''
       let groups = category ? allGroups.filter((group) => group.key === category) : withAllApps(allGroups)
+      let slackShown = !category && !!handle.props.slack && slackCardShown(handle.props.slack) && slackMatches(query)
       return (
         <div class="page">
           <div class="page-header settings-header">
@@ -502,8 +504,8 @@ export const AppsView = clientEntry(
           </div>
           {RequestBanner()}
           {CategoryChips(everyGroup, allGroups)}
-          {!category && handle.props.slack && slackCardShown(handle.props.slack) && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
-          {groups.length === 0 ? (
+          {slackShown && <SlackCard status={handle.props.slack!} sandboxes={handle.props.sandboxes ?? []} />}
+          {groups.length === 0 && slackShown ? null : groups.length === 0 ? (
             <div class="card logins-empty">
               <Icon name="plug" size={20} />
               <p>{query ? `No app matches “${query}”` : 'No apps yet'}</p>
