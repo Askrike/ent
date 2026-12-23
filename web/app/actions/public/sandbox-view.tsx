@@ -19,7 +19,7 @@ import { ShareDialog } from './share-dialog.tsx'
 import type { ClaudeSession, Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
-import { every } from './poll.ts'
+import { every, pollWhileVisible } from './poll.ts'
 import { autoStopOptions, autoStopSummary, defaultAutoStopLabel, deletionNotice, idleNote } from './auto-stop.ts'
 import {
   CodeBlock,
@@ -728,6 +728,7 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
 }
 
 const usageRangeKey = 'ent.usageRange'
+const statsIntervalMs = 5000
 
 function readUsageRange(): UsageRangeKey {
   try {
@@ -776,9 +777,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
     polling?.abort()
     polling = new AbortController()
     usage = []
-    let signal = polling.signal
-    let poll = async () => {
-      while (!signal.aborted) {
+    pollWhileVisible(
+      statsIntervalMs,
+      async (signal) => {
         try {
           let from = usage.length ? usage[usage.length - 1].t : 0
           stats = await api<SandboxStats>(`/api/v1/sandboxes/${handle.props.sandbox.id}/stats?usageFrom=${from}`, { signal })
@@ -789,10 +790,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
           statsError = errorMessage(error)
         }
         handle.update()
-        await new Promise((resolve) => setTimeout(resolve, 5000))
-      }
-    }
-    poll()
+      },
+      polling.signal,
+    )
   }
 
   handle.signal.addEventListener('abort', () => polling?.abort())
