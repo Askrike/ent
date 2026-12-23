@@ -498,6 +498,10 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
         case title, body, question, closesIn, options, input, links, screen, draft, problem, plan
     }
 
+    public var asksQuestion: Bool {
+        !options.isEmpty && title.hasPrefix("Ask · ") && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     public init(title: String = "", body: [String] = [], question: String = "", options: [SessionPromptOption] = [], input: Bool = false, links: [String] = [], screen: [String] = []) {
         self.title = title
         self.body = body

@@ -752,6 +752,7 @@ struct QueueStrip: View {
                             systemImage: "clock",
                             tag: message.tag,
                             problem: message.deliveryProblem,
+                            sendNowLabel: sendNowLabel,
                             onSendNow: remoteSendNow(message)
                         ) {
                             Task { await model.cancelQueued(message) }
@@ -761,6 +762,7 @@ struct QueueStrip: View {
                             text: message.text,
                             label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
                             systemImage: "clock",
+                            sendNowLabel: sendNowLabel,
                             onSendNow: ownSendNow(message)
                         ) {
                             model.discard(message.id)
@@ -782,6 +784,10 @@ struct QueueStrip: View {
                 }
             }
         }
+    }
+
+    private var sendNowLabel: String {
+        model.prompt?.asksQuestion == true ? "Send Instead of Answering" : "Send Now"
     }
 
     private func remoteSendNow(_ message: Message) -> (() -> Void)? {
@@ -808,6 +814,7 @@ struct QueueRow: View {
     var tag: String?
     var note: String?
     var problem: DeliveryProblem?
+    var sendNowLabel = "Send Now"
     var onSendNow: (() -> Void)?
     var retry: (() -> Void)?
     var edit: (() -> Void)?
@@ -860,7 +867,7 @@ struct QueueRow: View {
             }
             Spacer(minLength: 4)
             if let onSendNow {
-                Button("Send Now", action: onSendNow)
+                Button(sendNowLabel, action: onSendNow)
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderless)
                     .accessibilityHint("Interrupts Claude and sends this message now")

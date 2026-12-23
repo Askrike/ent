@@ -497,6 +497,13 @@ import FoundationNetworking
         #expect(account.sandbox("sb2") == nil)
     }
 
+    @Test func tellsAQuestionFromAPermissionPrompt() throws {
+        let ask = try JSON.decoder().decode(SessionPrompt.self, from: Data(#"{"title":"Ask · Which one?","question":"Which one?","options":[{"key":"1","label":"A"}]}"#.utf8))
+        #expect(ask.asksQuestion)
+        let bash = try JSON.decoder().decode(SessionPrompt.self, from: Data(#"{"title":"Bash command","question":"Do you want to proceed?","options":[{"key":"1","label":"Yes"}]}"#.utf8))
+        #expect(!bash.asksQuestion)
+    }
+
     @Test func editsPersonalSettings() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/integrations/claude/accounts", json: #"[{"id":"a1","label":"Work","kind":"oauth","active":true,"usage":{"status":"allowed","windows":[{"name":"five_hour","label":"5-hour limit","utilization":30}]}},{"id":"a2","account":"me@example.com","kind":"oauth","active":false}]"#)
