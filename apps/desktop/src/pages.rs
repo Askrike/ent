@@ -516,7 +516,7 @@ fn fleet_summary(sandboxes: &[api::Sandbox]) -> String {
     if sandboxes.is_empty() {
         return "Persistent Linux sandboxes for your coding agents.".into();
     }
-    let running: Vec<&api::Sandbox> = sandboxes.iter().filter(|s| s.state == "running").collect();
+    let running: Vec<&api::Sandbox> = sandboxes.iter().filter(|s| s.state == "running" && !s.worker_offline).collect();
     let counts = format!("{} of {} running", running.len(), sandboxes.len());
     if running.is_empty() {
         return counts;

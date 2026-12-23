@@ -40,7 +40,7 @@ function liveUsage(user: User, sandboxes: Sandbox[]) {
 
 function fleetSummary(sandboxes: Sandbox[]) {
   if (sandboxes.length === 0) return 'Persistent Linux sandboxes for your coding agents.'
-  let running = sandboxes.filter((sandbox) => sandbox.state === 'running')
+  let running = sandboxes.filter(reachable)
   let cpus = running.reduce((sum, sandbox) => sum + sandbox.cpus, 0)
   let memoryMB = running.reduce((sum, sandbox) => sum + sandbox.memoryMB, 0)
   let counts = `${running.length} of ${sandboxes.length} running`

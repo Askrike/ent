@@ -52,7 +52,7 @@ public enum Usage {
 
     public static func summary(of sandboxes: [Sandbox]) -> String? {
         guard !sandboxes.isEmpty else { return nil }
-        let running = sandboxes.filter { $0.state == .running }
+        let running = sandboxes.filter { $0.state == .running && !$0.workerOffline }
         let counts = "\(running.count) of \(sandboxes.count) running"
         guard !running.isEmpty else { return counts }
         let cpus = running.reduce(0) { $0 + $1.cpus }
