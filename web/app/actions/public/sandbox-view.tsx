@@ -1008,6 +1008,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                         <Icon name="download" size={13} />
                         Download backup
                       </a>
+                    ) : sandbox.workerOffline ? (
+                      <span class="muted">Available once its machine is back online</span>
                     ) : (
                       <span class="muted">Stop the sandbox to download its disk as a file</span>
                     )}

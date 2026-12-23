@@ -753,7 +753,8 @@ impl Workspace {
                     .child(button("sb-backup", "Download backup").icon(Icon::Download).small().on_click(move |_, _, cx| store.update(cx, |store, cx| store.open_dashboard(&path, cx))))
                     .into_any_element()
             } else {
-                div().text_color(theme.muted).child("Stop the sandbox to download its disk as a file").into_any_element()
+                let hint = if sandbox.worker_offline { "Available once its machine is back online" } else { "Stop the sandbox to download its disk as a file" };
+                div().text_color(theme.muted).child(hint).into_any_element()
             };
             rows.push(("Backup", backup));
         }
