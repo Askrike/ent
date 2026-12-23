@@ -25,6 +25,7 @@ export function SandboxStatusPill(handle: Handle<{ sandbox: { state: string; wor
   return () => {
     let { state, workerOffline } = handle.props.sandbox
     if (workerOffline && state !== 'stopped' && state !== 'error') return <StatusPill state="offline" label="Worker offline" />
+    if (workerOffline && state === 'stopped') return <StatusPill state={state} label="Worker offline" />
     return <StatusPill state={state} />
   }
 }

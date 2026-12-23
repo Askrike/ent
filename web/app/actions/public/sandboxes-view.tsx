@@ -288,6 +288,7 @@ export const SandboxesView = clientEntry(
                   type="button"
                   class="btn btn-sm power-btn"
                   aria-label={`Start ${sandbox.name}`}
+                  title={sandbox.workerOffline ? 'Its worker is offline' : undefined}
                   disabled={isBusy || sandbox.workerOffline}
                   mix={on('click', () => power(sandbox, 'start'))}
                 >
