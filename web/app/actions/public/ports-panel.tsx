@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 
 import { api, ApiError, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
-import { snippetPort, suggestedPort } from './ports.ts'
+import { placeholderPort, snippetPort, suggestedPort } from './ports.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
 import { CodeBlock, ErrorText, prefersAutofocus, Spinner, Switch, writeClipboard } from './ui.tsx'
@@ -469,7 +469,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                   min={1}
                   max={65535}
                   required
-                  placeholder={String(suggested ?? 3000)}
+                  placeholder={String(placeholderPort(suggested, ports) ?? '')}
                   value={inputValue}
                   mix={on('input', (event) => {
                     typedPort = event.currentTarget.value

@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { snippetPort, suggestedPort } from './ports.ts'
+import { placeholderPort, snippetPort, suggestedPort } from './ports.ts'
 
 let hosted = (...ports: number[]) => ports.map((port) => ({ port, public: false, url: '' }))
 let listening = (...ports: number[]) => ports.map((port) => ({ port, address: '0.0.0.0' }))
@@ -23,5 +23,17 @@ describe('snippetPort', () => {
     assert.equal(snippetPort(8000, hosted(5173)), 8000)
     assert.equal(snippetPort(null, hosted(5173, 9000)), 9000)
     assert.equal(snippetPort(null, hosted()), 3000)
+  })
+})
+
+describe('placeholderPort', () => {
+  it('prefers the suggested listening port', () => {
+    assert.equal(placeholderPort(8000, hosted(3000)), 8000)
+  })
+
+  it('falls back to a common port that is not hosted yet', () => {
+    assert.equal(placeholderPort(null, hosted()), 3000)
+    assert.equal(placeholderPort(null, hosted(3000)), 5173)
+    assert.equal(placeholderPort(null, hosted(3000, 5173)), 8000)
   })
 })
