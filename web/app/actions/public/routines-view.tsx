@@ -238,7 +238,7 @@ export const RoutinesView = clientEntry(
       if (activeRun(routine.lastRun)) return
       return withBusy(routine, `Could not run ${routineLabel(routine)}`, async () => {
         let run = await api<Run>(`/api/v1/routines/${encodeURIComponent(routine.id)}/run`, { method: 'POST' })
-        if (run.status === 'skipped') toast.success(`Skipped: ${run.reason || 'a run is still going'}`)
+        if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
         else toast.success(`Started ${routineLabel(routine)}`, undefined, { href: routineHref(routine), label: 'View runs' })
       })
     }
