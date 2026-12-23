@@ -25,27 +25,28 @@ export function LoginFieldInput(
     defaultValue: options.defaultValue,
     disabled: options.disabled,
   }
+  let remove = options.onRemove && (
+    <button
+      type="button"
+      class="link login-field-remove"
+      aria-label={`Remove the ${entry.label} field`}
+      mix={on('click', (event) => {
+        event.preventDefault()
+        options.onRemove?.()
+      })}
+    >
+      Remove
+    </button>
+  )
   return (
-    <label key={entry.name} class="field">
+    <label key={entry.name} class={remove ? 'field login-field-removable' : 'field'}>
       <span class="label login-field-label">
         <span>
           {entry.label} {options.optionalNote && <span class="faint">optional</span>}
         </span>
-        {options.onRemove && (
-          <button
-            type="button"
-            class="link login-field-remove"
-            aria-label={`Remove the ${entry.label} field`}
-            mix={on('click', (event) => {
-              event.preventDefault()
-              options.onRemove?.()
-            })}
-          >
-            Remove
-          </button>
-        )}
       </span>
       {hidden ? <input type="password" {...props} /> : <input type="text" {...props} />}
+      {remove}
       {hint && <span class="hint">{hint}</span>}
     </label>
   )

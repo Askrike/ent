@@ -6505,6 +6505,27 @@ html[data-terminal-docked] {
   gap: 8px;
 }
 
+.login-field-removable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.login-field-removable > * {
+  grid-column: 1 / -1;
+}
+
+.login-field-removable > .login-field-label {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.login-field-removable > .login-field-remove {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .login-field-remove {
   padding: 0;
   border: 0;
