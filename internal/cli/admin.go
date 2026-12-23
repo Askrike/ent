@@ -59,6 +59,7 @@ func loginCmd() *cobra.Command {
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
+			previous := cfg
 			if len(args) == 1 {
 				cfg.URL = normalizeURL(args[0])
 			}
@@ -121,6 +122,9 @@ func loginCmd() *cobra.Command {
 				return rejectedToken(cfg.URL, cmd.Flags().Changed("token"), err)
 			}
 			me, _ := c.Me(ctx)
+			if replacesLoginToken(previous, cfg) {
+				revokeLoginToken(ctx, previous)
+			}
 			if err := client.SaveConfig(cfg); err != nil {
 				return err
 			}
@@ -193,6 +197,10 @@ func notSignedInToLogOut(server string) string {
 		return "not signed in, so there is nothing to log out of"
 	}
 	return "not signed in to " + server + ", so there is nothing to log out of"
+}
+
+func replacesLoginToken(previous, next client.Config) bool {
+	return previous.Token != "" && previous.Token != next.Token && serverOrigin(previous.URL) == serverOrigin(next.URL)
 }
 
 const loginTokenNamePrefix = "CLI on "
