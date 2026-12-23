@@ -579,7 +579,7 @@ export const LoginsView = clientEntry(
                             {login.sandboxes.length === 0 && <span class="muted small">No sandbox</span>}
                             {login.sandboxes.map((sandboxId) => (
                               <span key={sandboxId} class="login-grant">
-                                <a href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`}>
+                                <a href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`} title={sandboxName(sandboxId)}>
                                   {sandboxName(sandboxId)}
                                 </a>
                                 <button

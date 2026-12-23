@@ -6832,6 +6832,17 @@ html[data-terminal-docked] {
   }
 }
 
+@media (min-width: 641px) and (max-width: 1100px) {
+  .logins-table th.hide-sm,
+  .logins-table td.hide-sm {
+    width: 124px;
+  }
+
+  .logins-table .actions {
+    width: 92px;
+  }
+}
+
 .login-grants {
   display: flex;
   flex-wrap: wrap;
@@ -6840,6 +6851,8 @@ html[data-terminal-docked] {
 
 .login-grant {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   white-space: nowrap;
   align-items: center;
   gap: 2px;
@@ -6850,7 +6863,15 @@ html[data-terminal-docked] {
 }
 
 .login-grant a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text);
+}
+
+.login-grant-revoke,
+.login-grant-add {
+  flex-shrink: 0;
 }
 
 .login-grant-revoke {
