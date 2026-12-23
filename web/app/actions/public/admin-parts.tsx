@@ -34,7 +34,7 @@ export function AdminTabs(handle: Handle<{ current: AdminTab | string; pages?: P
         <div class="page-header settings-header">
           <h1 class="page-title">Admin</h1>
         </div>
-        <nav class="tabs" aria-label="Admin pages" mix={ref((node) => (nav = node))}>
+        <nav class="tabs tabs-scroll" aria-label="Admin pages" mix={ref((node) => (nav = node))}>
           {tabs.map((tab) => (
             <a key={tab.key} class="tab" href={tab.href} aria-current={tab.key === handle.props.current ? 'page' : undefined} data-rmx-prefetch="intent">
               <Icon name={tab.icon} size={15} />

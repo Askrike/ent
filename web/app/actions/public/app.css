@@ -5684,6 +5684,13 @@ html[data-terminal-docked] {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  .tabs-scroll {
+    margin-left: -10px;
+    padding-left: 10px;
+    padding-right: 24px;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, transparent, #000 10px, #000 calc(100% - 24px), transparent);
+  }
   .tab {
     flex: none;
   }
