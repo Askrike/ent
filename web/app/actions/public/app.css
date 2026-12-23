@@ -459,7 +459,9 @@ html[data-sidebar-resizing] canvas {
   overflow-y: auto;
   margin-top: 18px;
   padding-top: 12px;
+  padding-bottom: 20px;
   border-top: 1px solid var(--border);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
 }
 
 .working-empty {
