@@ -382,8 +382,11 @@ impl SettingsPage {
         }
         let groups = if self.apps.category.is_empty() { with_all_apps(all_groups.clone()) } else { all_groups.iter().filter(|g| g.0 == self.apps.category).cloned().collect() };
         let mut column = div().flex().flex_col().gap_5();
-        if every_group.len() >= 2 {
-            let total: usize = all_groups.iter().map(|g| g.2.len()).sum();
+        let total: usize = all_groups.iter().map(|g| g.2.len()).sum();
+        let slack_shown = self.apps.slack.as_ref().is_some_and(|s| s.configured && !s.installations.is_empty());
+        let needle = query.trim().to_lowercase();
+        let slack_matches = self.apps.category.is_empty() && slack_shown && (needle.is_empty() || "slack".contains(&needle) || needle.contains("slack"));
+        if every_group.len() >= 2 && !(total == 0 && !needle.is_empty()) {
             let mut chips = div().flex().flex_wrap().gap_1p5();
             let chip = |key: String, title: String, count: usize, current: &str, cx: &mut Context<Self>| {
                 let selected = current == key;
@@ -418,12 +421,10 @@ impl SettingsPage {
             }
             column = column.child(chips);
         }
-        let slack_shown = self.apps.slack.as_ref().is_some_and(|s| s.configured && !s.installations.is_empty());
-        let needle = query.trim().to_lowercase();
-        if self.apps.category.is_empty() && slack_shown && (needle.is_empty() || "slack".contains(&needle) || needle.contains("slack")) {
+        if slack_matches {
             column = column.child(self.slack_card(cx));
         }
-        if groups.is_empty() {
+        if groups.is_empty() && !slack_matches {
             column = column.child(
                 sui::card("apps-empty", &theme).child(
                     div()
