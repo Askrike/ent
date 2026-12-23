@@ -192,6 +192,7 @@ export const SettingsView = clientEntry(
     })
 
     let reloadingEnvAndTokens = false
+    let envAndTokensChangedMeanwhile = false
 
     function reloadAfterReturn() {
       reloadEnvAndTokens()
@@ -199,8 +200,13 @@ export const SettingsView = clientEntry(
     }
 
     async function reloadEnvAndTokens() {
-      if (reloadingEnvAndTokens || busy.has('env') || busy.has('tokens')) return
+      if (busy.has('env') || busy.has('tokens')) return
+      if (reloadingEnvAndTokens) {
+        envAndTokensChangedMeanwhile = true
+        return
+      }
       reloadingEnvAndTokens = true
+      envAndTokensChangedMeanwhile = false
       try {
         let [nextEnv, nextTokens] = await Promise.all([api<EnvVar[]>('/api/v1/env', { signal: handle.signal }), api<ApiToken[]>('/api/v1/tokens', { signal: handle.signal })])
         if (busy.has('env') || busy.has('tokens')) return
@@ -210,6 +216,7 @@ export const SettingsView = clientEntry(
       } catch {
       } finally {
         reloadingEnvAndTokens = false
+        if (envAndTokensChangedMeanwhile && !handle.signal.aborted) void reloadEnvAndTokens()
       }
     }
 
