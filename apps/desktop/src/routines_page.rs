@@ -151,7 +151,7 @@ fn cron_values(field: &str, min: u32, max: u32, aliases: &[&str], offset: u32) -
     Some(values.into_iter().collect())
 }
 
-fn join_words(items: &[String]) -> String {
+pub(crate) fn join_words(items: &[String]) -> String {
     match items.len() {
         0 => String::new(),
         1 => items[0].clone(),

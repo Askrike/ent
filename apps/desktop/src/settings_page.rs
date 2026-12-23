@@ -874,7 +874,8 @@ impl SettingsPage {
     fn sync_github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.run(Some("github"), window, cx, |c| call::<GitHub>(c, Method::POST, "/api/v1/integrations/github/sync", Some(json!({}))), |this, github, window, cx| {
             let installed = github.installed;
-            let detail = (!github.account.is_empty()).then(|| format!("Installed on {}.", github.account));
+            let installed_on = if github.accounts.is_empty() { github.account.clone() } else { crate::routines_page::join_words(&github.accounts) };
+            let detail = (!installed_on.is_empty()).then(|| format!("Installed on {installed_on}."));
             if let Some(integrations) = this.integrations.as_mut() {
                 integrations.github = github;
             }
