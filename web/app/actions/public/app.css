@@ -996,6 +996,10 @@ html[data-sidebar-resizing] canvas {
   overflow-x: auto;
 }
 
+.table-scroll {
+  overflow-x: auto;
+}
+
 .sandbox-name {
   display: inline-block;
   max-width: min(260px, 36vw);
@@ -3416,8 +3420,18 @@ html[data-console-maximized] body {
   display: none;
 }
 
-@media (max-width: 1279px) {
+.ports-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 938px) {
   .ports-table .ports-url {
+    display: none;
+  }
+}
+
+@container (max-width: 759px) {
+  .ports-table .hide-md {
     display: none;
   }
 }
@@ -12213,7 +12227,7 @@ video.file-media {
   justify-content: center;
 }
 
-@container (max-width: 901px) {
+@container (max-width: 899px) {
   .sandbox-ports {
     display: none;
   }
@@ -12223,7 +12237,7 @@ video.file-media {
   }
 }
 
-@container (max-width: 761px) {
+@container (max-width: 759px) {
   .sandbox-usage .sparkline {
     display: none;
   }

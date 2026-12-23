@@ -1619,63 +1619,65 @@ export const SettingsView = clientEntry(
                   </div>
                 )}
                 {tokens.length > 0 && (
-                  <table class="table" style={{ marginTop: newToken ? '16px' : 0 }}>
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Token</th>
-                        <th class="hide-sm">Created</th>
-                        <th class="hide-sm">Last used</th>
-                        <th class="hide-sm">Expires</th>
-                        <th class="actions">
-                          <span class="sr-only">Actions</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tokens.map((token) => (
-                        <tr key={token.id}>
-                          <td>
-                            {token.name}
-                            {!token.connector && <div class="small muted">{tokenAccessLabel(token)}</div>}
-                          </td>
-                          <td class={token.connector ? 'small muted' : 'mono small muted'}>{token.connector ? 'Connected app' : `${token.prefix}…`}</td>
-                          <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
-                          <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
-                          <td class="hide-sm muted small">
-                            {token.connector ? 'After 90 days unused' : token.expiresAt ? formatDate(token.expiresAt, handle.props.user?.timezone || 'UTC') : 'Never'}
-                          </td>
-                          <td class="actions">
-                            <button
-                              type="button"
-                              class="icon-btn danger"
-                              aria-label={`Revoke ${token.name}`}
-                              title="Revoke"
-                              mix={on('click', () => {
-                                confirm = {
-                                  title: token.connector ? `Disconnect “${token.name}”?` : `Revoke “${token.name}”?`,
-                                  body: token.connector
-                                    ? `${token.name} can no longer use your ent account. To use it again, connect it again from ${token.name}.`
-                                    : 'Anything using this token stops working immediately.',
-                                  label: token.connector ? 'Disconnect' : 'Revoke token',
-                                  icon: token.connector ? 'x' : 'trash',
-                                  action: async () => {
-                                    await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
-                                    tokens = tokens.filter((other) => other.id !== token.id)
-                                    if (newToken?.id === token.id) newToken = null
-                                    toast.success(`Revoked ${token.name}`)
-                                  },
-                                }
-                                handle.update()
-                              })}
-                            >
-                              <Icon name="trash" size={14} />
-                            </button>
-                          </td>
+                  <div class="table-scroll" style={{ marginTop: newToken ? '16px' : 0 }}>
+                    <table class="table">
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>Token</th>
+                          <th class="hide-sm">Created</th>
+                          <th class="hide-sm">Last used</th>
+                          <th class="hide-sm">Expires</th>
+                          <th class="actions">
+                            <span class="sr-only">Actions</span>
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {tokens.map((token) => (
+                          <tr key={token.id}>
+                            <td>
+                              {token.name}
+                              {!token.connector && <div class="small muted">{tokenAccessLabel(token)}</div>}
+                            </td>
+                            <td class={token.connector ? 'small muted' : 'mono small muted'}>{token.connector ? 'Connected app' : `${token.prefix}…`}</td>
+                            <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
+                            <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
+                            <td class="hide-sm muted small">
+                              {token.connector ? 'After 90 days unused' : token.expiresAt ? formatDate(token.expiresAt, handle.props.user?.timezone || 'UTC') : 'Never'}
+                            </td>
+                            <td class="actions">
+                              <button
+                                type="button"
+                                class="icon-btn danger"
+                                aria-label={`Revoke ${token.name}`}
+                                title="Revoke"
+                                mix={on('click', () => {
+                                  confirm = {
+                                    title: token.connector ? `Disconnect “${token.name}”?` : `Revoke “${token.name}”?`,
+                                    body: token.connector
+                                      ? `${token.name} can no longer use your ent account. To use it again, connect it again from ${token.name}.`
+                                      : 'Anything using this token stops working immediately.',
+                                    label: token.connector ? 'Disconnect' : 'Revoke token',
+                                    icon: token.connector ? 'x' : 'trash',
+                                    action: async () => {
+                                      await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
+                                      tokens = tokens.filter((other) => other.id !== token.id)
+                                      if (newToken?.id === token.id) newToken = null
+                                      toast.success(`Revoked ${token.name}`)
+                                    },
+                                  }
+                                  handle.update()
+                                })}
+                              >
+                                <Icon name="trash" size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
                 <form
                   class="card-footer"

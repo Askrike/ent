@@ -207,7 +207,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
     if (ports.some((port) => !port.public && !signedLinks.has(port.port) && !linksLoading.has(port.port))) handle.queueTask(loadLinks)
     return (
       <div class="stack" mix={ref((node) => (panel = node))}>
-        <section class="card">
+        <section class="card ports-card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Hosted ports</h2>
