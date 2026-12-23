@@ -167,6 +167,10 @@ func logoutCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
+			if cfg.Token == "" {
+				info("%s", notSignedInToLogOut(cfg.URL))
+				return nil
+			}
 			kept := revokeLoginToken(cmd.Context(), cfg)
 			cfg.Token = ""
 			if err := client.SaveConfig(cfg); err != nil {
@@ -182,6 +186,13 @@ func logoutCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func notSignedInToLogOut(server string) string {
+	if server == "" {
+		return "not signed in, so there is nothing to log out of"
+	}
+	return "not signed in to " + server + ", so there is nothing to log out of"
 }
 
 const loginTokenNamePrefix = "CLI on "

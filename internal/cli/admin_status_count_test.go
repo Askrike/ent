@@ -14,3 +14,12 @@ func TestStatusCountsTheSandboxesEntLsShowsAndNamesTheServerTotalApart(t *testin
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestLogoutWithoutASignInSaysSo(t *testing.T) {
+	if got := notSignedInToLogOut("https://ent.example.com"); got != "not signed in to https://ent.example.com, so there is nothing to log out of" {
+		t.Fatalf("got %q", got)
+	}
+	if got := notSignedInToLogOut(""); got != "not signed in, so there is nothing to log out of" {
+		t.Fatalf("got %q", got)
+	}
+}
