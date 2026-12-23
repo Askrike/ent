@@ -11,7 +11,7 @@ use crate::palette::Command;
 use crate::settings::ThemeChoice;
 use crate::settings_types::*;
 use crate::settings_ui::{self as sui, Glyph, Tone, badge, btn, card, card_body, glyph, head, hint, logo_box};
-use crate::store::{Store, UpdateState};
+use crate::store::{Store, StoreEvent, UpdateState};
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 use crate::workspace::Workspace;
 
@@ -131,6 +131,7 @@ pub struct SettingsPage {
     menu_closed: Option<Pick>,
     pub inputs: Inputs,
     pub env_secret: bool,
+    env_match: Option<String>,
     pub token_expiry: String,
     pub new_token: Option<ApiToken>,
     pub claude_add: ClaudeAdd,
@@ -328,6 +329,19 @@ impl SettingsPage {
         subscriptions.push(submit(cx, window, &inputs.git_email, Self::save_git));
         subscriptions.push(submit(cx, window, &inputs.env_key, Self::add_env));
         subscriptions.push(submit(cx, window, &inputs.env_value, Self::add_env));
+        subscriptions.push(cx.subscribe_in(&inputs.env_key, window, |this: &mut Self, entity, event: &InputEvent, _, cx| {
+            if let InputEvent::Changed = event {
+                let typed = entity.read(cx).text().trim().to_string();
+                let found = this.env.iter().find(|v| v.key == typed).map(|v| (v.key.clone(), v.secret));
+                if found.as_ref().map(|(key, _)| key) != this.env_match.as_ref() {
+                    if let Some((_, secret)) = found {
+                        this.env_secret = secret;
+                    }
+                    this.env_match = found.map(|(key, _)| key);
+                    cx.notify();
+                }
+            }
+        }));
         subscriptions.push(submit(cx, window, &inputs.token_name, Self::create_token));
         subscriptions.push(submit(cx, window, &inputs.claude_code, Self::finish_claude_login));
         subscriptions.push(submit(cx, window, &inputs.claude_token, Self::save_claude_token));
@@ -350,6 +364,11 @@ impl SettingsPage {
                 }
             }));
         }
+        subscriptions.push(cx.subscribe_in(&store, window, |this: &mut Self, _, event: &StoreEvent, window, cx| {
+            if matches!(event, StoreEvent::SettingsChanged) && this.tab == SettingsTab::General {
+                this.reload_env_and_tokens(window, cx);
+            }
+        }));
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() && this.tab == SettingsTab::Apps {
                 this.load_apps(window, cx);
@@ -380,6 +399,7 @@ impl SettingsPage {
             menu_closed: None,
             inputs,
             env_secret: true,
+            env_match: None,
             token_expiry: String::new(),
             new_token: None,
             claude_add: ClaudeAdd::Closed,
@@ -2388,7 +2408,11 @@ impl SettingsPage {
                                 cx.notify();
                             })),
                     )
-                    .child(btn("env-add", "Add").primary().glyph(Glyph::Plus).busy(self.busy("env")).on_click(cx.listener(|this, _, window, cx| this.add_env(window, cx))))
+                    .child(
+                        if self.env_match.is_some() { btn("env-add", "Replace").primary() } else { btn("env-add", "Add").primary().glyph(Glyph::Plus) }
+                            .busy(self.busy("env"))
+                            .on_click(cx.listener(|this, _, window, cx| this.add_env(window, cx))),
+                    )
                     .when_some(self.error("env", &theme), |d, e| d.child(div().w_full().child(e))),
             );
         card("settings-env", &theme).child(body).into_any_element()

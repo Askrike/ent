@@ -477,6 +477,7 @@ impl Workspace {
             StoreEvent::OpenSandbox(sandbox_id) => self.navigate(Route::Sandbox(sandbox_id.clone()), window, cx),
             StoreEvent::OpenSession(sandbox_id, session_id) => self.open_session(sandbox_id.clone(), session_id.clone(), window, cx),
             StoreEvent::OpenRoutine(id) => self.navigate(Route::Routine(id.clone()), window, cx),
+            StoreEvent::SettingsChanged => {}
         }
     }
 

@@ -111,6 +111,7 @@ pub enum StoreEvent {
     OpenSandbox(String),
     OpenSession(String, String),
     OpenRoutine(String),
+    SettingsChanged,
 }
 
 enum Feed {
@@ -1005,7 +1006,12 @@ impl Store {
                 let Some(message) = event.message else { return false };
                 self.apply_message(message)
             }
+            "settings" => {
+                cx.emit(StoreEvent::SettingsChanged);
+                false
+            }
             "resync" => {
+                cx.emit(StoreEvent::SettingsChanged);
                 self.reload(cx);
                 let open: Vec<(String, String)> = self
                     .messages
