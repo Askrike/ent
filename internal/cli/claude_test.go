@@ -329,3 +329,14 @@ func TestBackgroundSessionIsJSONWhenPiped(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
+
+func TestASessionInAnotherSandboxIsNamedInsteadOfNotFound(t *testing.T) {
+	missing := &noSessionMatch{prefix: "3f9a"}
+	everywhere := []api.ClaudeSession{{ID: "3f9a1111-0000", SandboxName: "web"}, {ID: "aaaa2222-0000", SandboxName: "api"}}
+	if got := sessionInAnotherSandbox(everywhere, "3f9a", missing); got.Error() != "session 3f9a1111 is in web, not in this sandbox: add --sandbox web" {
+		t.Fatalf("got %q", got)
+	}
+	if got := sessionInAnotherSandbox(everywhere, "zzzz", missing); got != error(missing) {
+		t.Fatalf("got %v", got)
+	}
+}

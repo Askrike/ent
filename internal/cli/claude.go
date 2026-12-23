@@ -248,11 +248,40 @@ func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession
 	}
 	switch len(match) {
 	case 0:
-		return api.ClaudeSession{}, fmt.Errorf("no session starts with %q: run ent sessions --list", prefix)
+		return api.ClaudeSession{}, &noSessionMatch{prefix: prefix}
 	case 1:
 		return match[0], nil
 	}
 	return api.ClaudeSession{}, fmt.Errorf("%q matches %d sessions, give more of the id", prefix, len(match))
+}
+
+type noSessionMatch struct {
+	prefix string
+}
+
+func (e *noSessionMatch) Error() string {
+	return fmt.Sprintf("no session starts with %q: run ent sessions --list", e.prefix)
+}
+
+func findSessionAnywhere(ctx context.Context, c *client.Client, sessions []api.ClaudeSession, prefix string) (api.ClaudeSession, error) {
+	s, err := findSession(sessions, prefix)
+	var missing *noSessionMatch
+	if !errors.As(err, &missing) {
+		return s, err
+	}
+	everywhere, listErr := listSessions(ctx, c, "", true)
+	if listErr != nil {
+		return s, err
+	}
+	return s, sessionInAnotherSandbox(everywhere, prefix, err)
+}
+
+func sessionInAnotherSandbox(everywhere []api.ClaudeSession, prefix string, missing error) error {
+	other, err := findSession(everywhere, prefix)
+	if err != nil || other.SandboxName == "" {
+		return missing
+	}
+	return fmt.Errorf("session %s is in %s, not in this sandbox: add --sandbox %s", other.ID[:8], other.SandboxName, other.SandboxName)
 }
 
 func sessionLabel(s api.ClaudeSession, withSandbox bool, cols int) string {
@@ -560,6 +589,9 @@ func sessionsCmd() *cobra.Command {
 			}
 			if len(args) == 1 {
 				s, err := findSession(sessions, args[0])
+				if !all {
+					s, err = findSessionAnywhere(ctx, c, sessions, args[0])
+				}
 				if err != nil {
 					return err
 				}
@@ -649,7 +681,7 @@ func sessionToMessage(ctx context.Context, c *client.Client, sandboxFlag, prefix
 	if err != nil {
 		return api.ClaudeSession{}, err
 	}
-	return findSession(sessions, prefix)
+	return findSessionAnywhere(ctx, c, sessions, prefix)
 }
 
 func sessionActionCmd(use string, aliases []string, short, done string, act func(*client.Client, context.Context, string, string) error) *cobra.Command {
@@ -676,7 +708,7 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 			}
 			targets := make([]api.ClaudeSession, len(args))
 			for i, prefix := range args {
-				if targets[i], err = findSession(sessions, prefix); err != nil {
+				if targets[i], err = findSessionAnywhere(ctx, c, sessions, prefix); err != nil {
 					return err
 				}
 			}
