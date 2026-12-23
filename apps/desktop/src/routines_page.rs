@@ -43,6 +43,7 @@ pub struct RoutineUi {
     pub secret: Option<String>,
     pub signed: Option<bool>,
     pub signing: bool,
+    pub signing_pending: bool,
     pub webhook_open: bool,
     pub menu_closed: Option<std::time::Instant>,
     pub poll: Option<Task<()>>,
@@ -1170,7 +1171,22 @@ impl Workspace {
     }
 
     fn set_signing(&mut self, routine: &Routine, trigger: &Trigger, require: bool, cx: &mut Context<Self>) {
-        self.routine_ui.signing = true;
+        if self.routine_ui.signing_pending {
+            return;
+        }
+        // The buttons go disabled only when the request is slow, so they do not blink for a quick answer.
+        self.routine_ui.signing_pending = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
+            this.update(cx, |this, cx| {
+                if this.routine_ui.signing_pending {
+                    this.routine_ui.signing = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         let path = format!("/api/v1/routines/{}/triggers/{}/signing", api::escape(&routine.id), api::escape(&trigger.id));
         let task = parts::request(&self.store, cx, move |c| {
             if require { c.send::<Trigger>(ureq::http::Method::PUT, &path, Some(json!({}))) } else { c.send::<Trigger>(ureq::http::Method::DELETE, &path, None) }
@@ -1179,6 +1195,7 @@ impl Workspace {
             let result = task.await;
             this.update(cx, |this, cx| {
                 this.routine_ui.signing = false;
+                this.routine_ui.signing_pending = false;
                 match result {
                     Ok(trigger) => {
                         this.routine_ui.signed = Some(trigger.signed);
