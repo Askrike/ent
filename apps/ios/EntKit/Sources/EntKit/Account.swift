@@ -25,6 +25,7 @@ public final class Account {
     public private(set) var loadState: LoadState = .idle
     public private(set) var connection: Connection = .connecting
     public private(set) var networkReturns = 0
+    public private(set) var settingsChanges = 0
     public private(set) var lastRefresh: Date?
     public private(set) var messages: [String: Message] = [:]
     public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
@@ -212,6 +213,8 @@ public final class Account {
             upsert(template)
         case "template.deleted":
             templates.removeAll { $0.id == event.deleted }
+        case "settings":
+            settingsChanges += 1
         default:
             return
         }

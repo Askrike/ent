@@ -500,7 +500,7 @@ import FoundationNetworking
     @Test func editsPersonalSettings() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/integrations/claude/accounts", json: #"[{"id":"a1","label":"Work","kind":"oauth","active":true,"usage":{"status":"allowed","windows":[{"name":"five_hour","label":"5-hour limit","utilization":30}]}},{"id":"a2","account":"me@example.com","kind":"oauth","active":false}]"#)
-        transport.on("GET", "/api/v1/env", json: #"[{"key":"ZED","secret":true},{"key":"API_KEY","secret":true}]"#)
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"ZED","secret":true},{"key":"API_KEY","secret":true},{"key":"PORT","value":"8080","secret":false}]"#)
         transport.on("GET", "/api/v1/integrations", json: #"{"github":{"configured":true,"installed":true,"account":"octo","accounts":["octo"]},"sessionModel":{"model":"opus"},"git":{"name":"Octo","email":"octo@example.com"}}"#)
         transport.on("POST", "/api/v1/integrations/claude/accounts/a2/activate", status: 204, json: "")
         transport.on("PUT", "/api/v1/integrations/session-model", json: #"{"model":"sonnet"}"#)
@@ -510,7 +510,7 @@ import FoundationNetworking
         let model = SettingsModel(account: account(transport))
         await model.load()
         #expect(model.claudeAccounts.map(\.displayName) == ["Work", "me@example.com"])
-        #expect(model.environment.map(\.key) == ["API_KEY", "ZED"])
+        #expect(model.environment.map(\.key) == ["API_KEY", "PORT", "ZED"])
         #expect(model.defaultModel == "claude-opus-5-5")
         #expect(model.gitName == "Octo")
         await model.activate(model.claudeAccounts[1])
@@ -522,6 +522,15 @@ import FoundationNetworking
         #expect(saved?["subagentModel"] as? String == "")
         #expect(await model.setVariable(key: "1BAD", value: "x") != nil)
         #expect(await model.setVariable(key: "NEW_ONE", value: "secret") == nil)
+        let added = try JSONSerialization.jsonObject(with: transport.requests("PUT", "/api/v1/env").last?.httpBody ?? Data()) as? [String: Any]
+        #expect(added?["secret"] as? Bool == true)
+        #expect(await model.setVariable(key: "PORT", value: "9090") == nil)
+        let replaced = try JSONSerialization.jsonObject(with: transport.requests("PUT", "/api/v1/env").last?.httpBody ?? Data()) as? [String: Any]
+        #expect(replaced?["secret"] as? Bool == false)
+        #expect((replaced?["vars"] as? [String: String]) == ["PORT": "9090"])
+        let before = model.account.settingsChanges
+        model.account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"settings"}"#.utf8)))
+        #expect(model.account.settingsChanges == before + 1)
         await model.deleteVariable(model.environment.first { $0.key == "ZED" }!)
         #expect(!model.environment.contains { $0.key == "ZED" })
         model.gitEmail = "new@example.com"

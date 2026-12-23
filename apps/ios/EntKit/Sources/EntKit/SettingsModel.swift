@@ -172,12 +172,13 @@ public final class SettingsModel {
         guard SettingsModel.validKey(name) else {
             return "Names use letters, digits and underscores, and don't start with a digit."
         }
+        let secret = environment.first { $0.key == name }?.secret ?? true
         environmentChanges += 1
         defer { environmentChanges -= 1 }
         do {
-            try await account.client.setEnvironment([name: value])
+            try await account.client.setEnvironment([name: value], secret: secret)
             environment.removeAll { $0.key == name }
-            environment.append(EnvVar(key: name, value: "", secret: true))
+            environment.append(EnvVar(key: name, value: secret ? "" : value, secret: secret))
             environment.sort { $0.key < $1.key }
             if let fresh = try? await account.client.environment() { environment = fresh.sorted { $0.key < $1.key } }
             return nil

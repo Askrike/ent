@@ -189,6 +189,9 @@ struct SettingsView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await settings.reloadEnvironment() } }
             }
+            .onChange(of: account.settingsChanges) { _, _ in
+                Task { await settings.reloadEnvironment() }
+            }
         }
         .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
             Button("OK", role: .cancel) {}
@@ -450,7 +453,7 @@ struct EnvironmentView: View {
                         Button("Cancel") { adding = false }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
+                        Button(settings.environment.contains { $0.key == key.trimmingCharacters(in: .whitespaces) } ? "Replace" : "Save") {
                             Task {
                                 formError = await settings.setVariable(key: key, value: value)
                                 if formError == nil { adding = false }

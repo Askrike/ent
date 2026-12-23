@@ -145,9 +145,9 @@ extension APIClient {
         try await list("/api/v1/env")
     }
 
-    public func setEnvironment(_ vars: [String: String]) async throws {
-        struct Body: Encodable { var vars: [String: String] }
-        _ = try await call("PUT", "/api/v1/env", body: Body(vars: vars))
+    public func setEnvironment(_ vars: [String: String], secret: Bool = true) async throws {
+        struct Body: Encodable { var vars: [String: String]; var secret: Bool }
+        _ = try await call("PUT", "/api/v1/env", body: Body(vars: vars, secret: secret))
     }
 
     public func deleteEnvironment(_ key: String) async throws {
