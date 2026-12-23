@@ -171,7 +171,7 @@ func TestDiskUsedOfASandboxIsRoundedUpAndCapped(t *testing.T) {
 func TestADiskLargerThanTheFreeSpaceSaysHowLargeItIs(t *testing.T) {
 	n := readyNode(65536, 0, 39)
 	n.Stats.SandboxDiskMB = nil
-	if problem := n.Shortfall(Size{CPUs: 1, MemoryMB: 2048, DiskGB: 50}); problem != "home has 39 GB disk free, too little for a 50 GB disk" {
+	if problem := n.Shortfall(Size{CPUs: 1, MemoryMB: 2048, DiskGB: 50}); problem != "home has 34 GB disk free after the 5 GB it keeps for itself, too little for a 50 GB disk" {
 		t.Fatalf("shortfall = %q", problem)
 	}
 }
