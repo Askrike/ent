@@ -38,7 +38,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 | Ctrl/⌘ C | Copy the selected text |
 | Ctrl/⌘ . | Interrupt Claude |
 | Ctrl/⌘ L | Focus the message box |
-| Alt 1…9, Alt Esc | Answer or cancel Claude's question (on a Mac, Option still types the characters your keyboard layout puts on it, such as @, while you write) |
+| Alt 1…9, Alt Esc | Answer or cancel Claude's question (on a Mac, Option still types the characters your keyboard layout puts on it, such as @, £, ç or å, while you write; Option+J, K and / still switch) |
 | Page Up / Page Down, Ctrl/⌘ Home / End | Scroll the transcript |
 | Ctrl/⌘ Shift H, Ctrl/⌘ Shift R | Home, Routines |
 | Ctrl/⌘ , | Settings |

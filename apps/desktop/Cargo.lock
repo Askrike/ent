@@ -1295,6 +1295,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tungstenite",
+ "unicode-properties",
  "unicode-segmentation",
  "ureq",
  "webpki-roots",

@@ -533,7 +533,10 @@ impl Render for NewSession {
                 .child(ui::button("ns-go-sandboxes", "Go to sandboxes").small().on_click(cx.listener(|_, _, _, cx| cx.emit(NewSessionEvent::GoSandboxes))))
                 .into_any_element();
         }
-        let show_keys = window.modifiers().alt && (self.is_focused(window, cx) || self.folder_input.read(cx).focus_handle(cx).is_focused(window));
+        // On a Mac, Option writes characters into the prompt, so it shows no picker keys there, as the dashboard does.
+        let show_keys = !cfg!(target_os = "macos")
+            && window.modifiers().alt
+            && (self.is_focused(window, cx) || self.folder_input.read(cx).focus_handle(cx).is_focused(window));
         let ready = !self.prompt.read(cx).text().trim().is_empty() || !self.attachments.is_empty();
         let focused = self.is_focused(window, cx);
         let target = self.target(cx);

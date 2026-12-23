@@ -124,6 +124,8 @@ pub struct TextInput {
 
 impl EventEmitter<InputEvent> for TextInput {}
 
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
+
 pub fn option_typed_character(keystroke: &gpui::Keystroke) -> Option<String> {
     let modifiers = &keystroke.modifiers;
     if !modifiers.alt || modifiers.control || modifiers.platform || modifiers.function {
@@ -132,7 +134,15 @@ pub fn option_typed_character(keystroke: &gpui::Keystroke) -> Option<String> {
     let text = keystroke.key_char.as_ref()?;
     let mut chars = text.chars();
     let character = chars.next()?;
-    (chars.next().is_none() && ('!'..='~').contains(&character) && !character.is_ascii_alphanumeric()).then(|| text.clone())
+    if chars.next().is_some() || character.is_control() || character.is_whitespace() || character.is_ascii_alphanumeric() {
+        return None;
+    }
+    // Option+J, K and / keep quick switch on the symbols nobody writes (∆, ˚, ÷), as the dashboard does.
+    let quick_switch_key = matches!(keystroke.key.as_str(), "j" | "k" | "/");
+    if quick_switch_key && character.general_category_group() == GeneralCategoryGroup::Symbol {
+        return None;
+    }
+    Some(text.clone())
 }
 
 fn watch_option_characters(cx: &mut Context<TextInput>) -> Option<gpui::Subscription> {
@@ -1049,7 +1059,17 @@ mod option_character_tests {
         assert_eq!(with_char("alt-2", "@").as_deref(), Some("@"));
         assert_eq!(with_char("alt-8", "[").as_deref(), Some("["));
         assert_eq!(with_char("alt-j", "j"), None);
-        assert_eq!(with_char("alt-1", "¡"), None);
+        assert_eq!(with_char("alt-1", "¡").as_deref(), Some("¡"));
+        assert_eq!(with_char("alt-3", "£").as_deref(), Some("£"));
+        assert_eq!(with_char("alt-c", "ç").as_deref(), Some("ç"));
+        assert_eq!(with_char("alt-a", "å").as_deref(), Some("å"));
+        assert_eq!(with_char("alt-s", "ß").as_deref(), Some("ß"));
+        assert_eq!(with_char("alt-2", "™").as_deref(), Some("™"));
+        assert_eq!(with_char("alt-/", "–").as_deref(), Some("–"));
+        assert_eq!(with_char("alt-j", "∆"), None);
+        assert_eq!(with_char("alt-k", "˚"), None);
+        assert_eq!(with_char("alt-/", "÷"), None);
+        assert_eq!(with_char("alt-3", "3"), None);
         assert_eq!(with_char("cmd-alt-2", "@"), None);
         assert_eq!(typed("2"), None);
     }
