@@ -272,7 +272,7 @@ type Run struct {
 	Reason       string      `json:"reason,omitempty"`
 	Outcome      string      `json:"outcome,omitempty"`
 	Summary      string      `json:"summary,omitempty"`
-	Prompt       string      `json:"prompt"`
+	Prompt       string      `json:"prompt,omitempty"`
 	Event        string      `json:"event,omitempty"`
 	SandboxID    string      `json:"sandboxId,omitempty"`
 	SandboxName  string      `json:"sandboxName,omitempty"`

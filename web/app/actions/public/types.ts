@@ -1163,7 +1163,7 @@ export interface Run {
   reason?: string
   outcome?: string
   summary?: string
-  prompt: string
+  prompt?: string
   event?: string
   sandboxId?: string
   sandboxName?: string
