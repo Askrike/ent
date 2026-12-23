@@ -200,3 +200,24 @@ func TestAMemberIsNotToldToAddAWorkerWhenThereAreNone(t *testing.T) {
 		t.Fatalf("admin refusal = %+v, want how to add a worker", e)
 	}
 }
+
+func TestWithCustomSizesOffACapacityRefusalOffersOnlyANamedSize(t *testing.T) {
+	sizes, err := api.ParseSizes("small=2/2/25,medium=4/8/50")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newServerWith(t, Config{Sizes: sizes, NoCustomSizes: true})
+	registerWorker(t, s, "a", "", 8192, allFeatures...)
+	connectWorker(t, s, "a")
+	placedSandbox(t, s, "a", api.SandboxRunning, 2700)
+	member := userToken(t, s, addUser(t, s, "customer", false))
+	e := refusal(t, s, member, `{"size":"medium"}`)
+	if e.Code != api.ErrorNoRoom || e.Fits == nil || e.Fits.Name != "small" || e.Error != noRoomForSizeWithNothingRunning {
+		t.Fatalf("medium refused = %+v, want small offered", e)
+	}
+	placedSandbox(t, s, "a", api.SandboxRunning, 2500)
+	e = refusal(t, s, member, `{"size":"small"}`)
+	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomWithNothingRunning {
+		t.Fatalf("small refused = %+v, want no size offered", e)
+	}
+}

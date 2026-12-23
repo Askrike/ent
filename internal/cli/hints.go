@@ -55,6 +55,9 @@ func errorHint(err error) string {
 		var refusal *client.APIError
 		if errors.As(err, &refusal) && refusal.Fits != nil {
 			fit := refusal.Fits
+			if fit.Name != "" && fit.Name != api.CustomSizeName {
+				return fmt.Sprintf("a smaller sandbox fits: --size %s, or stop a sandbox you are not using (ent ls, ent stop NAME)", fit.Name)
+			}
 			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (ent ls, ent stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
 		}
 		if strings.HasPrefix(err.Error(), "There's no room") {

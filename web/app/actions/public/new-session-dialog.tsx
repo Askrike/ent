@@ -535,7 +535,7 @@ export function NewSessionComposer(
       let fits = caught instanceof ApiError ? caught.fits : undefined
       if (!fits || fits.memoryMB < desktopMemoryMB) throw caught
       try {
-        return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { cpus: fits.cpus, memoryMB: fits.memoryMB, diskGB: fits.diskGB }, refusalShownInline: true })
+        return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: fits.name && fits.name !== 'custom' ? { size: fits.name } : { cpus: fits.cpus, memoryMB: fits.memoryMB, diskGB: fits.diskGB }, refusalShownInline: true })
       } catch (retry) {
         throw retry instanceof ApiError && retry.status === 400 ? caught : retry
       }

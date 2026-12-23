@@ -209,6 +209,23 @@ func customized(size api.Size, req api.CreateSandboxRequest) api.Size {
 	return size
 }
 
+func (s *Server) offeredFit(fit *api.Size) *api.Size {
+	if fit == nil || !s.cfg.NoCustomSizes {
+		return fit
+	}
+	var best *api.Size
+	for _, size := range s.cfg.Sizes {
+		if size.CPUs > fit.CPUs || size.MemoryMB > fit.MemoryMB || size.DiskGB > fit.DiskGB {
+			continue
+		}
+		if best == nil || size.MemoryMB > best.MemoryMB {
+			named := size
+			best = &named
+		}
+	}
+	return best
+}
+
 func (s *Server) customSizeRefusal(req api.CreateSandboxRequest) string {
 	if !s.cfg.NoCustomSizes || (req.CPUs <= 0 && req.MemoryMB <= 0 && req.DiskGB <= 0) {
 		return ""
@@ -372,7 +389,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		problem := s.pinnedWorkerProblem(ctx, err, size, req.Group, at)
 		refusal := api.Error{Error: problem}
 		if problem == err.Error() {
-			refusal.Fits = fitsOf(err)
+			refusal.Fits = s.offeredFit(fitsOf(err))
 		}
 		if strings.HasPrefix(err.Error(), noRoomPrefix) {
 			refusal.Code = api.ErrorNoRoom
