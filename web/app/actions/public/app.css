@@ -12384,6 +12384,23 @@ video.file-media {
   gap: 8px;
 }
 
+.template-row .list-row-meta {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-left: -15px;
+  clip-path: inset(0 0 0 15px);
+}
+
+.template-row .list-row-meta > *::before {
+  content: '·';
+  content: '·' / '';
+  display: inline-block;
+  width: 15px;
+  padding: 0;
+  text-align: center;
+  color: var(--text-3);
+}
+
 @media (max-width: 520px) {
   .template-row {
     flex-wrap: wrap;
