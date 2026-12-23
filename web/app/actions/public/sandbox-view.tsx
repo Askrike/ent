@@ -225,7 +225,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               </div>
             </div>
           </div>
-          <div class="row">
+          <div class="row sandbox-actions">
             {owns && (
               <button
                 type="button"

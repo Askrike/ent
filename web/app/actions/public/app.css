@@ -14067,3 +14067,9 @@ video.file-media {
   cursor: default;
   opacity: 0.6;
 }
+
+@media (min-width: 861px) and (max-width: 960px) {
+  .sandbox-actions .btn > .icon:not(.spin) {
+    display: none;
+  }
+}
