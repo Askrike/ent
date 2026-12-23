@@ -24,6 +24,20 @@ func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 	}
 }
 
+func TestInstallScriptRunAgainWhileSignedInSkipsLoginAndSetup(t *testing.T) {
+	s := newTestServer(t)
+	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
+	check := strings.Index(script, `status --json </dev/null 2>/dev/null | grep -qF "\"baseUrl\": \"$ENT_URL\""`)
+	login := strings.Index(script, `login "$ENT_URL" </dev/tty`)
+	if check < 0 || login < check {
+		t.Fatalf("install script does not check the sign-in before login:\n%s", script)
+	}
+	ps := callBody(s, "GET", "/install-cli.ps1", "", "").Body.String()
+	if !strings.Contains(ps, `$Status.Contains('"baseUrl": "' + $EntUrl + '"')`) || strings.Index(ps, "status --json") > strings.Index(ps, "& $Exe login") {
+		t.Fatalf("powershell install script does not check the sign-in before login:\n%s", ps)
+	}
+}
+
 func TestInstallScriptWithoutATerminalSaysANewTerminalFindsEntWhenItChangedPATH(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()

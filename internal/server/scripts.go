@@ -135,8 +135,8 @@ case ":$PATH:" in
     mkdir -p "$(dirname "$RC")"
     if ! grep -qsF "$LINE" "$RC"; then
       printf '\n%s\n' "$LINE" >> "$RC"
+      printf '%s added %s to your PATH in %s\n' "$DONE" "$DIR" "$RC"
     fi
-    printf '%s added %s to your PATH in %s\n' "$DONE" "$DIR" "$RC"
     ENT_NEW_PATH="$DIR"
     export ENT_NEW_PATH
     ;;
@@ -161,6 +161,11 @@ if [ "$OS" = windows ]; then
   case "$(tty </dev/tty 2>/dev/null)" in
     /dev/pty*) if command -v winpty >/dev/null 2>&1; then RUN=winpty; fi ;;
   esac
+fi
+
+if "$DIR/ent$EXE" status --json </dev/null 2>/dev/null | grep -qF "\"baseUrl\": \"$ENT_URL\""; then
+  printf '%s already signed in to %s; run ent setup to set GitHub, Claude and your agents up again\n' "$DONE" "$ENT_URL"
+  exit 0
 fi
 
 $RUN "$DIR/ent$EXE" login "$ENT_URL" </dev/tty
@@ -191,6 +196,11 @@ if (($UserPath -split ';') -notcontains $Dir) {
 }
 if (($env:Path -split ';') -notcontains $Dir) { $env:Path = "$env:Path;$Dir" }
 
+$Status = & $Exe status --json 2>$null | Out-String
+if ($LASTEXITCODE -eq 0 -and $Status.Contains('"baseUrl": "' + $EntUrl + '"')) {
+  Write-Host "already signed in to $EntUrl; run ent setup to set GitHub, Claude and your agents up again"
+  return
+}
 & $Exe login $EntUrl
 if ($LASTEXITCODE -eq 0) { & $Exe setup }
 }
