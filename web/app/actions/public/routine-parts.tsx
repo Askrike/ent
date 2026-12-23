@@ -56,7 +56,7 @@ import { modelAliasValue, modelLabel, modelOptions } from './session-models.ts'
 const settingsChoice = 'As in Settings → Session model'
 import { usableTemplates, versionLabel } from './templates.ts'
 import type { ClaudeSession, Routine, RunStatus, Sandbox, Template, TriggerKind, GitHubEvent } from './types.ts'
-import { Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
+import { Dialog, ErrorText, Spinner, Switch, prefersAutofocus, slowAfterMs } from './ui.tsx'
 
 export function RunPill(handle: Handle<{ status: RunStatus; label?: string }>) {
   return () => {
@@ -585,7 +585,7 @@ const eachRunHints: Record<EachRun, string> = {
 }
 
 function WhereField(
-  handle: Handle<{ draft: RoutineDraft; sandboxes: Sandbox[] | null; templates: Template[]; sessions: ClaudeSession[] | 'loading' | 'error' | null; onChange: () => void }>,
+  handle: Handle<{ draft: RoutineDraft; sandboxes: Sandbox[] | null; templates: Template[]; sessions: ClaudeSession[] | 'loading' | 'error' | null; sessionsSlow: boolean; onChange: () => void }>,
 ) {
   return () => {
     let { draft, sandboxes, templates, sessions, onChange } = handle.props
@@ -702,8 +702,8 @@ function WhereField(
               <option>Choose a sandbox first</option>
             </select>
           ) : sessions === 'loading' || sessions === null ? (
-            <select class="select" disabled aria-label="Session" aria-busy="true">
-              <option>{(draft.sessionId && draft.sessionTitle) || 'Loading sessions…'}</option>
+            <select class="select" disabled={handle.props.sessionsSlow} aria-label="Session" aria-busy="true">
+              <option>{(draft.sessionId && draft.sessionTitle) || (handle.props.sessionsSlow ? 'Loading sessions…' : 'Choose a session')}</option>
             </select>
           ) : (sessions === 'error' || sessions.length === 0) && !draft.sessionId ? (
             <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : stopped ? stoppedHint : 'This sandbox has no sessions yet.'}</span>
@@ -1015,6 +1015,7 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
   let sandboxes: Sandbox[] | null = null
   let templates: Template[] = []
   let sessions = new Map<string, ClaudeSession[] | 'loading' | 'error'>()
+  let slowSessions = new Set<string>()
   let loadError: string | null = null
 
   handle.queueTask(async () => {
@@ -1040,10 +1041,18 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
     let sandbox = sandboxes?.find((candidate) => candidate.name === sandboxName)
     if (!sandbox) return 'loading'
     sessions.set(sandboxName, 'loading')
+    let slowTimer = setTimeout(() => {
+      slowSessions.add(sandboxName)
+      handle.update()
+    }, slowAfterMs)
     api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`)
       .then((list) => sessions.set(sandboxName, (list ?? []).filter((session) => !session.archived)))
       .catch(() => sessions.set(sandboxName, 'error'))
-      .finally(() => handle.update())
+      .finally(() => {
+        clearTimeout(slowTimer)
+        slowSessions.delete(sandboxName)
+        handle.update()
+      })
     return 'loading'
   }
 
@@ -1078,7 +1087,7 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
           />
         </label>
         <WhenField draft={draft} zone={zone} now={now} zoneAction={handle.props.zoneAction} onChange={onChange} />
-        <WhereField draft={draft} sandboxes={sandboxes} templates={templates} sessions={sessionChoices} onChange={onChange} />
+        <WhereField draft={draft} sandboxes={sandboxes} templates={templates} sessions={sessionChoices} sessionsSlow={!!draft.sessionSandbox && slowSessions.has(draft.sessionSandbox)} onChange={onChange} />
         <label class="field">
           <span class="label">Name</span>
           <input
