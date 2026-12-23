@@ -23,6 +23,7 @@ import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, Spinner, 
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 import { leaveDocument } from './quiet-back.ts'
+import { joinWords } from './routine-format.ts'
 
 const slowAfterMs = 300
 
@@ -649,7 +650,8 @@ export const SettingsView = clientEntry(
       return task('github', async () => {
         let github = await api<GitHubIntegration>('/api/v1/integrations/github/sync', { method: 'POST' })
         integrations = { ...integrations, github }
-        toast.success('GitHub refreshed', github.account ? `Installed on ${github.account}.` : undefined)
+        let installedOn = github.accounts?.length ? github.accounts : github.account ? [github.account] : []
+        toast.success('GitHub refreshed', installedOn.length ? `Installed on ${joinWords(installedOn)}.` : undefined)
         if (github.installed) loadRepos()
       })
     }
