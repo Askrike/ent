@@ -748,7 +748,7 @@ struct QueueStrip: View {
                     case .remote(let message):
                         QueueRow(
                             text: message.text,
-                            label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                            label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Up next",
                             systemImage: "clock",
                             tag: message.tag,
                             problem: message.deliveryProblem,
@@ -760,7 +760,7 @@ struct QueueStrip: View {
                     case .own(let message):
                         QueueRow(
                             text: message.text,
-                            label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                            label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Up next",
                             systemImage: "clock",
                             sendNowLabel: sendNowLabel,
                             onSendNow: ownSendNow(message)
