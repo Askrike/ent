@@ -169,11 +169,13 @@ pub struct Store {
     snapshot_task: Option<Task<()>>,
     toast_task: Option<Task<()>>,
     events_task: Option<Task<()>>,
+    reload_retry: Option<Task<()>>,
 }
 
 impl EventEmitter<StoreEvent> for Store {}
 
 pub const USAGE_SECONDS: f64 = 3600.;
+const RELOAD_RETRY_AFTER: Duration = Duration::from_secs(5);
 
 pub const MY_SANDBOXES_PATH: &str = "/api/v1/sandboxes?scope=mine";
 pub const SHARED_SANDBOXES_PATH: &str = "/api/v1/sandboxes?scope=shared";
@@ -235,6 +237,7 @@ impl Store {
             snapshot_task: None,
             toast_task: None,
             events_task: None,
+            reload_retry: None,
         }
     }
 
@@ -317,6 +320,7 @@ impl Store {
             stop.store(true, Ordering::Relaxed);
         }
         self.events_task = None;
+        self.reload_retry = None;
         self.client = None;
         self.me = None;
         self.sandboxes.clear();
@@ -460,6 +464,22 @@ impl Store {
         }
     }
 
+    fn retry_reload(&mut self, cx: &mut Context<Self>) {
+        if self.reload_retry.is_some() || self.client.is_none() {
+            return;
+        }
+        self.reload_retry = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RELOAD_RETRY_AFTER).await;
+            this.update(cx, |this, cx| {
+                this.reload_retry = None;
+                if this.load_error.is_some() && this.client.is_some() {
+                    this.reload(cx);
+                }
+            })
+            .ok();
+        }));
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let load = self.call(cx, |c| {
             std::thread::scope(|scope| {
@@ -506,6 +526,7 @@ impl Store {
                 Err(error) if error.unauthorized() => cx.emit(StoreEvent::Unauthorized),
                 Err(error) => {
                     this.load_error = Some(error.message);
+                    this.retry_reload(cx);
                     cx.notify();
                 }
             })
