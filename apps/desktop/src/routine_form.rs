@@ -188,6 +188,7 @@ pub struct RoutineForm {
     active: bool,
     pending: bool,
     error: Option<String>,
+    error_from_draft: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -343,6 +344,7 @@ impl RoutineForm {
             active,
             pending: false,
             error: None,
+            error_from_draft: false,
             _subscriptions: subscriptions,
         }
     }
@@ -470,17 +472,23 @@ impl RoutineForm {
         body
     }
 
+    fn draft_problem(&self, cx: &gpui::App) -> Option<String> {
+        self.problem(cx).or_else(|| if self.mode == Mode::Edit { None } else { past_once_problem(&self.triggers(cx), crate::time::now()) })
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
         if self.pending {
             return;
         }
-        if let Some(problem) = self.problem(cx).or_else(|| if self.mode == Mode::Edit { None } else { past_once_problem(&self.triggers(cx), crate::time::now()) }) {
+        if let Some(problem) = self.draft_problem(cx) {
             self.error = Some(problem);
+            self.error_from_draft = true;
             cx.notify();
             return;
         }
         self.pending = true;
         self.error = None;
+        self.error_from_draft = false;
         let body = self.input(cx);
         let edit = self.mode == Mode::Edit;
         let path = match (&self.original, edit) {
@@ -575,6 +583,10 @@ impl Focusable for RoutineForm {
 
 impl Render for RoutineForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.error_from_draft {
+            self.error = self.draft_problem(cx);
+            self.error_from_draft = self.error.is_some();
+        }
         let theme = *cx.theme();
         let title = match self.mode {
             Mode::Create => "New routine",
