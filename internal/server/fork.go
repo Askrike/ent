@@ -209,13 +209,13 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 			return other, nil
 		}
 		if c.template != nil {
-			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory, but %s", s.copySubject(c), formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
+			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s, but %s", s.copySubject(c), copyNeeds(c.size), shortfall), noRoomForCopy(s.copySubject(c)))
 		}
 		there := strings.TrimPrefix(oerr.Error(), "no other worker can take "+src.Name+": ")
 		if there == oerr.Error() {
-			return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s", src.Name, formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
+			return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s: %s", src.Name, copyNeeds(c.size), shortfall), noRoomForCopy(s.copySubject(c)))
 		}
-		return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s; %s", src.Name, formatMemory(c.size.MemoryMB), shortfall, there), noRoomForCopy(s.copySubject(c)))
+		return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s: %s; %s", src.Name, copyNeeds(c.size), shortfall, there), noRoomForCopy(s.copySubject(c)))
 	}
 	if c.noBoot {
 		return api.Node{}, noRoomFailure(fmt.Sprintf("a template is saved on the same worker as %s, but %s", src.Name, shortfall), noRoomForCopy(s.copySubject(c)))
@@ -223,11 +223,11 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 	if c.template == nil && src.State == api.SandboxRunning && c.node == "" {
 		room := placement{group: api.GroupOrDefault(src.Group), exclude: src.NodeID, feature: api.FeatureMove}
 		if other, oerr := s.schedule(ctx, want, room); oerr == nil {
-			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s. Stop %s and fork it again to copy it to %s, which has room", src.Name, formatMemory(c.size.MemoryMB), shortfall, src.Name, other.Name), fmt.Sprintf("There's no room for a copy of %s while it runs. Stop %s and fork it again, or try again in a few minutes.", src.Name, src.Name))
+			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of running %s needs %s on its own worker, and %s. Stop %s and fork it again to copy it to %s, which has room", src.Name, copyNeeds(c.size), shortfall, src.Name, other.Name), fmt.Sprintf("There's no room for a copy of %s while it runs. Stop %s and fork it again, or try again in a few minutes.", src.Name, src.Name))
 		}
-		return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s", src.Name, formatMemory(c.size.MemoryMB), shortfall), fmt.Sprintf("There's no room for a copy of %s while it runs. Stop %s and fork it again, or try again in a few minutes.", src.Name, src.Name))
+		return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of running %s needs %s on its own worker, and %s", src.Name, copyNeeds(c.size), shortfall), fmt.Sprintf("There's no room for a copy of %s while it runs. Stop %s and fork it again, or try again in a few minutes.", src.Name, src.Name))
 	}
-	return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory, but %s", s.copySubject(c), formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
+	return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s, but %s", s.copySubject(c), copyNeeds(c.size), shortfall), noRoomForCopy(s.copySubject(c)))
 }
 
 func (s *Server) diskInUseGB(ctx context.Context, rec store.SandboxRecord) int {
@@ -264,4 +264,11 @@ func formatMemory(mb int) string {
 		return fmt.Sprintf("%d GB", mb/1024)
 	}
 	return fmt.Sprintf("%.1f GB", float64(mb)/1024)
+}
+
+func copyNeeds(size api.Size) string {
+	if size.DiskGB <= 0 {
+		return formatMemory(size.MemoryMB) + " of memory"
+	}
+	return fmt.Sprintf("%s of memory and a %d GB disk", formatMemory(size.MemoryMB), size.DiskGB)
 }

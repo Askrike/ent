@@ -268,7 +268,7 @@ func TestForkOfARunningSandboxOnAFullWorkerSaysToStopItWhenAnotherWorkerHasRoom(
 	if err == nil {
 		t.Fatal("a fork of a running sandbox left its full worker")
 	}
-	want := "a copy of running " + src.Name + " needs 4 GB of memory on its own worker, and worker-full has 1639 MB memory free. Stop " + src.Name + " and fork it again to copy it to worker-roomy, which has room"
+	want := "a copy of running " + src.Name + " needs 4 GB of memory and a 20 GB disk on its own worker, and worker-full has 1639 MB memory free. Stop " + src.Name + " and fork it again to copy it to worker-roomy, which has room"
 	if err.Error() != want {
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
@@ -333,7 +333,7 @@ func TestForkOfAStoppedSandboxWithNoRoomAnywhereNamesEveryWorkersShortfall(t *te
 	if err == nil {
 		t.Fatal("a fork found room that is not there")
 	}
-	want := "no worker has room for a copy of " + src.Name + ", which needs 4 GB of memory: worker-full has 1639 MB memory free; worker-other has 1639 MB memory free"
+	want := "no worker has room for a copy of " + src.Name + ", which needs 4 GB of memory and a 20 GB disk: worker-full has 1639 MB memory free; worker-other has 1639 MB memory free"
 	if err.Error() != want {
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
