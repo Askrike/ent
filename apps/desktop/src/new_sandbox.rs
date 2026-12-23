@@ -141,8 +141,25 @@ fn capitalized(text: &str) -> String {
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
+pub fn smallest_size_problem(workers: &[&Worker]) -> Option<String> {
+    fit_problem(MIN_MEMORY_MB, workers, MIN_DISK_GB)
+}
+
+fn nothing_fits_advice(workers: &[&Worker]) -> String {
+    let free_disk = most_free_disk_gb(workers);
+    let advice = if free_disk < MIN_DISK_GB { disk_room_advice(workers) } else { "stop a sandbox you are not using to make room." };
+    format!(
+        "No sandbox fits right now, of any size ({} memory and {free_disk} GB disk free at most). {}",
+        format_free_memory(most_free_memory_mb(workers)),
+        capitalized(advice)
+    )
+}
+
 pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64) -> Option<String> {
     fit_problem(memory_mb, workers, disk_gb)?;
+    if smallest_size_problem(workers).is_some() {
+        return Some(nothing_fits_advice(workers));
+    }
     if let Some(short) = disk_short_on(memory_mb, disk_gb, workers) {
         let most = most_free_disk_gb(&short);
         let next = if most >= MIN_DISK_GB { "Pick a smaller disk, or " } else { "" };
@@ -906,8 +923,10 @@ impl NewSandboxDialog {
             );
         }
         if self.custom_allowed {
+            let custom_unfit = quota_problem(MINIMUM, self.room).or_else(|| smallest_size_problem(&self.target_workers()));
+            let custom_hint = custom_unfit.clone().unwrap_or_else(|| "From 1 vCPU, 1 GB memory and 20 GB disk".into());
             cards = cards.child(
-                self.size_card(self.sizes.len(), "Custom".into(), vec!["Pick vCPU, memory and disk".into()], "From 1 vCPU, 1 GB memory and 20 GB disk".into(), false, self.size == CUSTOM, &theme)
+                self.size_card(self.sizes.len(), "Custom".into(), vec!["Pick vCPU, memory and disk".into()], custom_hint, custom_unfit.is_some(), self.size == CUSTOM, &theme)
                     .on_click(cx.listener(|this, _, _, cx| this.start_custom(cx))),
             );
         }
@@ -1265,6 +1284,18 @@ mod tests {
         let growing = Worker { disk_growth_mb: 2048, ..worker(64 * 1024, 40) };
         let advice = fit_advice(4096., &[&growing], 50.).unwrap();
         assert!(advice.ends_with("Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room."), "{advice}");
+    }
+
+    #[test]
+    fn says_plainly_when_no_size_fits_at_all() {
+        let night = Worker { disk_growth_mb: 92939, ..worker(2699, 52) };
+        assert_eq!(smallest_size_problem(&[&night]).as_deref(), Some("Needs 20 GB disk, 3 GB free"));
+        assert_eq!(
+            fit_advice(4096., &[&night], 30.).as_deref(),
+            Some("No sandbox fits right now, of any size (2.6 GB memory and 3 GB disk free at most). Stop a sandbox you are not using or delete one you no longer need to make room.")
+        );
+        let roomy = worker(2699, 52);
+        assert_eq!(smallest_size_problem(&[&roomy]), None);
     }
 
     #[test]
