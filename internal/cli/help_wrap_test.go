@@ -31,3 +31,9 @@ func TestDurationDefaultsReadLikeTheyAreTyped(t *testing.T) {
 		}
 	}
 }
+
+func TestFlagsWrapOnlyWhereTheirDescriptionsHaveRoom(t *testing.T) {
+	if flagWidth(79) != 79 || flagWidth(49) != 0 || flagWidth(0) != 0 {
+		t.Fatalf("got %d %d %d", flagWidth(79), flagWidth(49), flagWidth(0))
+	}
+}

@@ -18,7 +18,7 @@ const helpTemplate = `{{with (or .Long .Short)}}{{. | trimTrailingWhitespaces | 
 
 func wrapHelpToTerminal(root *cobra.Command) {
 	cobra.AddTemplateFunc("wrapHelp", func(text string) string { return wrapHelpText(text, helpWidth()) })
-	cobra.AddTemplateFunc("wrappedFlags", func(flags *pflag.FlagSet) string { return flags.FlagUsagesWrapped(helpWidth()) })
+	cobra.AddTemplateFunc("wrappedFlags", func(flags *pflag.FlagSet) string { return flags.FlagUsagesWrapped(flagWidth(helpWidth())) })
 	root.SetHelpTemplate(helpTemplate)
 	usage := root.UsageTemplate()
 	usage = strings.ReplaceAll(usage, ".LocalFlags.FlagUsages", "wrappedFlags .LocalFlags")
@@ -57,6 +57,15 @@ func helpWidth() int {
 		return 0
 	}
 	return cols - 1
+}
+
+const minFlagWrapWidth = 70
+
+func flagWidth(width int) int {
+	if width < minFlagWrapWidth {
+		return 0
+	}
+	return width
 }
 
 func wrapHelpText(text string, width int) string {
