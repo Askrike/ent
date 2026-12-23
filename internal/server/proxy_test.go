@@ -290,3 +290,21 @@ func TestSandboxStopsSharingItsOwnPortThroughMetadata(t *testing.T) {
 		t.Fatalf("another sandbox's link must keep working: got %d", got)
 	}
 }
+
+func TestStopSharingRefusesAPortOutOfRange(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	sb := runningSandbox(t, s, alice, "node")
+
+	for _, port := range []string{"0", "70000", "abc"} {
+		req := httptest.NewRequest("DELETE", "/api/v1/meta/ports/"+port, nil)
+		req.Header.Set("Authorization", "Bearer nodetoken")
+		req.Header.Set(api.HeaderSandbox, sb.ID)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("stop sharing port %s: got %d %s, want 400", port, rec.Code, rec.Body)
+		}
+	}
+}

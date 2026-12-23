@@ -1080,7 +1080,11 @@ func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveUnhostPort(w http.ResponseWriter, r *http.Request, rec store.SandboxRecord) {
-	port, _ := strconv.Atoi(r.PathValue("port"))
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil || port < 1 || port > 65535 {
+		writeError(w, http.StatusBadRequest, "port must be between 1 and 65535")
+		return
+	}
 	if err := s.store.DeletePort(r.Context(), rec.ID, port); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

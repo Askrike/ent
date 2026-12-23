@@ -276,6 +276,10 @@ func expose(args []string) {
 		fmt.Fprintln(os.Stderr, exposeUsage)
 		os.Exit(2)
 	}
+	if stop && (public || tcp) {
+		fmt.Fprintln(os.Stderr, "error: --stop takes no --public or --tcp: it stops every link and address to the port")
+		os.Exit(2)
+	}
 	if stop {
 		if err := agent.Unexpose(port); err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
