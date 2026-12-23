@@ -107,6 +107,7 @@ export const SettingsView = clientEntry(
       handle.update()
     }
     let envSecret = true
+    let envMatch: EnvVar | undefined
     let currentSection: string | null = null
     let pinnedSection = false
 
@@ -1517,12 +1518,28 @@ export const SettingsView = clientEntry(
                       let replaced = env.some((variable) => variable.key === key)
                       env = (await api<EnvVar[]>('/api/v1/env', { method: 'PUT', body: { vars: { [key]: value }, secret: envSecret } })) ?? []
                       form.reset()
+                      envMatch = undefined
                       if (prefersAutofocus() && (form.contains(document.activeElement) || document.activeElement === document.body)) form.querySelector<HTMLInputElement>('input[name=key]')?.focus()
                       toast.success(replaced ? `Replaced the value of ${key}` : `Saved ${key}`)
                     })
                   })}
                 >
-                  <input class="input mono env-key-input" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _, not starting with a digit" aria-label="Key" />
+                  <input
+                    class="input mono env-key-input"
+                    name="key"
+                    placeholder="KEY"
+                    required
+                    pattern="[A-Za-z_][A-Za-z0-9_]*"
+                    title="Letters, digits and _, not starting with a digit"
+                    aria-label="Key"
+                    mix={on('input', (event) => {
+                      let match = env.find((variable) => variable.key === event.currentTarget.value.trim())
+                      if (match === envMatch) return
+                      if (match) envSecret = match.secret
+                      envMatch = match
+                      handle.update()
+                    })}
+                  />
                   <input class="input mono" name="value" placeholder="value" style={{ flex: '1', minWidth: '200px' }} aria-label="Value" />
                   <label class="check">
                     <Switch
@@ -1536,8 +1553,8 @@ export const SettingsView = clientEntry(
                     Secret
                   </label>
                   <button type="submit" class="btn btn-primary" disabled={slow.has('env')}>
-                    {slow.has('env') ? <Spinner /> : <Icon name="plus" size={14} />}
-                    Add
+                    {slow.has('env') ? <Spinner /> : envMatch ? null : <Icon name="plus" size={14} />}
+                    {envMatch ? 'Replace' : 'Add'}
                   </button>
                   {errors.env && (
                     <div style={{ width: '100%' }}>
