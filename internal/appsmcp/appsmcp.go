@@ -263,7 +263,7 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 			b.awaitTools(ctx, prefix)
 			return textResult(connectedMessage(name, prefix, b.toolsWithPrefix(prefix))), nil
 		case api.AppRequestDeclined:
-			return textResult("The user declined connecting " + name + ". Do not ask again unless they bring it up; carry on without it if you can."), nil
+			return textResult(declinedMessage(name, current.ConnectURL)), nil
 		}
 		if current.Error != "" && current.Error != lastError {
 			lastError = current.Error
@@ -285,6 +285,19 @@ func (b *bridge) toolsWithPrefix(prefix string) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+func declinedMessage(name, connectURL string) string {
+	msg := "The user declined connecting " + name + ". Do not ask again unless they bring it up; carry on without it if you can."
+	u, err := url.Parse(connectURL)
+	if err != nil || u.Path != "/admin/apps" {
+		return msg
+	}
+	page := url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}
+	if id := u.Query().Get("connect"); id != "" {
+		page.RawQuery = url.Values{"connect": {id}}.Encode()
+	}
+	return msg + " " + name + " is turned off or not set up on this ent server, so connecting it later starts with an admin turning it on in Admin → Apps (" + page.String() + "), not in Settings → Apps."
 }
 
 func connectedMessage(name, prefix string, tools []string) string {
