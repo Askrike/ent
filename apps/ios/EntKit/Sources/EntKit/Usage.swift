@@ -92,6 +92,11 @@ extension Sandbox {
         "You lose access to this sandbox until \(ownerName) shares it with you again. Nothing in it changes."
     }
 
+    /// The state as the dashboard and the desktop app label it: Worker offline when the sandbox's machine is away.
+    public var statusLabel: String {
+        workerOffline && state != .error ? "Worker offline" : state.label
+    }
+
     public var offlineNote: String? {
         guard workerOffline else { return nil }
         if state == .stopped || state == .error {

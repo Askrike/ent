@@ -188,14 +188,14 @@ struct SandboxRow: View {
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                StateDot(state: sandbox.state)
+                StateDot(state: sandbox.state, offline: sandbox.workerOffline)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(sandbox.name)
                             .font(.body.weight(.medium))
                             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                        if sandbox.state != .running {
-                            Text(sandbox.state.label)
+                        if sandbox.state != .running || sandbox.workerOffline {
+                            Text(sandbox.statusLabel)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -241,12 +241,11 @@ struct SandboxRow: View {
         if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) vCPU") }
         if sandbox.memoryMB > 0, live == nil { parts.append(Usage.memory(megabytes: sandbox.memoryMB)) }
         if sessions > 0 { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
-        if sandbox.workerOffline { parts.append("Its machine is offline") }
         return parts.joined(separator: " · ")
     }
 
     private var accessibilityText: String {
-        var parts = [sandbox.name, sandbox.state.label]
+        var parts = [sandbox.name, sandbox.statusLabel]
         if let badge = sandbox.sharedBadge { parts.append(badge) }
         parts.append(detail)
         if let live, sandbox.state == .running { parts.append(live.summary(plannedMB: sandbox.memoryMB)) }
@@ -376,6 +375,7 @@ struct TemplateRow: View {
 
 struct StateDot: View {
     let state: SandboxState
+    var offline = false
 
     var body: some View {
         Circle()
@@ -385,7 +385,8 @@ struct StateDot: View {
     }
 
     private var color: Color {
-        switch state {
+        if offline, state == .running { return .entWarning }
+        return switch state {
         case .running: .entSuccess
         case .stopped: .entNeutral
         case .error: .entDanger
@@ -646,8 +647,8 @@ struct SandboxDetailView: View {
             }
             Section {
                 HStack(spacing: 12) {
-                    StateDot(state: sandbox.state)
-                    Text(sandbox.state.label).font(.headline)
+                    StateDot(state: sandbox.state, offline: sandbox.workerOffline)
+                    Text(sandbox.statusLabel).font(.headline)
                     Spacer()
                     stateButton(sandbox)
                 }

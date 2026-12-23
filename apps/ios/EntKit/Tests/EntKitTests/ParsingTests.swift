@@ -338,5 +338,8 @@ import Testing
         #expect(running.offlineNote?.contains("gcp-n2") == false)
         #expect(stopped.offlineNote?.contains("cannot start, move or be copied") == true)
         #expect(fine.offlineNote == nil)
+        #expect(running.statusLabel == "Worker offline")
+        #expect(stopped.statusLabel == "Worker offline")
+        #expect(fine.statusLabel == "Running")
     }
 }
