@@ -147,7 +147,7 @@ func routineCmd() *cobra.Command {
 		Aliases: []string{"routines"},
 		GroupID: "access",
 		Short:   "Run Claude on a schedule, once, or on a webhook or GitHub push",
-		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, a webhook POST,\n" +
+		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, a webhook POST, " +
 			"or a push, pull request or tag in a GitHub repository the GitHub App can reach.\n" +
 			"Each run either starts a new Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template) or messages an existing session.\n" +
 			"Runs are unattended: Claude decides on its own and explains, unless --consult is set.",

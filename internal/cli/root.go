@@ -51,6 +51,7 @@ func Execute() int {
 		&cobra.Group{ID: "admin", Title: "Setup and administration:"},
 	)
 	addCommands(root)
+	wrapHelpToTerminal(root)
 	acceptCurrent(root)
 	rejectUnknownSubcommands(root)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
