@@ -56,6 +56,7 @@ extension Account {
         let run = try await client.runRoutine(routine.id)
         var applied = run
         if applied.routineId.isEmpty { applied.routineId = routine.id }
+        if self.routine(applied.routineId)?.lastRun?.id == applied.id { return }
         apply(applied)
     }
 

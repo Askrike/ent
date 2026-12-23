@@ -453,6 +453,9 @@ import FoundationNetworking
         await account.reload()
         try await account.runNow(account.routine("rt1")!)
         #expect(account.routine("rt1")?.lastRun?.id == "run9")
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"run","run":{"id":"run9","routineId":"rt1","status":"running","manual":true,"createdAt":"2026-12-14T09:00:00Z"}}"#.utf8)))
+        try await account.runNow(account.routine("rt1")!)
+        #expect(account.routine("rt1")?.lastRun?.status == .running)
         try await account.setPaused(account.routine("rt1")!, true)
         #expect(account.routine("rt1")?.isPaused == true)
         let body = transport.requests("PATCH", "/api/v1/routines/rt1").first?.httpBody.map { String(decoding: $0, as: UTF8.self) }
