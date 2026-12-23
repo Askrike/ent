@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -165,7 +166,15 @@ func plainRequiredFlags(cmd *cobra.Command, err error) error {
 
 var unknownLongFlag = regexp.MustCompile(`^unknown flag: --([^\s=]+)$`)
 
+var unknownShorthand = regexp.MustCompile(`^unknown shorthand flag: '(.)' in (-\S+)$`)
+
 func suggestFlag(cmd *cobra.Command, err error) error {
+	if m := unknownShorthand.FindStringSubmatch(err.Error()); m != nil {
+		if m[2] == "-"+m[1] {
+			return fmt.Errorf("unknown flag -%s: %s --help lists the flags", m[1], cmd.CommandPath())
+		}
+		return fmt.Errorf("unknown flag -%s in %s: %s --help lists the flags; a name can't start with a dash", m[1], m[2], cmd.CommandPath())
+	}
 	m := unknownLongFlag.FindStringSubmatch(err.Error())
 	if m == nil {
 		return err
@@ -188,10 +197,23 @@ func suggestFlag(cmd *cobra.Command, err error) error {
 }
 
 func afterErrorLabel(message string) string {
+	message = memoryInGB(message)
 	if rest, ok := strings.CutPrefix(message, "There's "); ok {
 		return "there's " + rest
 	}
 	return message
+}
+
+var memoryFreeMB = regexp.MustCompile(`\b(\d{4,}) MB memory free`)
+
+func memoryInGB(message string) string {
+	return memoryFreeMB.ReplaceAllStringFunc(message, func(match string) string {
+		mb, err := strconv.Atoi(memoryFreeMB.FindStringSubmatch(match)[1])
+		if err != nil {
+			return match
+		}
+		return strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64) + " GB memory free"
+	})
 }
 
 func plainFlagError(err error) error {

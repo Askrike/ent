@@ -179,8 +179,8 @@ func TestAMistypedFlagSuggestsTheClosestOne(t *testing.T) {
 	if got := suggestFlag(cmd, errors.New("unknown flag: --colour")).Error(); got != "unknown flag --colour: new --help lists the flags" {
 		t.Fatalf("got %q", got)
 	}
-	if other := errors.New("unknown shorthand flag: 'l' in -l"); suggestFlag(cmd, other) != other {
-		t.Fatal("changed a shorthand error")
+	if other := errors.New("flag needs an argument: --size"); suggestFlag(cmd, other) != other {
+		t.Fatal("changed an error that is not about an unknown flag")
 	}
 }
 
@@ -189,6 +189,25 @@ func TestAServerSentenceContinuesTheErrorLabelInLowercase(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	if got := afterErrorLabel(`sandbox "x" not found`); got != `sandbox "x" not found` {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAShortfallInMegabytesReadsInGigabytesLikeTheDashboard(t *testing.T) {
+	got := afterErrorLabel("no worker can take this sandbox: gcp-n2 has 2699 MB memory free; w2 has 512 MB memory free")
+	if got != "no worker can take this sandbox: gcp-n2 has 2.6 GB memory free; w2 has 512 MB memory free" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAnUnknownShortFlagIsExplainedInPlainWords(t *testing.T) {
+	cmd := &cobra.Command{Use: "new"}
+	got := suggestFlag(cmd, errors.New("unknown shorthand flag: 'b' in -bad"))
+	if got.Error() != "unknown flag -b in -bad: new --help lists the flags; a name can't start with a dash" {
+		t.Fatalf("got %q", got)
+	}
+	got = suggestFlag(cmd, errors.New("unknown shorthand flag: 'x' in -x"))
+	if got.Error() != "unknown flag -x: new --help lists the flags" {
 		t.Fatalf("got %q", got)
 	}
 }
