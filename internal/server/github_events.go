@@ -310,7 +310,7 @@ func (s *Server) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		run, ok := s.fireGitHubTrigger(ctx, t, ev, delivery, now)
 		if ok {
-			fired = append(fired, s.runView(ctx, run))
+			fired = append(fired, s.hookRunView(run))
 		}
 	}
 	writeJSON(w, http.StatusAccepted, api.HookWebhookResponse{Runs: fired})

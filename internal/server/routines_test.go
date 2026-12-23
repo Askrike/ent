@@ -116,8 +116,11 @@ func TestWebhookIdempotency(t *testing.T) {
 	if a.Runs[0].ID != b.Runs[0].ID {
 		t.Fatal("the same key started two runs")
 	}
-	if !strings.Contains(a.Runs[0].Prompt, "look at main") {
-		t.Fatalf("prompt %q", a.Runs[0].Prompt)
+	if a.Runs[0].Prompt != "" || a.Runs[0].Event != "" || a.Runs[0].RoutineName != "" || a.Runs[0].URL == "" {
+		t.Fatalf("the caller of a webhook saw more than the run's id and status: %+v", a.Runs[0])
+	}
+	if stored, err := s.store.Run(t.Context(), a.Runs[0].ID); err != nil || !strings.Contains(stored.Prompt, "look at main") {
+		t.Fatalf("prompt %q %v", stored.Prompt, err)
 	}
 	if got := send(`{"ref":"dev"}`, "k1"); got.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("reused key with another body: %d", got.Code)

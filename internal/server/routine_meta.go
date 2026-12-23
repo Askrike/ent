@@ -622,5 +622,5 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	if !created {
 		status = http.StatusOK
 	}
-	writeJSON(w, status, api.HookWebhookResponse{Runs: []api.Run{s.runView(ctx, run)}})
+	writeJSON(w, status, api.HookWebhookResponse{Runs: []api.Run{s.hookRunView(run)}})
 }

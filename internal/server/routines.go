@@ -800,6 +800,18 @@ func (s *Server) runView(ctx context.Context, r store.RunRecord) api.Run {
 	return view
 }
 
+func (s *Server) hookRunView(r store.RunRecord) api.Run {
+	view := api.Run{
+		ID: r.ID, RoutineID: r.RoutineID, TriggerID: r.TriggerID, TriggerKind: api.TriggerKind(r.TriggerKind),
+		ScheduledFor: r.ScheduledFor, Status: r.Status, Reason: r.Reason, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		URL: s.cfg.BaseURL + "/api/v1/runs/" + r.ID, Attempt: max(r.Attempt, 1), Tries: max(r.Tries, 1),
+	}
+	if r.RetryPending() {
+		view.RetryAt = r.RetryAt
+	}
+	return view
+}
+
 func (s *Server) publishRoutine(ctx context.Context, id string) {
 	r, err := s.store.Routine(ctx, id)
 	if err != nil {

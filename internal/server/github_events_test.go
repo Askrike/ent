@@ -145,8 +145,11 @@ func TestGitHubEventsFireMatchingRoutines(t *testing.T) {
 	}
 	first := sendGitHubEvent(s, "push", "d1", "whs_test_secret", pushEvent("refs/heads/main", "abc123"))
 	runs := decode[api.HookWebhookResponse](t, first).Runs
-	if first.Code != http.StatusAccepted || len(runs) != 1 || !strings.Contains(runs[0].Prompt, "test abc123 on main") || !strings.Contains(runs[0].Prompt, "Fix the build") {
+	if first.Code != http.StatusAccepted || len(runs) != 1 || runs[0].Prompt != "" {
 		t.Fatalf("push to main: %d %s", first.Code, first.Body.String())
+	}
+	if stored, err := s.store.Run(t.Context(), runs[0].ID); err != nil || !strings.Contains(stored.Prompt, "test abc123 on main") || !strings.Contains(stored.Prompt, "Fix the build") {
+		t.Fatalf("push to main stored prompt %q %v", stored.Prompt, err)
 	}
 	if again := decode[api.HookWebhookResponse](t, sendGitHubEvent(s, "push", "d1", "whs_test_secret", pushEvent("refs/heads/main", "abc123"))).Runs; len(again) != 0 {
 		t.Fatalf("a redelivered event started another run: %+v", again)
