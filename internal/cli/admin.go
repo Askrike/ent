@@ -585,6 +585,9 @@ func envToSet(args []string, read func(prompt string) (string, error)) (map[stri
 	if err != nil {
 		return nil, fmt.Errorf("read the value of %s: %w", args[0], err)
 	}
+	if value == "" {
+		return nil, fmt.Errorf("the value was empty, so %[1]s was not saved: type or paste it, or give %[1]s= to save an empty value", args[0])
+	}
 	return map[string]string{args[0]: value}, nil
 }
 

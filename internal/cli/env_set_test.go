@@ -30,6 +30,17 @@ func TestEnvSetWithOnlyAKeyReadsTheValueInsteadOfTheCommandLine(t *testing.T) {
 	}
 }
 
+func TestEnvSetRefusesAnEmptyTypedValueButKeepsAnExplicitEmptyPair(t *testing.T) {
+	empty := func(string) (string, error) { return "", nil }
+	if _, err := envToSet([]string{"A"}, empty); err == nil || err.Error() != "the value was empty, so A was not saved: type or paste it, or give A= to save an empty value" {
+		t.Fatalf("empty typed value: %v", err)
+	}
+	got, err := envToSet([]string{"A="}, empty)
+	if err != nil || !maps.Equal(got, map[string]string{"A": ""}) {
+		t.Fatalf("explicit empty pair: %v %v", got, err)
+	}
+}
+
 func TestEnvRmOfAMissingKeySaysItIsNotSet(t *testing.T) {
 	if got := notSetError([]string{"A"}).Error(); got != "A is not set, so nothing to remove: ent env ls lists the variables you have" {
 		t.Fatalf("got %q", got)
