@@ -98,8 +98,14 @@ if [ -t 1 ]; then DONE="$(printf '\033[32m✓\033[0m')"; fi
 DIR="${ENT_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$DIR"
 TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+PROGRESS=-s
+if [ -t 2 ]; then PROGRESS=-#; fi
 echo "downloading ent for $OS/$ARCH from $ENT_URL"
-curl -fsSL "$ENT_URL/download/ent-$OS-$ARCH$EXE" -o "$TMP"
+if ! curl -fSL $PROGRESS "$ENT_URL/download/ent-$OS-$ARCH$EXE" -o "$TMP"; then
+  echo "could not download ent from $ENT_URL: check your internet connection and run this again" >&2
+  exit 1
+fi
 chmod +x "$TMP"
 if [ "$OS" = windows ]; then
   if [ -e "$DIR/ent$EXE" ]; then
