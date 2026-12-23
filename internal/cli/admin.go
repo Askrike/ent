@@ -619,8 +619,11 @@ func readSecret(prompt string) (string, error) {
 			b, err := term.ReadPassword(fd)
 			return string(b), err
 		})
-		if errors.Is(err, context.Canceled) && before != nil {
-			term.Restore(fd, before)
+		if errors.Is(err, context.Canceled) {
+			if before != nil {
+				term.Restore(fd, before)
+			}
+			fmt.Fprintln(os.Stderr, dim("nothing changed"))
 			return "", err
 		}
 		fmt.Fprintln(os.Stderr)
