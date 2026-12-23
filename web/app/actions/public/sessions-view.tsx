@@ -88,7 +88,7 @@ function byStarted(a: ClaudeSession, b: ClaudeSession) {
   return Date.parse(b.startedAt || b.updatedAt) - Date.parse(a.startedAt || a.updatedAt)
 }
 
-function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean, membersOf: (session: ClaudeSession) => ClaudeSession[] = () => []): Group[] {
+function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean, membersOf: (session: ClaudeSession) => ClaudeSession[] = () => [], zone?: string): Group[] {
   let groups: Group[] = []
   let familyOf = (session: ClaudeSession) => ({ root: session, members: membersOf(session) })
   let latest = (session: ClaudeSession) => [session, ...membersOf(session)].map((member) => member.updatedAt).sort().at(-1) ?? session.updatedAt
@@ -103,20 +103,20 @@ function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolea
     rest = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && !working.includes(session))
   }
   for (let bucket of buckets) {
-    let rows = rest.filter((session) => timeBucket(latest(session), now) === bucket)
+    let rows = rest.filter((session) => timeBucket(latest(session), now, zone) === bucket)
     if (rows.length > 0) groups.push({ key: bucket, label: timeBucketLabels[bucket], rows })
   }
   return groups
 }
 
-function groupByOpened(sessions: ClaudeSession[], now: number, membersOf: (session: ClaudeSession) => ClaudeSession[]): Group[] {
+function groupByOpened(sessions: ClaudeSession[], now: number, membersOf: (session: ClaudeSession) => ClaudeSession[], zone?: string): Group[] {
   let groups: Group[] = []
   let opens = readOpens()
   let familyOpened = new Map(sessions.map((session) => [session, Math.max(...[session, ...membersOf(session)].map((member) => openedTime(member, opens)))]))
   let ordered = sortByRecentlyOpened(sessions).sort((a, b) => familyOpened.get(b)! - familyOpened.get(a)!)
   let opened = ordered.filter((session) => familyOpened.get(session)! > 0)
   for (let bucket of buckets) {
-    let rows = opened.filter((session) => timeBucket(new Date(familyOpened.get(session)!).toISOString(), now) === bucket)
+    let rows = opened.filter((session) => timeBucket(new Date(familyOpened.get(session)!).toISOString(), now, zone) === bucket)
     if (rows.length > 0) groups.push({ key: bucket, label: `Opened ${timeBucketLabels[bucket].toLowerCase()}`, rows })
   }
   let never = ordered.filter((session) => familyOpened.get(session) === 0)
@@ -131,7 +131,7 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; stopped?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; claudeMissing?: boolean; sizePrices?: Record<string, string>; remembered?: Remembered; sort?: Sort; now: number }>,
+  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; stopped?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; claudeMissing?: boolean; sizePrices?: Record<string, string>; remembered?: Remembered; sort?: Sort; now: number; zone?: string }>,
 ) {
   let sessions = [...(handle.props.sessions ?? [])].sort(byUpdated)
   let loaded = handle.props.sessions !== undefined
@@ -307,7 +307,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let membersOf = (session: ClaudeSession) => membersByRoot.get(sessionKey(session)) ?? []
     let roots = families.map((family) => family.root)
     if (filter === 'working') roots.sort(byStarted)
-    let groups = sort === 'opened' ? groupByOpened(roots, now, membersOf) : groupSessions(roots, now, filter === 'all', membersOf)
+    let groups = sort === 'opened' ? groupByOpened(roots, now, membersOf, handle.props.zone) : groupSessions(roots, now, filter === 'all', membersOf, handle.props.zone)
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
     rowsWanted = groups.reduce((total, group) => total + (isOpen(group) ? group.rows.length : 0), 0)

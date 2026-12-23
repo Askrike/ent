@@ -57,6 +57,16 @@ describe('session formatting', () => {
     assert.equal(timeBucket(new Date(2026, 10, 20).toISOString(), now), 'older')
   })
 
+  it('starts the day in the viewer’s time zone, so the server and the browser group the same way', () => {
+    let now = Date.parse('2026-12-23T01:30:00Z')
+    assert.equal(timeBucket('2026-12-22T23:30:00Z', now, 'Europe/Stockholm'), 'today')
+    assert.equal(timeBucket('2026-12-22T22:30:00Z', now, 'Europe/Stockholm'), 'yesterday')
+    assert.equal(timeBucket('2026-12-22T23:30:00Z', now, 'UTC'), 'yesterday')
+    assert.equal(timeBucket('2026-12-16T23:30:00Z', now, 'Europe/Stockholm'), 'week')
+    assert.equal(timeBucket('2026-12-16T22:30:00Z', now, 'Europe/Stockholm'), 'older')
+    assert.equal(timeBucket('2026-12-23T03:00:00Z', Date.parse('2026-12-23T06:00:00Z'), 'America/New_York'), 'yesterday')
+  })
+
   it('falls back to the first prompt for the title', () => {
     assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: 'Fix it\nplease' }), 'Fix it')
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '' }), 'Session abcdef12')

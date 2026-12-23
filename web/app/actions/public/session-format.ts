@@ -1,5 +1,5 @@
 import { appToolLabel, connectInput, isConnectAppTool } from './app-catalog.ts'
-import { entMCPServers, isEntTool, routineToolKind } from './routine-format.ts'
+import { entMCPServers, isEntTool, routineToolKind, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
 import { newTranscriptState, reduceTranscript, terminalQueue, type TranscriptState } from './session-state.ts'
 import type { ClaudeSession, SecretRequest, SessionEvent, SessionPrompt } from './types.ts'
 
@@ -26,19 +26,20 @@ export const timeBucketLabels: Record<TimeBucket, string> = {
   older: 'Older',
 }
 
-let todayFor = { now: NaN, start: 0 }
+let todayFor = { now: NaN, zone: '', start: 0 }
 
-function startOfDay(now: number) {
-  if (todayFor.now !== now) {
+function startOfDay(now: number, zone?: string) {
+  if (todayFor.now !== now || todayFor.zone !== (zone ?? '')) {
     let start = new Date(now)
     start.setHours(0, 0, 0, 0)
-    todayFor = { now, start: start.getTime() }
+    let zoned = zone ? zonedWallTimeToISO(`${wallTimeInZone(new Date(now).toISOString(), zone).slice(0, 10)}T00:00`, zone) : null
+    todayFor = { now, zone: zone ?? '', start: zoned ? Date.parse(zoned) : start.getTime() }
   }
   return todayFor.start
 }
 
-export function timeBucket(updatedAt: string, now: number): TimeBucket {
-  let startOfToday = startOfDay(now)
+export function timeBucket(updatedAt: string, now: number, zone?: string): TimeBucket {
+  let startOfToday = startOfDay(now, zone)
   let day = 24 * 60 * 60 * 1000
   let at = Date.parse(updatedAt)
   if (at >= startOfToday) return 'today'

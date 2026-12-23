@@ -531,6 +531,7 @@ export default createController(routes, {
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
             remembered={rememberedFromCookies(context.request.headers.get('Cookie'))}
             now={Date.now()}
+            zone={status.user?.timezone || undefined}
           />,
         )
       })
