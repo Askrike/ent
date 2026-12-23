@@ -120,6 +120,17 @@ export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0, sma
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
 }
 
+export function memberNoRoom(smallerFits: boolean, running: boolean) {
+  if (smallerFits) {
+    return running
+      ? 'There’s no room for a sandbox this size right now. Stop a sandbox you aren’t using, pick a smaller size, or try again in a few minutes.'
+      : 'There’s no room for a sandbox this size right now. Pick a smaller size, or try again in a few minutes.'
+  }
+  return running
+    ? 'There’s no room for a new sandbox right now, whatever its size. Stop a sandbox you aren’t using, or try again in a few minutes.'
+    : 'There’s no room for a new sandbox right now. Try again in a few minutes.'
+}
+
 export const defaultSizeName = 'medium'
 
 export function serverDefaultSize(sizes: Pick<Size, 'name' | 'default'>[]) {

@@ -2,6 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import {
+  memberNoRoom,
   withRoomAdvice,
   customSizeProblem,
   fitAdvice,
@@ -289,5 +290,14 @@ describe('newSandboxRoom', () => {
     assert.equal(newSandboxRoom([online(8192, 7000, 200, 0)]), 'memory')
     assert.equal(newSandboxRoom([online(8192, 7000, 200, 0), online(32768, 4096, 50, 80 * 1024)]), 'both')
     assert.equal(newSandboxRoom([{ ...online(32768, 0, 200, 0), connected: false }]), 'no workers')
+  })
+})
+
+describe('memberNoRoom', () => {
+  it('names no workers and asks to stop a sandbox only when the member runs one', () => {
+    assert.equal(memberNoRoom(false, false), 'There’s no room for a new sandbox right now. Try again in a few minutes.')
+    assert.equal(memberNoRoom(true, false), 'There’s no room for a sandbox this size right now. Pick a smaller size, or try again in a few minutes.')
+    assert.ok(memberNoRoom(false, true).includes('Stop a sandbox you aren’t using'))
+    assert.ok(!/worker|GB/.test(memberNoRoom(true, true)))
   })
 })

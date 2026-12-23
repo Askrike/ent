@@ -504,6 +504,7 @@ export const SandboxesView = clientEntry(
             workers={workers}
             githubInstalled={integrations.github.installed}
             room={user && !user.admin && hasQuota(user.quota) ? quotaRoom(user.quota, liveUsage(user, sandboxes)) : null}
+            member={user && !user.admin ? { running: sandboxes.some((sandbox) => sandbox.state === 'running' || sandbox.state === 'starting') } : undefined}
             onCreated={(sandbox) => {
               if (sandboxes.some((existing) => existing.id === sandbox.id)) return
               sandboxes = upsert(sandboxes, sandbox, byNewest)

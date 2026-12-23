@@ -7,12 +7,12 @@ import {
   defaultGroup,
   fitAdvice,
   fitProblem,
+  memberNoRoom,
   fittingCustomSize,
   formatFreeMemory,
   freeMemoryMB,
   groupPrefix,
   minimumSize,
-  smallestSizeProblem,
   maximumCpus,
   newSandboxCommand,
   preferredSize,
@@ -54,6 +54,7 @@ export function NewSandboxDialog(
     workers: Worker[]
     githubInstalled: boolean
     room?: QuotaRoom | null
+    member?: { running: boolean }
     initialFrom?: string
     onCreated: (sandbox: Sandbox) => void
   }>,
@@ -226,11 +227,22 @@ export function NewSandboxDialog(
       if (invalid) return invalid
     }
     let chosen = chosenSize()
-    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers(), chosen.diskGB, chosenTemplate()?.diskGB)
+    let quota = quotaProblem(chosen, handle.props.room)
+    if (quota) return quota
+    let advice = fitAdvice(chosen.memoryMB, targetWorkers(), chosen.diskGB, chosenTemplate()?.diskGB)
+    let { member } = handle.props
+    if (!advice || !member) return advice
+    let smallerFits = handle.props.sizes.some((option) => option.memoryMB < chosen.memoryMB && !unfitProblem(option))
+    return memberNoRoom(smallerFits, member.running)
   }
 
   function unfitProblem(option: { cpus: number; memoryMB: number; diskGB: number }) {
-    return quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targetWorkers(), option.diskGB)
+    return quotaProblem(option, handle.props.room) ?? roomProblem(option, targetWorkers())
+  }
+
+  function roomProblem(option: { memoryMB: number; diskGB: number }, workers: Worker[]) {
+    let problem = fitProblem(option.memoryMB, workers, option.diskGB)
+    return problem && handle.props.member ? 'No room right now' : problem
   }
 
   function fittingCustom(wanted?: { cpus: number; memoryMB: number; diskGB: number }) {
@@ -338,7 +350,7 @@ export function NewSandboxDialog(
     let groups = workerGroups(workers)
     let targets = targetWorkers()
     let problem = sizeProblem()
-    let customUnfit = quotaProblem(minimumSize, handle.props.room) ?? smallestSizeProblem(targets)
+    let customUnfit = quotaProblem(minimumSize, handle.props.room) ?? roomProblem(minimumSize, targets)
     let template = chosenTemplate()
     let offersWorkerChoice = Boolean(template) || groups.length > 1 || schedulable.length > 1
 
@@ -499,7 +511,7 @@ export function NewSandboxDialog(
               })}
             >
               {sizes.map((option) => {
-                let unfit = quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targets, option.diskGB)
+                let unfit = quotaProblem(option, handle.props.room) ?? roomProblem(option, targets)
                 return (
                 <button
                   key={option.name}
