@@ -32,6 +32,10 @@ pub struct BannerState {
 }
 
 impl BannerState {
+    pub fn read(&self) -> bool {
+        self.loaded
+    }
+
     pub fn new(cx: &mut Context<SessionView>) -> Self {
         let typed = cx.new(|cx| TextInput::new(cx, "Type your answer…"));
         let subscription = cx.subscribe(&typed, |this: &mut SessionView, _, event: &InputEvent, cx| match event {

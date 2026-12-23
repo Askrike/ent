@@ -1105,6 +1105,16 @@ impl SessionView {
         !self.sandbox_stopped && self.last_session.as_ref().is_some_and(|s| s.running && s.starting && s.waiting && !s.working)
     }
 
+    fn claude_asks(&self) -> bool {
+        if !self.last_session.as_ref().is_some_and(|s| s.waiting) {
+            return false;
+        }
+        match &self.banner.prompt {
+            Some(prompt) => asks_question(prompt),
+            None => !self.banner.read() && self.last_session.as_ref().is_some_and(|s| s.waiting_for == CLAUDE_ASKS_DETAIL),
+        }
+    }
+
     fn sandbox_state(&self, cx: &App) -> String {
         self.store.as_ref().and_then(|s| s.read(cx).sandbox(&self.sandbox_id).map(|s| s.state.clone())).unwrap_or_else(|| "running".into())
     }
@@ -1523,7 +1533,9 @@ impl SessionView {
         let problem = delivery_problem(&message);
         let claude_running = self.last_session.as_ref().is_some_and(|s| s.running);
         let send_now = pending && !message.interrupts() && !held && claude_running && !self.asking_before_start();
-        let detail = queue_detail(&message, self.asking_before_start());
+        let asking = self.claude_asks();
+        let detail = queue_detail(&message, self.asking_before_start(), asking);
+        let send_now_label = send_now_label(&message, asking);
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
         let icon: AnyElement = if message.status == "delivering" || busy {
             items::spinner(SharedString::from(format!("mailbox-spin-{index}")), 12., theme.faint)
@@ -1548,7 +1560,7 @@ impl SessionView {
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
             .when_some(from, |d, from| d.child(div().flex_none().max_w(px(180.)).truncate().text_size(px(12.)).text_color(theme.faint).child(from)))
             .when(!busy && send_now, |d| {
-                d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, window, cx| {
+                d.child(button(("queued-now", index), send_now_label).small().ghost().on_click(cx.listener(move |this, _, window, cx| {
                     this.send_now(now_id.clone(), cx);
                     this.focus_composer(window, cx);
                 })))
@@ -1569,7 +1581,7 @@ impl SessionView {
     }
 
     fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let hint = format!("Not sent · {}", message_state_text(&message, false));
+        let hint = format!("Not sent · {}", message_state_text(&message, false, false));
         let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
         let (edit_id, edit_text) = (message.id.clone(), message.text.clone());
         div()
@@ -1755,17 +1767,37 @@ fn delivery_problem(message: &api::QueuedMessage) -> String {
 
 const TERMINAL_DRAFT_NOTE: &str = "Waits until the text typed in the terminal is sent or cleared";
 
-fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool) -> String {
+const CLAUDE_ASKS_DETAIL: &str = "input needed";
+const WAITING_FOR_YOUR_ANSWER: &str = "Waiting for your answer to Claude’s question";
+const PAUSED_DETAIL: &str = "paused after you stopped Claude";
+
+fn asks_question(prompt: &api::SessionPrompt) -> bool {
+    !prompt.options.is_empty() && prompt.title.starts_with("Ask · ") && !prompt.question.trim().is_empty()
+}
+
+fn send_now_label(message: &api::QueuedMessage, asking: bool) -> &'static str {
+    if asking {
+        "Send instead of answering"
+    } else if message.state_detail == PAUSED_DETAIL {
+        "Send now"
+    } else {
+        "Interrupt and send"
+    }
+}
+
+fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool, asking: bool) -> String {
     let detail = message.state_detail.trim();
     match message.status.as_str() {
-        "pending" if asking_before_start => "Waiting for your answer to Claude’s question".into(),
+        "pending" if asking_before_start => WAITING_FOR_YOUR_ANSWER.into(),
+        "pending" if asking && (detail == "Claude is waiting for permission" || detail == "Claude is waiting for an answer") => WAITING_FOR_YOUR_ANSWER.into(),
+        "pending" if detail == "Claude is waiting for an answer" => WAITING_FOR_YOUR_ANSWER.into(),
         "expired" => "Not delivered within 24 hours".into(),
         "failed" if message.error.is_empty() => "Could not be delivered".into(),
         "failed" => upper_first(&message.error),
         "delivering" if detail.is_empty() => "Sending…".into(),
         "delivering" => upper_first(detail),
         _ if detail == "waiting for the terminal draft" => TERMINAL_DRAFT_NOTE.into(),
-        _ if detail == "paused after you stopped Claude" => "Paused after you stopped Claude".into(),
+        _ if detail == PAUSED_DETAIL => "Paused after you stopped Claude".into(),
         _ if detail == "Claude is working" => "Sends when Claude finishes".into(),
         _ if message.interrupts() && detail.is_empty() => "Interrupting Claude".into(),
         _ if detail.is_empty() => "Sends when Claude finishes".into(),
@@ -1777,7 +1809,7 @@ fn with_edited_text(draft: &str, text: &str) -> String {
     if draft.trim().is_empty() { text.to_string() } else { format!("{}\n\n{text}", draft.trim_end()) }
 }
 
-fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool) -> String {
+fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool, asking: bool) -> String {
     let source = match message.source.as_str() {
         "dashboard" => "dashboard",
         "api" => "API",
@@ -1788,7 +1820,7 @@ fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool) -> Stri
     };
     let source = if !source.is_empty() && message.kind == "person" { format!(" · {source}") } else { String::new() };
     let ago = crate::time::ago_phrase(&message.created_at);
-    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message, asking_before_start)].into_iter().filter(|p| !p.is_empty()).collect();
+    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message, asking_before_start, asking)].into_iter().filter(|p| !p.is_empty()).collect();
     parts.join(" · ")
 }
 
@@ -1914,6 +1946,23 @@ mod tests {
 
     fn queued(text: &str, created_at: &str) -> api::QueuedMessage {
         api::QueuedMessage { text: text.into(), created_at: created_at.into(), status: "pending".into(), kind: "person".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn up_next_calls_a_question_claude_has_not_written_yet_a_question() {
+        let mut held = queued("ship it", "2026-12-23T02:00:00Z");
+        held.state_detail = "Claude is waiting for permission".into();
+        assert_eq!(message_state_text(&held, false, false), "Claude is waiting for permission");
+        assert_eq!(message_state_text(&held, false, true), WAITING_FOR_YOUR_ANSWER);
+        assert_eq!(send_now_label(&held, false), "Interrupt and send");
+        assert_eq!(send_now_label(&held, true), "Send instead of answering");
+        held.state_detail = "Claude is waiting for an answer".into();
+        assert_eq!(message_state_text(&held, false, false), WAITING_FOR_YOUR_ANSWER);
+        held.state_detail = PAUSED_DETAIL.into();
+        assert_eq!(send_now_label(&held, false), "Send now");
+        let ask = api::SessionPrompt { title: "Ask · Which one?".into(), question: "Which one?".into(), options: vec![Default::default()], ..Default::default() };
+        assert!(asks_question(&ask));
+        assert!(!asks_question(&api::SessionPrompt { title: "Bash command".into(), ..ask.clone() }));
     }
 
     fn user(text: &str, time: &str) -> SessionEvent {
