@@ -103,7 +103,39 @@ fn cron_problem(cron: &str) -> Option<String> {
     if (fields[0] == "*" || small_step) && fields[1] == "*" {
         return Some("Runs must be at least 5 minutes apart.".into());
     }
+    if let (Some(days), Some(months)) = (cron_values(fields[2], 1, 31), cron_values(fields[3], 1, 12)) {
+        let any_weekday = fields[4] == "*" || fields[4] == "?";
+        if any_weekday && !months.iter().any(|month| days.iter().any(|day| *day <= LONGEST_MONTH[(*month as usize).clamp(1, 12) - 1])) {
+            return Some(format!("No month in this schedule has day {}, so it would never run.", days.iter().min().copied().unwrap_or(31)));
+        }
+    }
     None
+}
+
+const LONGEST_MONTH: [u32; 12] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+fn cron_values(field: &str, min: u32, max: u32) -> Option<Vec<u32>> {
+    if field == "*" || field == "?" {
+        return None;
+    }
+    let mut values = Vec::new();
+    for item in field.split(',') {
+        let (range, step) = match item.split_once('/') {
+            Some((range, step)) => (range, Some(step.parse::<u32>().ok()?)),
+            None => (item, None),
+        };
+        let (from, to) = match range.split_once('-') {
+            Some((from, to)) => (from.parse::<u32>().ok()?, to.parse::<u32>().ok()?),
+            None if range == "*" => (min, max),
+            None => {
+                let from = range.parse::<u32>().ok()?;
+                (from, if step.is_some() { max } else { from })
+            }
+        };
+        let every = step.filter(|n| *n > 0).unwrap_or(1);
+        values.extend((from..=to).step_by(every as usize));
+    }
+    Some(values)
 }
 
 fn interval_problem(every: &str) -> Option<String> {
@@ -585,7 +617,7 @@ impl Render for RoutineForm {
             "monthly" => detail = detail.child(self.small_field("on the", &self.monthday, 60., window, &theme, cx)).child(self.small_field("at", &self.time, 80., window, &theme, cx)),
             "interval" => detail = detail.child(self.small_field("every", &self.every, 90., window, &theme, cx)),
             "custom" => detail = detail.child(self.small_field("cron", &self.cron, 200., window, &theme, cx)),
-            "webhook" => detail = detail.child(parts::hint("Each call to the routine's link starts a run. The link is shown once, after you create it.", &theme)),
+            "webhook" => detail = detail.child(parts::hint("Each call to the routine’s link starts a run. The link is shown once, after you create it.", &theme)),
             "several" => detail = detail.child(parts::hint(self.original.as_ref().map(|r| crate::routines_page::describe_when(r, &self.zone)).unwrap_or_default(), &theme)),
             _ => detail = detail.child(parts::hint("It runs only when you press Run now.", &theme)),
         }
@@ -709,6 +741,12 @@ mod tests {
         assert_eq!(title_from_prompt("Check CI on main. If anything is red, tell me."), "Check CI on main");
         assert!(cron_problem("0 9 * * 1-5").is_none());
         assert!(cron_problem("* * * * *").is_some());
+        assert_eq!(cron_problem("0 9 31 2 *").as_deref(), Some("No month in this schedule has day 31, so it would never run."));
+        assert_eq!(cron_problem("0 9 30,31 2 *").as_deref(), Some("No month in this schedule has day 30, so it would never run."));
+        assert_eq!(cron_problem("0 9 31 4,6,9,11 *").as_deref(), Some("No month in this schedule has day 31, so it would never run."));
+        for cron in ["0 9 29 2 *", "0 9 31 1-12 *", "0 9 31 2 1", "0 9 31 */2 *", "0 9 L 2 *"] {
+            assert_eq!(cron_problem(cron), None, "{cron}");
+        }
         assert!(interval_problem("2h").is_none());
         assert!(interval_problem("2m").is_some());
         assert!(interval_problem("soon").is_some());
