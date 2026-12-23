@@ -97,7 +97,7 @@ pub fn state_label(state: &str) -> String {
 
 fn status_pill(sandbox: &Sandbox, cx: &gpui::App) -> impl IntoElement {
     let theme = cx.theme();
-    if sandbox.worker_offline && sandbox.state != "stopped" && sandbox.state != "error" {
+    if sandbox.worker_offline && sandbox.state != "error" {
         return ui::chip("Worker offline", theme.warning).into_any_element();
     }
     ui::chip(state_label(&sandbox.state), ui::sandbox_state_color(&sandbox.state, cx)).into_any_element()
@@ -511,7 +511,10 @@ impl Workspace {
             if sandbox.state == "stopped" || sandbox.state == "error" {
                 let id = id.clone();
                 actions = actions.child(
-                    button("sb-start", "Start").icon(Icon::Play).primary().disabled(busy || sandbox.worker_offline).on_click(cx.listener(move |this, _, window, cx| this.run(Command::StartSandbox(id.clone()), window, cx))),
+                    div()
+                        .id("sb-start-tip")
+                        .when(sandbox.worker_offline, |d| d.tooltip(|_, cx| cx.new(|_| crate::workspace::Tip(crate::pages::WORKER_OFFLINE_TIP)).into()))
+                        .child(button("sb-start", "Start").icon(Icon::Play).primary().disabled(busy || sandbox.worker_offline).on_click(cx.listener(move |this, _, window, cx| this.run(Command::StartSandbox(id.clone()), window, cx)))),
                 );
             } else {
                 let id = id.clone();

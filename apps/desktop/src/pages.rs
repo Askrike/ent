@@ -184,7 +184,7 @@ impl Workspace {
         let this_boot = reachable && store.stats_from_this_boot(sandbox);
         let stats = store.stats.get(&sandbox.id).filter(|_| this_boot).cloned();
         let usage = store.usage.get(&sandbox.id).filter(|_| this_boot).cloned().unwrap_or_default();
-        let offline = sandbox.worker_offline && sandbox.state != "stopped" && sandbox.state != "error";
+        let offline = sandbox.worker_offline && sandbox.state != "error";
         let state_color = if offline { theme.warning } else { ui::sandbox_state_color(&sandbox.state, cx) };
         let pill = if offline {
             Some("Worker offline".to_string())
@@ -350,7 +350,7 @@ impl Workspace {
                         )
                     })
                     .when(can_use, |d| {
-                        d.child(div().ml_1().child(if can_start {
+                        d.child(div().id(("list-power", i)).ml_1().when(sandbox.worker_offline, |d| d.tooltip(|_, cx| cx.new(|_| crate::workspace::Tip(WORKER_OFFLINE_TIP)).into())).child(if can_start {
                             button(("list-start", i), "Start")
                                 .small()
                                 .disabled(busy || sandbox.worker_offline)
@@ -599,3 +599,5 @@ fn usage_bar(label: String, fraction: f64, detail: String, theme: &Theme) -> imp
         .child(div().w(px(40.)).flex_none().text_color(theme.text).child(format!("{:.0}%", fraction * 100.)))
         .child(div().w(px(110.)).flex_none().text_color(theme.faint).truncate().child(detail))
 }
+
+pub const WORKER_OFFLINE_TIP: &str = "Its worker is offline";
