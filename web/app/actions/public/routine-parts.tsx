@@ -776,7 +776,13 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
     let timeoutKnown = timeoutChoices.some((value) => sameDuration(value, policy.timeout || '60m'))
     let shownModel = modelAliasValue(draft.model)
     let modelKnown = !shownModel || modelOptions.some((option) => option.value === shownModel)
-    let cap = capMatters(policy, draftTriggers(draft, zone))
+    let triggers = draftTriggers(draft, zone)
+    let scheduled = triggers.filter((trigger) => trigger.kind !== 'webhook' && trigger.kind !== 'github')
+    let capHint = capMatters(policy, scheduled)
+      ? 'Lower than the schedule needs, so some runs are skipped.'
+      : capMatters(policy, triggers)
+        ? `Runs past ${policy.maxRunsPerDay} a day are skipped.`
+        : undefined
     return (
       <details
         class="routine-advanced"
@@ -977,7 +983,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
             value={policy.maxRunsPerDay}
             min={0}
             max={200}
-            hint={cap ? 'Lower than the schedule needs, so some runs are skipped.' : undefined}
+            hint={capHint}
             onChange={(value) => {
               policy.maxRunsPerDay = value
               onChange()
