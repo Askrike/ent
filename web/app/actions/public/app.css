@@ -5449,9 +5449,11 @@ html[data-terminal-docked] {
     flex-direction: row;
     gap: 4px;
     margin: 0 -4px;
-    padding: 0 4px 2px;
+    padding: 0 24px 2px 4px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   }
   .settings-nav::-webkit-scrollbar {
     display: none;
