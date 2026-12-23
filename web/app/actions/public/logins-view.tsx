@@ -201,6 +201,7 @@ export const LoginsView = clientEntry(
           let created = await api<SavedLogin>('/api/v1/logins', { method: 'POST', body: via ? viaLoginBody(via, data) : newLoginBody(draft, data) })
           logins = sortLogins([...logins, created])
           toast.success(`Saved the ${siteName(created.site)} login`, created.sandboxes.length > 0 ? undefined : 'Let a sandbox use it from Used by.')
+          handle.queueTask(() => whenQuietBacksSettle(() => document.querySelector(`tr[data-login="${CSS.escape(created.id)}"]`)?.scrollIntoView({ block: 'nearest' })))
         } else if (target.mode === 'edit') {
           let changes = loginChanges(target.login, data)
           if (Object.keys(changes).length > 0) {
@@ -551,7 +552,7 @@ export const LoginsView = clientEntry(
                       </tr>
                     )}
                     {shown.map((login) => (
-                      <tr key={login.id}>
+                      <tr key={login.id} data-login={login.id}>
                         <td class="login-site-col">
                           <div class="login-row-site">
                             <span class="login-site-mark small login-site-initial" aria-hidden="true">
