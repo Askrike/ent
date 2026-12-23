@@ -159,14 +159,19 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
   let shownUrl: string | null = null
   let signed: boolean | null = null
   let secret: string | null = null
+  let signingPending = false
   let signing = false
   let signingError: string | null = null
 
   async function setSigning(require: boolean) {
+    if (signingPending) return
     let { routine, trigger } = handle.props
-    signing = true
+    signingPending = true
     signingError = null
-    handle.update()
+    let slowTimer = setTimeout(() => {
+      signing = true
+      handle.update()
+    }, slowAfterMs)
     try {
       let path = `/api/v1/routines/${encodeURIComponent(routine.id)}/triggers/${encodeURIComponent(trigger.id)}/signing`
       let result = await api<RoutineTrigger>(path, require ? { method: 'PUT', body: {} } : { method: 'DELETE' })
@@ -175,6 +180,8 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
     } catch (caught) {
       signingError = errorMessage(caught)
     }
+    clearTimeout(slowTimer)
+    signingPending = false
     signing = false
     handle.update()
   }
