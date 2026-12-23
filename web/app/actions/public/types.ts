@@ -70,6 +70,7 @@ export interface Sandbox {
   autoStop?: string
   autoStopSeconds?: number
   autoStopFrom?: 'sandbox' | 'user' | 'server'
+  autoStopDefaultSeconds?: number
   idleSince?: string
   stoppedAt?: string
   stopReason?: string

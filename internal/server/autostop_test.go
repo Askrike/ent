@@ -213,7 +213,7 @@ func TestUserAutoStopSettingAndSandboxView(t *testing.T) {
 		}
 		return s.sandboxView(got)
 	}
-	if v := view(); v.AutoStopSeconds != 3600 || v.AutoStopFrom != api.AutoStopFromServer || v.AutoStop != "" {
+	if v := view(); v.AutoStopSeconds != 3600 || v.AutoStopFrom != api.AutoStopFromServer || v.AutoStop != "" || v.AutoStopDefaultSeconds != nil {
 		t.Fatalf("server default: %+v", v)
 	}
 	two := 2 * time.Hour
@@ -228,7 +228,7 @@ func TestUserAutoStopSettingAndSandboxView(t *testing.T) {
 	if err := s.store.SetSandboxAutoStop(ctx, rec.ID, &never); err != nil {
 		t.Fatal(err)
 	}
-	if v := view(); v.AutoStopSeconds != 0 || v.AutoStopFrom != api.AutoStopFromBox || v.AutoStop != "never" {
+	if v := view(); v.AutoStopSeconds != 0 || v.AutoStopFrom != api.AutoStopFromBox || v.AutoStop != "never" || v.AutoStopDefaultSeconds == nil || *v.AutoStopDefaultSeconds != 7200 {
 		t.Fatalf("sandbox override: %+v", v)
 	}
 	if v := view(); v.DeleteAt != nil {

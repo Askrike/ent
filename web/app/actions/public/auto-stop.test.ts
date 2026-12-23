@@ -38,6 +38,8 @@ describe('defaultAutoStopLabel', () => {
     assert.equal(defaultAutoStopLabel({ autoStopSeconds: 3600, autoStopFrom: 'server' }), 'Default (after 1 h idle)')
     assert.equal(defaultAutoStopLabel({ autoStopSeconds: 0, autoStopFrom: 'user' }), 'Default (never)')
     assert.equal(defaultAutoStopLabel({ autoStopSeconds: 600, autoStopFrom: 'sandbox' }), 'Default')
+    assert.equal(defaultAutoStopLabel({ autoStopSeconds: 300, autoStopFrom: 'sandbox', autoStopDefaultSeconds: 0 }), 'Default (never)')
+    assert.equal(defaultAutoStopLabel({ autoStopSeconds: 300, autoStopFrom: 'sandbox', autoStopDefaultSeconds: 7200 }), 'Default (after 2 h idle)')
   })
 })
 

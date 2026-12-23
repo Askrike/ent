@@ -184,10 +184,11 @@ pub fn auto_stop_summary(sandbox: &Sandbox) -> String {
 }
 
 fn default_auto_stop_label(sandbox: &Sandbox) -> String {
-    if sandbox.auto_stop_from == "sandbox" {
-        return "Default".into();
-    }
-    let seconds = sandbox.auto_stop_seconds as f64;
+    let seconds = match (sandbox.auto_stop_from.as_str(), sandbox.auto_stop_default_seconds) {
+        ("sandbox", None) => return "Default".into(),
+        ("sandbox", Some(fallback)) => fallback as f64,
+        _ => sandbox.auto_stop_seconds as f64,
+    };
     format!("Default ({})", if seconds > 0. { format!("after {} idle", human_auto_stop(seconds)) } else { "never".into() })
 }
 

@@ -315,6 +315,11 @@ func (s *Server) sandboxAutoStop(ctx context.Context, rec store.SandboxRecord) (
 	return effectiveAutoStop(rec.AutoStop, s.userAutoStop(ctx, rec.UserID), s.cfg.AutoStopDefault)
 }
 
+func (s *Server) fallbackAutoStopSeconds(ctx context.Context, rec store.SandboxRecord) int64 {
+	after, _ := effectiveAutoStop(nil, s.userAutoStop(ctx, rec.UserID), s.cfg.AutoStopDefault)
+	return int64(after / time.Second)
+}
+
 func (s *Server) autoStopSettings(ctx context.Context, userID string) api.AutoStopSettings {
 	out := api.AutoStopSettings{ServerDefault: api.FormatAutoStop(s.cfg.AutoStopDefault)}
 	if after := s.userAutoStop(ctx, userID); after != nil {
@@ -412,6 +417,8 @@ func (s *Server) addLifecycle(sb *api.Sandbox, rec store.SandboxRecord) {
 	sb.AutoStopSeconds, sb.AutoStopFrom = int64(after/time.Second), from
 	if rec.AutoStop != nil {
 		sb.AutoStop = api.FormatAutoStop(*rec.AutoStop)
+		fallback := s.fallbackAutoStopSeconds(context.Background(), rec)
+		sb.AutoStopDefaultSeconds = &fallback
 	}
 	if after > 0 && rec.State == api.SandboxRunning {
 		if since := s.activity.idleSince(rec.ID); !since.IsZero() {

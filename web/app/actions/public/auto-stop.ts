@@ -59,8 +59,8 @@ export function deletionNotice(sandbox: Pick<Sandbox, 'state' | 'deleteAt' | 'de
   return `Deleted on ${day} unless started`
 }
 
-export function defaultAutoStopLabel(sandbox: Pick<Sandbox, 'autoStopSeconds' | 'autoStopFrom'>) {
-  if (sandbox.autoStopFrom === 'sandbox') return 'Default'
-  let seconds = sandbox.autoStopSeconds ?? 0
+export function defaultAutoStopLabel(sandbox: Pick<Sandbox, 'autoStopSeconds' | 'autoStopFrom' | 'autoStopDefaultSeconds'>) {
+  if (sandbox.autoStopFrom === 'sandbox' && sandbox.autoStopDefaultSeconds === undefined) return 'Default'
+  let seconds = (sandbox.autoStopFrom === 'sandbox' ? sandbox.autoStopDefaultSeconds : sandbox.autoStopSeconds) ?? 0
   return `Default (${seconds > 0 ? `after ${humanAutoStop(seconds)} idle` : 'never'})`
 }

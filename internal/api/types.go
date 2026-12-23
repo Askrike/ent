@@ -174,14 +174,15 @@ type Sandbox struct {
 	Setup           *SandboxSetup `json:"setup,omitempty"`
 	ForkedFrom      *ForkOrigin   `json:"forkedFrom,omitempty"`
 
-	AutoStop        string     `json:"autoStop,omitempty"`
-	AutoStopSeconds int64      `json:"autoStopSeconds"`
-	AutoStopFrom    string     `json:"autoStopFrom,omitempty"`
-	IdleSince       *time.Time `json:"idleSince,omitempty"`
-	StoppedAt       *time.Time `json:"stoppedAt,omitempty"`
-	StopReason      string     `json:"stopReason,omitempty"`
-	DeleteAt        *time.Time `json:"deleteAt,omitempty"`
-	DeleteWarning   bool       `json:"deleteWarning,omitempty"`
+	AutoStop               string     `json:"autoStop,omitempty"`
+	AutoStopSeconds        int64      `json:"autoStopSeconds"`
+	AutoStopFrom           string     `json:"autoStopFrom,omitempty"`
+	AutoStopDefaultSeconds *int64     `json:"autoStopDefaultSeconds,omitempty"`
+	IdleSince              *time.Time `json:"idleSince,omitempty"`
+	StoppedAt              *time.Time `json:"stoppedAt,omitempty"`
+	StopReason             string     `json:"stopReason,omitempty"`
+	DeleteAt               *time.Time `json:"deleteAt,omitempty"`
+	DeleteWarning          bool       `json:"deleteWarning,omitempty"`
 }
 
 type SandboxRole string

@@ -806,6 +806,7 @@ pub struct Sandbox {
     pub auto_stop: String,
     pub auto_stop_seconds: u64,
     pub auto_stop_from: String,
+    pub auto_stop_default_seconds: Option<u64>,
     pub idle_since: Option<String>,
 }
 
