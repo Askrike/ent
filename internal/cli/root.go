@@ -68,7 +68,7 @@ func Execute() int {
 		if errors.Is(err, errPickCancelled) {
 			return 1
 		}
-		err = plainRequiredFlags(ran, plainUnknownCommand(err))
+		err = plainRequiredFlags(ran, plainUnknownCommand(ran, err))
 		hint := errorHint(err)
 		if jsonOutput || asksForJSON(os.Args[1:]) {
 			out := map[string]string{"error": err.Error()}
@@ -119,12 +119,32 @@ func unknownSubcommand(cmd *cobra.Command, name string) error {
 
 var cobraSuggestions = regexp.MustCompile(`(?s)^(unknown command "[^"]*" for "[^"]*")\s+Did you mean this\?\s+(.*)$`)
 
-func plainUnknownCommand(err error) error {
+var unknownCommandName = regexp.MustCompile(`^unknown command "([^"]*)"`)
+
+func plainUnknownCommand(cmd *cobra.Command, err error) error {
 	m := cobraSuggestions.FindStringSubmatch(err.Error())
 	if m == nil {
 		return err
 	}
-	return fmt.Errorf("%s; did you mean %s?", m[1], strings.Join(strings.Fields(m[2]), " or "))
+	suggestions := strings.Fields(m[2])
+	if cmd != nil {
+		if name := unknownCommandName.FindStringSubmatch(m[1]); name != nil {
+			if meant := commandsSuggestedFor(cmd, name[1]); len(meant) > 0 {
+				suggestions = meant
+			}
+		}
+	}
+	return fmt.Errorf("%s; did you mean %s?", m[1], strings.Join(suggestions, " or "))
+}
+
+func commandsSuggestedFor(cmd *cobra.Command, typed string) []string {
+	var names []string
+	for _, sub := range cmd.Commands() {
+		if sub.IsAvailableCommand() && slices.Contains(sub.SuggestFor, typed) {
+			names = append(names, sub.Name())
+		}
+	}
+	return names
 }
 
 var badFlagValue = regexp.MustCompile(`^invalid argument "(.*)" for "(.+)" flag: (strconv\.Parse(Int|Uint|Float|Bool)|time: )`)

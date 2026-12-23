@@ -126,13 +126,29 @@ func TestHelpForAnUnknownCommandIsAnErrorWithSuggestions(t *testing.T) {
 }
 
 func TestTopLevelTypoSuggestsOnOneLineLikeSubcommandTypos(t *testing.T) {
-	got := plainUnknownCommand(errors.New("unknown command \"lss\" for \"ent\"\n\nDid you mean this?\n\tls\n\tssh\n\tuse\n"))
+	got := plainUnknownCommand(nil, errors.New("unknown command \"lss\" for \"ent\"\n\nDid you mean this?\n\tls\n\tssh\n\tuse\n"))
 	if got.Error() != `unknown command "lss" for "ent"; did you mean ls or ssh or use?` {
 		t.Fatalf("got %q", got)
 	}
 	plain := errors.New(`unknown command "zzz" for "ent"`)
-	if plainUnknownCommand(plain) != plain {
+	if plainUnknownCommand(nil, plain) != plain {
 		t.Fatal("an error without suggestions was changed")
+	}
+}
+
+func TestATypoThatACommandNamesAsItsSynonymSuggestsOnlyThatCommand(t *testing.T) {
+	root := &cobra.Command{Use: "ent"}
+	for _, sub := range []*cobra.Command{
+		{Use: "ls", Run: func(*cobra.Command, []string) {}},
+		{Use: "rm", Run: func(*cobra.Command, []string) {}},
+		{Use: "push", SuggestFor: []string{"cp"}, Run: func(*cobra.Command, []string) {}},
+		{Use: "pull", SuggestFor: []string{"cp"}, Run: func(*cobra.Command, []string) {}},
+	} {
+		root.AddCommand(sub)
+	}
+	got := plainUnknownCommand(root, errors.New("unknown command \"cp\" for \"ent\"\n\nDid you mean this?\n\tls\n\tpull\n\tpush\n\trm\n"))
+	if got.Error() != `unknown command "cp" for "ent"; did you mean pull or push?` {
+		t.Fatalf("got %q", got)
 	}
 }
 

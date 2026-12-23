@@ -177,7 +177,7 @@ func pushCmd() *cobra.Command {
 	var all, noGit bool
 	cmd := &cobra.Command{
 		Use:        "push <sandbox> <local-path> [remote-path]",
-		SuggestFor: []string{"upload", "cp"},
+		SuggestFor: []string{"upload", "cp", "copy", "scp"},
 		GroupID:    "access",
 		Short:      "Copy a local file or directory into a sandbox",
 		Long: "Copies a file or a directory into the sandbox. Relative remote paths are relative to /home/user, and the default is the local name.\n" +
@@ -247,7 +247,7 @@ func pushCmd() *cobra.Command {
 func pullCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:        "pull <sandbox> <remote-path> [local-path]",
-		SuggestFor: []string{"download", "cp"},
+		SuggestFor: []string{"download", "cp", "copy", "scp"},
 		GroupID:    "access",
 		Short:      "Copy a file or directory out of a sandbox",
 		Long: "Copies a file or directory out of the sandbox, like cp: into local-path when it is a directory or ends in /, otherwise to local-path itself.\n" +
