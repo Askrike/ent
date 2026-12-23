@@ -125,10 +125,10 @@ struct SandboxesTab: View {
     private func swipe(_ sandbox: Sandbox) -> some View {
         if !sandbox.canUse {
             EmptyView()
-        } else if sandbox.state == .running {
+        } else if sandbox.state == .running, !sandbox.workerOffline {
             Button("Stop", systemImage: "stop.fill") { act { try await account.stop(sandbox) } }
                 .tint(Color.entWarning)
-        } else if sandbox.state == .stopped || sandbox.state == .error {
+        } else if sandbox.state == .stopped || sandbox.state == .error, !sandbox.workerOffline {
             Button("Start", systemImage: "play.fill") { act { try await account.start(sandbox) } }
                 .tint(Color.entSuccess)
         }
@@ -226,7 +226,7 @@ struct SandboxRow: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
-            if let start, !busy, sandbox.canUse, sandbox.state == .stopped || sandbox.state == .error {
+            if let start, !busy, sandbox.canUse, !sandbox.workerOffline, sandbox.state == .stopped || sandbox.state == .error {
                 Button("Start", action: start)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -793,7 +793,7 @@ struct SandboxDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    if sandbox.state == .running, sandbox.canUse {
+                    if sandbox.state == .running, sandbox.canUse, !sandbox.workerOffline {
                         Button("Restart", systemImage: "arrow.clockwise") { act { try await account.restart(sandbox) } }
                     }
                     if sandbox.isShared {
@@ -823,9 +823,11 @@ struct SandboxDetailView: View {
         } else if sandbox.state == .running {
             Button("Stop") { act { try await account.stop(sandbox) } }
                 .buttonStyle(.bordered)
+                .disabled(sandbox.workerOffline)
         } else if sandbox.state == .stopped || sandbox.state == .error {
             Button("Start") { act { try await account.start(sandbox) } }
                 .buttonStyle(.ink)
+                .disabled(sandbox.workerOffline)
         }
     }
 
