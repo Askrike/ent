@@ -805,7 +805,7 @@ func sshConfigCmd() *cobra.Command {
 				return fmt.Errorf("installing key failed: %s", res.Stderr)
 			}
 			exe, _ := os.Executable()
-			exe = stableExecutable(exe)
+			exe = proxyCommandPath(stableExecutable(exe))
 			fmt.Printf("Host ent-%s\n  HostName %s\n  User user\n  ProxyCommand %s ssh --stdio %s\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n", sb.Name, sb.Name, exe, sb.ID)
 			if isTTY(os.Stdout) {
 				fmt.Fprintln(os.Stderr, dim("› append this to ~/.ssh/config, then: ssh ent-"+sb.Name))
@@ -815,6 +815,13 @@ func sshConfigCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&keyPath, "key", "", "public key to install (default: ~/.ssh/id_ed25519.pub)")
 	return cmd
+}
+
+func proxyCommandPath(exe string) string {
+	if strings.ContainsAny(exe, " \t") {
+		return `"` + exe + `"`
+	}
+	return exe
 }
 
 func commandLine(args []string) string {
