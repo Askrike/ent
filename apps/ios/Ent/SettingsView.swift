@@ -134,6 +134,22 @@ struct SettingsView: View {
                         .labelsHidden()
                     }
                 }
+                if shows(SettingsSearch.apps) || shows(SettingsSearch.logins) {
+                    Section {
+                        if shows(SettingsSearch.apps) {
+                            SignedInLink(account: account, url: account.client.dashboardURL("/settings/apps")) {
+                                Label("Apps", systemImage: "safari")
+                            }
+                        }
+                        if shows(SettingsSearch.logins) {
+                            SignedInLink(account: account, url: account.client.dashboardURL("/settings/logins")) {
+                                Label("Password Manager", systemImage: "safari")
+                            }
+                        }
+                    } footer: {
+                        Text("Connect apps for Claude and manage saved logins in the dashboard.")
+                    }
+                }
                 if found == nil {
                     Section("Connection") {
                         LabeledContent("Live updates", value: connectionText)

@@ -21,6 +21,8 @@ public enum SettingsSearch {
     public static let github = "github"
     public static let notifications = "notifications"
     public static let appearance = "appearance"
+    public static let apps = "apps"
+    public static let logins = "logins"
 
     public static let sections: [SettingsSearchEntry] = [
         SettingsSearchEntry(id: account, label: "Account", keywords: ["profile", "sign out", "log out", "username"]),
@@ -31,6 +33,8 @@ public enum SettingsSearch {
         SettingsSearchEntry(id: git, label: "Git identity", keywords: ["commit author", "name", "email", "git config"]),
         SettingsSearchEntry(id: environment, label: "Environment", keywords: ["env", "environment variables", "variables", "secrets", "keys"]),
         SettingsSearchEntry(id: appearance, label: "Appearance", keywords: ["theme", "dark mode", "light mode"]),
+        SettingsSearchEntry(id: apps, label: "Apps", keywords: ["connected apps", "connect", "integrations", "mcp", "slack", "linear", "notion"]),
+        SettingsSearchEntry(id: logins, label: "Password manager", keywords: ["passwords", "saved logins", "credentials", "sign in to websites"]),
     ]
 
     public static func entries(pages: [PageRef]) -> [SettingsSearchEntry] {

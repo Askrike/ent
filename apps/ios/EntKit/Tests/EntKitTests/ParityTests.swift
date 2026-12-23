@@ -607,6 +607,8 @@ import FoundationNetworking
         #expect(SettingsSearch.matches("git")?.map(\.id) == ["git", "github"])
         #expect(SettingsSearch.matches("Sign  OUT")?.map(\.id) == ["account"])
         #expect(SettingsSearch.matches("dark")?.map(\.id) == ["appearance"])
+        #expect(SettingsSearch.matches("passwords")?.map(\.id) == ["logins"])
+        #expect(SettingsSearch.matches("linear")?.map(\.id) == ["apps"])
         #expect(SettingsSearch.matches("opus")?.map(\.id) == ["session-model"])
         #expect(SettingsSearch.matches("webhook")?.first?.id == "github")
         #expect(SettingsSearch.matches("zzz")?.isEmpty == true)
