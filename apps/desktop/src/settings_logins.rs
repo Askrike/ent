@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::{AnyElement, Context, Entity, Focusable, FontWeight, KeyDownEvent, MouseButton, SharedString, Window, div, prelude::*, px};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{AnyElement, Bounds, Context, Entity, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, ScrollHandle, SharedString, Window, canvas, div, point, prelude::*, px};
 use serde_json::{Map, Value, json};
 use ureq::http::Method;
 
@@ -166,6 +169,9 @@ pub struct LoginsState {
     pub sandboxes: Vec<MySandbox>,
     pub editor: Option<Editor>,
     pub grant: String,
+    pub scroll: ScrollHandle,
+    /// A login just added, whose row scrolls into view once it is drawn.
+    pub reveal: Option<String>,
 }
 
 fn sort_logins(logins: &mut [SavedLogin]) {
@@ -475,6 +481,7 @@ impl SettingsPage {
                             (Editing::Add, Some(created)) => {
                                 let detail = created.sandboxes.is_empty().then(|| "Let a sandbox use it from Used by.".to_string());
                                 this.toast(format!("Saved the {} login", site_name(&created.site)), detail, cx);
+                                this.logins.reveal = Some(created.id.clone());
                                 this.logins.logins.push(created);
                                 sort_logins(&mut this.logins.logins);
                             }
@@ -543,7 +550,7 @@ impl SettingsPage {
         );
     }
 
-    pub fn render_logins(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub fn render_logins(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
         let state = &self.logins;
         let mut column = div().flex().flex_col().gap_3();
@@ -578,8 +585,32 @@ impl SettingsPage {
             if shown.is_empty() {
                 table = table.child(div().px_4().py_3().border_t_1().border_color(theme.border).text_size(px(13.)).text_color(theme.muted).child(format!("No login matches “{}”", query.trim())));
             }
+            let reveal = self.logins.reveal.take();
             for (i, login) in shown.iter().enumerate() {
-                table = table.child(self.login_row(i, login, &names, &theme, cx));
+                let row = self.login_row(i, login, &names, &theme, cx);
+                if reveal.as_deref() != Some(login.id.as_str()) {
+                    table = table.child(row);
+                    continue;
+                }
+                // Scroll the new login's row into view, so the toast's "Let a sandbox use it from Used by" points at a row the user can see.
+                let drawn: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
+                let record = drawn.clone();
+                let scroll = self.logins.scroll.clone();
+                table = table.child(div().relative().child(row).child(canvas(move |bounds, _, _| record.set(Some(bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
+                window.on_next_frame(move |window, _| {
+                    let Some(row) = drawn.get() else { return };
+                    let view = scroll.bounds();
+                    let offset = scroll.offset();
+                    let shift = if row.bottom() > view.bottom() {
+                        view.bottom() - row.bottom()
+                    } else if row.top() < view.top() {
+                        view.top() - row.top()
+                    } else {
+                        return;
+                    };
+                    scroll.set_offset(point(offset.x, offset.y + shift));
+                    window.refresh();
+                });
             }
             column = column.child(table);
         }
@@ -587,7 +618,7 @@ impl SettingsPage {
             "A login only works in the sandboxes listed next to it. Revoking stops Claude there from typing it again; to sign the sandbox’s Chrome out too, sign out in its desktop.",
             &theme,
         ));
-        div().id("logins-scroll").flex_1().min_w_0().min_h_0().overflow_y_scroll().child(div().pb_10().child(column)).into_any_element()
+        div().id("logins-scroll").flex_1().min_w_0().min_h_0().overflow_y_scroll().track_scroll(&self.logins.scroll).child(div().pb_10().child(column)).into_any_element()
     }
 
     fn login_row(&self, i: usize, login: &SavedLogin, names: &HashMap<String, String>, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
