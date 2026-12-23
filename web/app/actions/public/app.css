@@ -9509,6 +9509,12 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   width: auto;
 }
 
+@media (max-width: 480px) {
+  .routine-card-edit .input {
+    flex: 1 0 100%;
+  }
+}
+
 .routine-event {
   display: flex;
   align-items: center;
