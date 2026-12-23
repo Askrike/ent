@@ -354,6 +354,7 @@ func (s *Server) newScopedAPIToken(ctx context.Context, userID, name string, exp
 	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw), userID); err != nil {
 		return t, err
 	}
+	s.settingsChanged(userID)
 	return t, nil
 }
 
@@ -491,6 +492,7 @@ func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.settingsChanged(principalFrom(r.Context()).user.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

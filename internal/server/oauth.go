@@ -512,6 +512,7 @@ func (s *Server) handleOAuthRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if owner, err := s.store.APITokenByHash(r.Context(), hashToken(token)); err == nil && owner.GrantID != "" {
 		s.store.DeleteAPIToken(r.Context(), owner.TokenID, owner.UserID)
+		s.settingsChanged(owner.UserID)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)

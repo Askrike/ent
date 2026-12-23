@@ -24,6 +24,7 @@ import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 import { leaveDocument } from './quiet-back.ts'
 import { joinWords } from './routine-format.ts'
+import { subscribe } from './live.ts'
 
 const slowAfterMs = 300
 
@@ -184,6 +185,9 @@ export const SettingsView = clientEntry(
         if (document.visibilityState === 'visible') reloadAfterReturn()
       }, { signal: handle.signal })
       window.addEventListener('focus', reloadAfterReturn, { signal: handle.signal })
+      subscribe((event) => {
+        if (event.type === 'settings' || event.type === 'resync') reloadEnvAndTokens()
+      }, handle.signal)
       handle.update()
     })
 

@@ -149,12 +149,17 @@ func (s *Server) handleSetEnv(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	go s.reconfigureUser(currentUserID(r))
+	s.settingsChanged(currentUserID(r))
 	s.handleListEnv(w, r)
 }
 
 var sandboxOwnedEnvNames = map[string]bool{
 	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "SHELL": true, "PWD": true,
 	"LD_PRELOAD": true, "LD_LIBRARY_PATH": true, "DISPLAY": true, "ANDROID_SERIAL": true,
+}
+
+func (s *Server) settingsChanged(userID string) {
+	s.events.Publish(api.Event{Type: api.EventSettings, UserID: userID})
 }
 
 func sandboxOwnedEnv(key string) bool {
@@ -164,6 +169,7 @@ func sandboxOwnedEnv(key string) bool {
 func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {
 	s.store.DeleteEnvVar(r.Context(), currentUserID(r), r.PathValue("key"))
 	go s.reconfigureUser(currentUserID(r))
+	s.settingsChanged(currentUserID(r))
 	w.WriteHeader(http.StatusNoContent)
 }
 

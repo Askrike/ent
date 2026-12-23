@@ -296,6 +296,7 @@ func (s *Server) answerSecretRequest(ctx context.Context, id, userID string, in 
 		finish(nil)
 		return api.SecretRequest{}, err
 	}
+	s.settingsChanged(userID)
 	rec, recErr := s.store.Sandbox(ctx, sandboxID)
 	detail := ""
 	if recErr != nil || rec.State != api.SandboxRunning {

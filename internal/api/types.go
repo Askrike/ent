@@ -862,6 +862,8 @@ type Event struct {
 
 const EventSandboxRevoked = "sandbox.revoked"
 
+const EventSettings = "settings"
+
 const ErrorStartRefused = "start_refused"
 
 const ErrorNoRoom = "no_room"

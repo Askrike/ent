@@ -824,6 +824,7 @@ export type LiveEvent =
   | { type: 'app_request'; appRequest: AppRequest }
   | { type: 'secret_request'; secretRequest: SecretRequest }
   | { type: 'apps' }
+  | { type: 'settings' }
   | { type: 'sessions'; sandboxId: string }
   | { type: 'session.deleted'; sandboxId: string; deleted: string }
   | { type: 'admin.flag' }
