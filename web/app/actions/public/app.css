@@ -7884,6 +7884,12 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   color: var(--text-2);
 }
 
+@media (hover: none) and (pointer: coarse) {
+  .prompt-option-cancel kbd {
+    visibility: hidden;
+  }
+}
+
 .prompt-banner-keys {
   display: flex;
   gap: 6px;
@@ -9094,6 +9100,18 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   left: 0;
   right: auto;
   max-width: min(340px, calc(100vw - 32px));
+}
+
+@media (max-width: 760px) {
+  .transcript-meta:has(> .session-routines) {
+    position: relative;
+  }
+  .transcript-meta > .session-routines {
+    position: static;
+  }
+  .transcript-meta > .session-routines .more-menu-list {
+    max-width: 100%;
+  }
 }
 
 .session-routine-item {
