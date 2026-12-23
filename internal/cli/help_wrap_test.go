@@ -23,3 +23,11 @@ func TestHelpTextWrapsAtWordsAndHangsOptionLinesUnderTheirDescription(t *testing
 		t.Fatal("piped help must stay unwrapped")
 	}
 }
+
+func TestDurationDefaultsReadLikeTheyAreTyped(t *testing.T) {
+	for in, want := range map[string]string{"30m0s": "30m", "2h0m0s": "2h", "168h0m0s": "168h", "1h30m0s": "1h30m", "45s": "45s", "0s": "0s"} {
+		if got := shortDuration(in); got != want {
+			t.Fatalf("shortDuration(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

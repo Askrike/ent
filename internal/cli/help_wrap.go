@@ -24,6 +24,31 @@ func wrapHelpToTerminal(root *cobra.Command) {
 	usage = strings.ReplaceAll(usage, ".LocalFlags.FlagUsages", "wrappedFlags .LocalFlags")
 	usage = strings.ReplaceAll(usage, ".InheritedFlags.FlagUsages", "wrappedFlags .InheritedFlags")
 	root.SetUsageTemplate(usage)
+	shortenDurationDefaults(root)
+}
+
+func shortenDurationDefaults(cmd *cobra.Command) {
+	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+		if f.Value.Type() == "duration" {
+			f.DefValue = shortDuration(f.DefValue)
+		}
+	})
+	for _, sub := range cmd.Commands() {
+		shortenDurationDefaults(sub)
+	}
+}
+
+func shortDuration(d string) string {
+	if d == "0s" {
+		return d
+	}
+	if rest, ok := strings.CutSuffix(d, "m0s"); ok {
+		d = rest + "m"
+	}
+	if rest, ok := strings.CutSuffix(d, "h0m"); ok {
+		d = rest + "h"
+	}
+	return d
 }
 
 func helpWidth() int {
