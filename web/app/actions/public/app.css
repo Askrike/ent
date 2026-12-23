@@ -12158,6 +12158,10 @@ video.file-media {
   overflow: visible;
 }
 
+.sandbox-list {
+  container-type: inline-size;
+}
+
 .sandbox-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 216px 150px auto;
@@ -12202,7 +12206,7 @@ video.file-media {
   justify-content: center;
 }
 
-@media (max-width: 1240px) {
+@container (max-width: 901px) {
   .sandbox-ports {
     display: none;
   }
@@ -12212,7 +12216,7 @@ video.file-media {
   }
 }
 
-@media (max-width: 1100px) {
+@container (max-width: 761px) {
   .sandbox-usage .sparkline {
     display: none;
   }
