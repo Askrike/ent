@@ -313,6 +313,7 @@ html[data-sidebar-resizing] canvas {
 
 .nav-row {
   position: relative;
+  container-type: inline-size;
 }
 
 .new-session-nav {
@@ -356,6 +357,12 @@ html[data-sidebar-resizing] canvas {
 }
 
 @media (hover: none) {
+  .new-session-key {
+    display: none;
+  }
+}
+
+@container (max-width: 204px) {
   .new-session-key {
     display: none;
   }
