@@ -5171,8 +5171,26 @@ html[data-terminal-docked] {
 }
 
 @media (hover: none) {
+  .md-code {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .md-code-lang,
+  .md-code pre {
+    grid-column: 1;
+  }
+
   .md-code .copy {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
     opacity: 1;
+  }
+
+  .md-code-lang ~ .copy {
+    grid-row: 1 / span 2;
   }
 }
 
