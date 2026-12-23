@@ -597,7 +597,7 @@ func sessionsCmd() *cobra.Command {
 						rows[i] = append(rows[i], s.SandboxName)
 					}
 				}
-				table(header, rows)
+				table(withoutEmptyColumns(header, rows, "status"))
 			})
 		},
 	}

@@ -65,3 +65,11 @@ func TestOptionalColumnsThatAreEmptyEverywhereAreLeftOut(t *testing.T) {
 		t.Fatalf("dropped a column with a value: %v %v", header, rows)
 	}
 }
+
+func TestShrinkColumnsCutsTheWideColumnsEvenlyInsteadOfOneToTheFloor(t *testing.T) {
+	widths := []int{8, 50, 36, 7}
+	shrinkColumns(widths, 80)
+	if widths[1] != 28 || widths[2] != 28 {
+		t.Fatalf("got %v", widths)
+	}
+}

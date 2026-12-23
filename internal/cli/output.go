@@ -130,7 +130,13 @@ func shrinkColumns(widths []int, cols int) {
 			shrinkLastColumn(widths, total-cols)
 			return
 		}
-		cut := min(total-cols, widths[widest]-narrowestShrunkColumn)
+		next := narrowestShrunkColumn
+		for i, w := range widths {
+			if i > 0 && i != widest && w > next {
+				next = w
+			}
+		}
+		cut := min(total-cols, max(widths[widest]-next, 1))
 		widths[widest] -= cut
 		total -= cut
 	}
