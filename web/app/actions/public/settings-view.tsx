@@ -1643,7 +1643,7 @@ export const SettingsView = clientEntry(
                       <tbody>
                         {tokens.map((token) => (
                           <tr key={token.id}>
-                            <td>
+                            <td class="token-name-cell">
                               {token.name}
                               {!token.connector && <div class="small muted">{tokenAccessLabel(token)}</div>}
                             </td>

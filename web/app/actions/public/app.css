@@ -11898,6 +11898,11 @@ video.file-media {
   width: 280px;
 }
 
+.token-name-cell {
+  min-width: 12ch;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
   .env-key-input,
   .token-name-input {
