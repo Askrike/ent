@@ -67,6 +67,9 @@ func errorHint(err error) string {
 			return "ent ls lists your sandboxes; ent stop NAME stops one you are not using"
 		}
 		if strings.Contains(err.Error(), " is offline") {
+			if growthHeld(err.Error()) {
+				return "stop a sandbox you are not using, which frees its memory and the disk it may still grow into (ent ls, ent stop NAME), or wait until the offline worker is back (ent worker ls)"
+			}
 			return "stop a sandbox you are not using (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
 		}
 		if onlyDiskShort(err.Error()) {
