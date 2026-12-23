@@ -36,11 +36,11 @@ function schedulerTrouble(health: RoutinesHealth | null) {
   return null
 }
 
-function LastRun(handle: Handle<{ routine: Routine; now: number; zone: string }>) {
+function LastRun(handle: Handle<{ routine: Routine; now: number; zone: string; reminder?: boolean }>) {
   return () => {
-    let { routine, now, zone } = handle.props
+    let { routine, now, zone, reminder } = handle.props
     let last = routine.lastRun
-    if (!last) return <span class="faint">Never run</span>
+    if (!last) return reminder ? null : <span class="faint">Never run</span>
     let at = last.finishedAt ?? last.startedAt ?? last.scheduledFor ?? last.createdAt
     return (
       <span class="routine-last" title={formatInstant(at, zone)}>
@@ -425,14 +425,14 @@ export const RoutinesView = clientEntry(
                             </div>
                             <div class="routine-row-compact">
                               <NextRun routine={routine} now={now} zone={zone} />
-                              <LastRun routine={routine} now={now} zone={zone} />
+                              <LastRun routine={routine} now={now} zone={zone} reminder={reminder} />
                             </div>
                           </div>
                           <div class="routine-row-times">
                             <span class="routine-next">
                               <NextRun routine={routine} now={now} zone={zone} />
                             </span>
-                            <LastRun routine={routine} now={now} zone={zone} />
+                            <LastRun routine={routine} now={now} zone={zone} reminder={reminder} />
                           </div>
                           <div class="routine-row-toggle">
                             {!finished && !reminder && (
