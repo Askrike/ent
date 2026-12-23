@@ -11125,6 +11125,7 @@ video.file-media {
 }
 
 .session-relative .session-pill {
+  margin: 0 2px;
   padding: 0;
   background: none;
 }
