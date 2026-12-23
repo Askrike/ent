@@ -1,6 +1,6 @@
 import type { Handle } from 'remix/component'
 
-import { formatFreeMemory, freeMemoryMB, nearlyFullMemoryMB, overcommit } from './capacity.ts'
+import { formatFreeMemory, freeDiskGB, freeMemoryMB, minimumSize, nearlyFullMemoryMB, overcommit } from './capacity.ts'
 import { formatDisk, formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import type { Worker } from './types.ts'
@@ -103,10 +103,17 @@ export function SchedulingBadge(handle: Handle<{ worker: Worker }>) {
   return () => {
     let { worker } = handle.props
     if (!worker.schedulable) return null
+    if (freeDiskGB(worker) < minimumSize.diskGB) {
+      return (
+        <span class="badge warn" title="Running sandboxes may still grow into the free disk, so a new sandbox fits here only after one is stopped or deleted.">
+          Full · no disk room
+        </span>
+      )
+    }
     let free = freeMemoryMB(worker)
     if (free < nearlyFullMemoryMB) {
       return (
-        <span class="badge warn" title="Smaller sandboxes may still fit. Memory is what limits how many sandboxes a worker takes.">
+        <span class="badge warn" title="Smaller sandboxes may still fit.">
           Nearly full · {formatFreeMemory(free)} memory free
         </span>
       )
