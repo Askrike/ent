@@ -51,7 +51,7 @@ func newCmd() *cobra.Command {
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
 		Long:    "Creates a sandbox and makes it this terminal's current one. Pick its size with --size (ent sizes lists them) or set --cpus, --memory and --disk yourself.\nWith --from it starts as a copy of a saved template's disk, the same size unless you pass one, and when the template has a setup command ent waits for it and shows its result.\nent places it on the worker with the most free memory in the default group; --group or --worker pick another, and a template's copy goes to its template's group.",
-		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42\n  ent new agent-1 --clean --size medium --auto-stop 30m",
+		Example: "  ent new\n  ent new my-app --size large --repo acme/web\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42\n  ent new agent-1 --clean --size medium --auto-stop 30m",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()

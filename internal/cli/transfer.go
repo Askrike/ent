@@ -252,7 +252,7 @@ func pullCmd() *cobra.Command {
 		Short:      "Copy a file or directory out of a sandbox",
 		Long: "Copies a file or directory out of the sandbox, like cp: into local-path when it is a directory or ends in /, otherwise to local-path itself.\n" +
 			"Without local-path it lands in the current directory. Relative remote paths are relative to /home/user.",
-		Example: "  ent pull mossy-oak mumis/dist ./dist\n  ent pull mossy-oak /var/log/syslog .\n  ent pull mossy-oak app/main.py ./old-main.py\n  ent pull mossy-oak:app/main.py ./old-main.py",
+		Example: "  ent pull mossy-oak web/dist ./dist\n  ent pull mossy-oak /var/log/syslog .\n  ent pull mossy-oak app/main.py ./old-main.py\n  ent pull mossy-oak:app/main.py ./old-main.py",
 		Args: func(cmd *cobra.Command, args []string) error {
 			return cobra.RangeArgs(2, 3)(cmd, pullArgsFromSCPForm(args))
 		},

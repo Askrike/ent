@@ -196,7 +196,7 @@ func execCmd() *cobra.Command {
 		Aliases: []string{"x"},
 		GroupID: "access",
 		Short:   "Run a command in a sandbox and stream its output",
-		Example: "  ent exec -- npm test\n  ent exec mossy-oak -- npm test\n  ent exec mossy-oak -- 'npm test && npm run build'\n  ent exec mossy-oak -- bash -lc 'echo $HOME'\n  ent exec mossy-oak --cwd mumis -- git status\n  echo hi | ent exec mossy-oak -- cat",
+		Example: "  ent exec -- npm test\n  ent exec mossy-oak -- npm test\n  ent exec mossy-oak -- 'npm test && npm run build'\n  ent exec mossy-oak -- bash -lc 'echo $HOME'\n  ent exec mossy-oak --cwd web -- git status\n  echo hi | ent exec mossy-oak -- cat",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() == 0 {
 				return cobra.MinimumNArgs(1)(cmd, args)
