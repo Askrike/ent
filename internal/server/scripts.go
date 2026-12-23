@@ -196,7 +196,7 @@ if (($UserPath -split ';') -notcontains $Dir) {
 }
 if (($env:Path -split ';') -notcontains $Dir) { $env:Path = "$env:Path;$Dir" }
 
-$Status = & $Exe status --json 2>$null | Out-String
+$Status = try { & $Exe status --json 2>$null | Out-String } catch { '' }
 if ($LASTEXITCODE -eq 0 -and $Status.Contains('"baseUrl": "' + $EntUrl + '"')) {
   Write-Host "already signed in to $EntUrl; run ent setup to set GitHub, Claude and your agents up again"
   return
