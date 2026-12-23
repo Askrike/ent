@@ -12164,6 +12164,15 @@ video.file-media {
   justify-content: flex-end;
 }
 
+.sandbox-row:has(.sandbox-usage:empty):has(.sandbox-ports:empty) .sandbox-usage,
+.sandbox-row:has(.sandbox-usage:empty):has(.sandbox-ports:empty) .sandbox-ports {
+  display: none;
+}
+
+.sandbox-row:has(.sandbox-usage:empty):has(.sandbox-ports:empty) .list-row-main {
+  grid-column: 2 / -2;
+}
+
 .sandbox-ports {
   justify-content: flex-end;
   flex-wrap: nowrap;
