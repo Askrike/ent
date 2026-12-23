@@ -164,7 +164,7 @@ impl SignIn {
                     this.phase = Phase::Idle;
                     cx.emit(SignInEvent::SignedIn { client, origin: TokenOrigin::Cli });
                 }
-                Err(error) => this.fail(format!("The ent CLI's sign-in did not work: {}", error.message), cx),
+                Err(error) => this.fail(format!("The ent CLI’s sign-in did not work: {}", error.message), cx),
             })
             .ok();
         }));
@@ -230,7 +230,7 @@ impl Render for SignIn {
                     )
                     .child(div().pt_2().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(if adding { "Add a server" } else { "Welcome to ent" }))
                     .child(div().text_center().text_size(px(13.)).line_height(px(18.)).text_color(theme.muted).child(if adding {
-                        "Sign in to another ent server. The app keeps each server's sign-in, so you can switch between them."
+                        "Sign in to another ent server. The app keeps each server’s sign-in, so you can switch between them."
                     } else {
                         "Your sandboxes and Claude sessions, in a fast native window."
                     })),
@@ -297,7 +297,7 @@ impl Render for SignIn {
                             .gap_1p5()
                             .child(div().h(px(1.)).bg(theme.border))
                             .child(
-                                button("signin-cli", format!("Use the ent CLI's sign-in ({})", api::host_of(&cli.url)))
+                                button("signin-cli", format!("Use the ent CLI’s sign-in ({})", api::host_of(&cli.url)))
                                     .full_width()
                                     .disabled(busy)
                                     .on_click(cx.listener(|this, _, _, cx| this.use_cli(cx))),

@@ -163,7 +163,7 @@ pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64, smallest_di
     if let Some(short) = disk_short_on(memory_mb, disk_gb, workers) {
         let most = most_free_disk_gb(&short);
         let next = if most >= MIN_DISK_GB.max(smallest_disk_gb) { "Pick a smaller disk, or " } else { "" };
-        return Some(format!("There isn't {disk_gb} GB of disk free right now ({most} GB at most). {}", capitalized(&format!("{next}{}", disk_room_advice(&short)))));
+        return Some(format!("There isn’t {disk_gb} GB of disk free right now ({most} GB at most). {}", capitalized(&format!("{next}{}", disk_room_advice(&short)))));
     }
     Some(format!(
         "No worker has {} of memory free right now ({} at most). Stop a sandbox you are not using to make room.",
@@ -1302,7 +1302,7 @@ mod tests {
         let idle = worker(64 * 1024, 40);
         assert_eq!(
             fit_advice(4096., &[&idle], 50., MIN_DISK_GB).as_deref(),
-            Some("There isn't 50 GB of disk free right now (35 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
+            Some("There isn’t 50 GB of disk free right now (35 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
         );
         let growing = Worker { disk_growth_mb: 2048, ..worker(64 * 1024, 40) };
         let advice = fit_advice(4096., &[&growing], 50., MIN_DISK_GB).unwrap();

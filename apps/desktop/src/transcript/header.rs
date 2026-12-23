@@ -333,7 +333,7 @@ impl SessionView {
             })
             .child(
                 kit::tool_button("session-desktop", "monitor", "Desktop", &theme)
-                    .tooltip(kit::tip("Open this sandbox's screen, where Claude's browser runs"))
+                    .tooltip(kit::tip("Open this sandbox’s screen, where Claude’s browser runs"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(store) = this.store.clone() {
                             let id = this.sandbox_id.clone();
@@ -683,7 +683,7 @@ impl SessionView {
                 let (title, text, label) = if archive {
                     ("Archive while it is open in a terminal?", "Someone has this session open in a terminal with ent claude. Archiving stops Claude there too; sending a message later brings it back.", "Archive")
                 } else {
-                    ("Delete this session?", "The session and its transcript are removed from the sandbox for good. This can't be undone.", "Delete session")
+                    ("Delete this session?", "The session and its transcript are removed from the sandbox for good. This can’t be undone.", "Delete session")
                 };
                 panel.child(heading(if archive { "archive" } else { "trash" }, title, text, &theme)).child(
                     div()
@@ -705,7 +705,7 @@ impl SessionView {
                 )
             }
             Overlay::Share => {
-                let mut panel = panel.child(heading("link", "Share session", "Give others a live, read-only view of this transcript. They can't send messages or change anything.", &theme));
+                let mut panel = panel.child(heading("link", "Share session", "Give others a live, read-only view of this transcript. They can’t send messages or change anything.", &theme));
                 let busy = self.header.share_busy;
                 let choices: [(&'static str, &str, &str, &str); 2] = [
                     ("members", "users", "Signed-in members", "Anyone who can sign in to this ent can read the session."),

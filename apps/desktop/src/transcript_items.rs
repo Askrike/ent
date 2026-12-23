@@ -986,7 +986,7 @@ pub fn assistant_message(row: &Row, raw: &SharedString, blocks: &[Block], time: 
                 .ml(px(-6.))
                 .invisible()
                 .group_hover(group, |s| s.visible())
-                .child(copy_button(SharedString::from(format!("copy-assistant-{}", row.index)), raw.clone(), "Copy Claude's reply", theme)),
+                .child(copy_button(SharedString::from(format!("copy-assistant-{}", row.index)), raw.clone(), "Copy Claude’s reply", theme)),
         )
         .into_any_element()
 }
@@ -1236,7 +1236,7 @@ fn file_card(row: &Row, id: &str, token: &str, name: &SharedString, href: &str) 
                         .py(px(10.))
                         .cursor_pointer()
                         .hover(|s| s.bg(theme.hover))
-                        .tooltip(tip("Open the file's page: preview, download and terminal command"))
+                        .tooltip(tip("Open the file’s page: preview, download and terminal command"))
                         .on_click(move |_, _, cx| {
                             view_open.update(cx, |this, cx| this.open_file(&open_href, false, cx)).ok();
                         })

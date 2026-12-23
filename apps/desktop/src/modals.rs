@@ -345,7 +345,7 @@ impl Render for ShareModal {
             None => people = people.child(parts::hint("Loading…", &theme)),
             Some(members) if members.is_empty() && self.members_unknown => {}
             Some(members) if members.is_empty() => {
-                people = people.child(parts::hint(format!("Not shared with anyone yet: only {owner} and the server's admins can open it."), &theme));
+                people = people.child(parts::hint(format!("Not shared with anyone yet: only {owner} and the server’s admins can open it."), &theme));
             }
             Some(members) => {
                 let mut list = ui::grouped(&theme);

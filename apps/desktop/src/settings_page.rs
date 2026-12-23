@@ -1933,7 +1933,7 @@ impl SettingsPage {
                         .gap_1()
                         .text_size(px(12.))
                         .text_color(theme.faint)
-                        .child("Tab didn't open?")
+                        .child("Tab didn’t open?")
                         .child(sui::link_text("claude-open-again", "Open the Claude sign-in page", &theme).on_click(move |_, _, cx| cx.open_url(&url))),
                 )
                 .children(self.error("claude", &theme))
@@ -2219,7 +2219,7 @@ impl SettingsPage {
                 Some(logo_box(Glyph::Sparkles, &theme).into_any_element()),
                 "Session model",
                 Vec::new(),
-                Some("The model new Claude sessions start with. You can pick another when starting a session, and change the session's model from inside it.".into()),
+                Some("The model new Claude sessions start with. You can pick another when starting a session, and change the session’s model from inside it.".into()),
                 vec![model_select],
                 &theme,
             ))

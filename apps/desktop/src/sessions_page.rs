@@ -209,7 +209,7 @@ impl Workspace {
 
     pub fn confirm_delete_session(&mut self, sandbox_id: String, session_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let title = self.store.read(cx).session(&sandbox_id, &session_id).map(inbox::title).unwrap_or_default();
-        let body = format!("“{title}” and its transcript are removed from the sandbox for good. This can't be undone.");
+        let body = format!("“{title}” and its transcript are removed from the sandbox for good. This can’t be undone.");
         self.pending_confirm = Some(Box::new(move |this: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
             if this.route == Route::Session(sandbox_id.clone(), session_id.clone()) {
                 this.navigate_home(window, cx);

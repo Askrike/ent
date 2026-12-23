@@ -391,8 +391,8 @@ impl SessionView {
                     .text_size(px(13.))
                     .text_color(theme.muted)
                     .child(div().flex().items_center().gap_2().child("1.").child(kit::pill_button("prompt-signin-open", Some("external"), "Open the sign-in page", true, theme).on_click(move |_, _, cx| cx.open_url(&link))))
-                    .child(div().child("2. Sign in and approve. Your browser then lands on a page that cannot load, because it points at the sandbox's localhost. That is expected."))
-                    .child(div().child("3. Copy that page's full address from the address bar and paste it here.")),
+                    .child(div().child("2. Sign in and approve. Your browser then lands on a page that cannot load, because it points at the sandbox’s localhost. That is expected."))
+                    .child(div().child("3. Copy that page’s full address from the address bar and paste it here.")),
             );
         } else {
             let mut paragraphs = prompt.body.clone();

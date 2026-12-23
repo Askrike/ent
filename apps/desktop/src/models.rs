@@ -11,7 +11,7 @@ pub const MODELS: [ModelOption; 4] = [
     ModelOption { value: "claude-haiku-5-5", family: "haiku", label: "Haiku 5.5" },
 ];
 
-pub const ACCOUNT_DEFAULT: &str = "Claude's default";
+pub const ACCOUNT_DEFAULT: &str = "Claude’s default";
 
 fn contains_word(text: &str, word: &str) -> bool {
     let text = text.to_ascii_lowercase();

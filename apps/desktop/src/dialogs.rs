@@ -205,7 +205,7 @@ impl Render for Dialog {
             Kind::Fork { name, running, .. } => (
                 format!("Fork {name}").into(),
                 if *running {
-                    "Copies the disk into a new sandbox. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.".into()
+                    "Copies the disk into a new sandbox. Files, packages and Claude history carry over; running processes don’t. Anything writing to this sandbox’s disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.".into()
                 } else {
                     "Copies the disk into a new sandbox. Files, packages and Claude history carry over.".into()
                 },

@@ -611,7 +611,7 @@ impl Workspace {
         if sandbox.worker_offline {
             let host = offline_host(sandbox);
             let text = if sandbox.state == "stopped" || sandbox.state == "error" {
-                format!("{host} is offline and holds this sandbox's disk, so it cannot start, move or be copied until it reconnects.")
+                format!("{host} is offline and holds this sandbox’s disk, so it cannot start, move or be copied until it reconnects.")
             } else {
                 format!("{host} is offline, so this sandbox cannot be reached. It comes back when the machine reconnects.")
             };
@@ -753,7 +753,7 @@ impl Workspace {
                 div()
                     .id("sb-backup-tip")
                     .flex()
-                    .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Save this sandbox's whole disk as a file on your computer; ent restore makes a new sandbox from it")).into())
+                    .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Save this sandbox’s whole disk as a file on your computer; ent restore makes a new sandbox from it")).into())
                     .child(button("sb-backup", "Download backup").icon(Icon::Download).small().on_click(move |_, _, cx| store.update(cx, |store, cx| store.open_dashboard(&path, cx))))
                     .into_any_element()
             } else {
@@ -1109,7 +1109,7 @@ impl Workspace {
                         .flex_col()
                         .gap_0p5()
                         .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Admin sandbox"))
-                        .child(parts::hint("Gives this sandbox full access to its owner's account instead of only the sandboxes it created. Claude Code inside can sign in to the dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.", &theme)),
+                        .child(parts::hint("Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.", &theme)),
                 )
                 .child(parts::switch("admin-switch", enabled, busy, &theme).on_click(cx.listener(move |this, _, _, cx| {
                     if this.sandbox_ui.admin_busy {

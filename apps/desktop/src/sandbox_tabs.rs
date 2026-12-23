@@ -201,7 +201,7 @@ impl Workspace {
                     .gap_3()
                     .child(ui::icon(Icon::Terminal, 26., theme.faint))
                     .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("The terminal opens in a window of its own"))
-                    .child(div().max_w(px(460.)).text_center().text_size(px(13.)).text_color(theme.muted).child("It runs ent ssh in your computer's terminal app, so copy, paste, scrollback and your own keyboard shortcuts work as usual."))
+                    .child(div().max_w(px(460.)).text_center().text_size(px(13.)).text_color(theme.muted).child("It runs ent ssh in your computer’s terminal app, so copy, paste, scrollback and your own keyboard shortcuts work as usual."))
                     .child(button("terminal-open", "Open terminal").icon(Icon::Terminal).primary().shortcut("secondary-t").on_click(cx.listener(move |this, _, window, cx| this.run(Command::OpenTerminal(open_id.clone()), window, cx))))
                     .child(div().w(px(420.)).pt_2().child(self.copy_block("terminal-ssh", format!("ent ssh {name}"), &copied, cx))),
             )
@@ -526,7 +526,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .id(("port-tcp-badge", i))
-                                    .tooltip(crate::transcript_items::tip("Anyone who has this address can connect, whatever the port's access"))
+                                    .tooltip(crate::transcript_items::tip("Anyone who has this address can connect, whatever the port’s access"))
                                     .flex()
                                     .items_center()
                                     .gap_1()
@@ -878,11 +878,11 @@ impl Workspace {
         if !reachable(sandbox) {
             let stopped = sandbox.state == "stopped" || sandbox.state == "error";
             let detail = if sandbox.worker_offline {
-                "Claude's memories are files inside the sandbox, so its worker has to be online and the sandbox running to read them."
+                "Claude’s memories are files inside the sandbox, so its worker has to be online and the sandbox running to read them."
             } else if stopped {
-                "Claude's memories are files inside the sandbox. Start it to read them."
+                "Claude’s memories are files inside the sandbox. Start it to read them."
             } else {
-                "Claude's memories are files inside the sandbox. They show once it is running."
+                "Claude’s memories are files inside the sandbox. They show once it is running."
             };
             return self.not_running(sandbox, Icon::Bot, "memories", detail.into(), cx);
         }
@@ -901,7 +901,7 @@ impl Workspace {
                     .child(div().text_size(px(12.5)).text_color(theme.danger).child(format!("Could not read memories: {error}")))
                     .child(div().child(button("memories-retry", "Try again").small().on_click(cx.listener(|this, _, _, cx| this.load_memories(true, cx)))))
                     .into_any_element(),
-                None => ui::grouped(&theme).p_8().items_center().text_size(px(13.)).text_color(theme.muted).child("Reading Claude's memory files…").into_any_element(),
+                None => ui::grouped(&theme).p_8().items_center().text_size(px(13.)).text_color(theme.muted).child("Reading Claude’s memory files…").into_any_element(),
             };
         };
         let query_input = self.sandbox_ui.memory_query.clone().expect("memory query");
