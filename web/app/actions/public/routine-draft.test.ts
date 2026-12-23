@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { cronProblem, customTime, draftFromRoutine, draftTriggers, emptyDraft, githubProblem, intervalProblem, pastOnceProblem } from './routine-draft.ts'
+import { advancedSummary, cronProblem, customTime, draftFromRoutine, draftTriggers, emptyDraft, githubProblem, intervalProblem, pastOnceProblem, setEachRun } from './routine-draft.ts'
 import { describeGitHub } from './routine-format.ts'
 import type { Routine } from './types.ts'
 
@@ -80,5 +80,25 @@ describe('pastOnceProblem', () => {
   it('ignores schedules that are not one-time', () => {
     let draft = { ...emptyDraft(now, 'Europe/Stockholm'), repeat: 'daily' as const, onceAt: '2020-01-01T00:00' }
     assert.equal(pastOnceProblem(draft, 'Europe/Stockholm', now), null)
+  })
+})
+
+describe('setEachRun', () => {
+  it('gives back the overlap policy it changed when the user only looked at messaging a session', () => {
+    let draft = emptyDraft(Date.parse('2026-12-23T01:00:00Z'), 'Europe/Stockholm')
+    draft.placeSandbox = 'web'
+    let before = advancedSummary(draft, 'Europe/Stockholm')
+    setEachRun(draft, 'message')
+    assert.equal(draft.policy.overlap, 'queue')
+    setEachRun(draft, 'session')
+    assert.equal(draft.policy.overlap, 'skip')
+    assert.equal(advancedSummary(draft, 'Europe/Stockholm'), before)
+  })
+  it('keeps an overlap the user chose while messaging a session', () => {
+    let draft = emptyDraft(Date.parse('2026-12-23T01:00:00Z'), 'Europe/Stockholm')
+    setEachRun(draft, 'message')
+    draft.policy.overlap = 'parallel'
+    setEachRun(draft, 'fork')
+    assert.equal(draft.policy.overlap, 'parallel')
   })
 })

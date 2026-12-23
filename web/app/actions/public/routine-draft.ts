@@ -47,6 +47,7 @@ export interface RoutineDraft {
   cwd: string
   model: string
   policy: Policy
+  overlapBeforeMessage?: Policy['overlap']
   active: boolean
 }
 
@@ -319,9 +320,14 @@ export function setEachRun(draft: RoutineDraft, choice: EachRun) {
   if (choice === 'message') {
     draft.action = 'message'
     draft.sessionSandbox = draft.sessionSandbox || sandbox
-    if (draft.policy.overlap === 'skip') draft.policy.overlap = 'queue'
+    if (draft.policy.overlap === 'skip') {
+      draft.overlapBeforeMessage = 'skip'
+      draft.policy.overlap = 'queue'
+    }
     return
   }
+  if (draft.overlapBeforeMessage && draft.policy.overlap === 'queue') draft.policy.overlap = draft.overlapBeforeMessage
+  draft.overlapBeforeMessage = undefined
   draft.action = 'start'
   draft.placeSandbox = draft.placeSandbox || sandbox
   draft.placeKind = choice === 'fork' ? 'fork' : choice === 'template' ? 'template' : 'sandbox'
