@@ -298,6 +298,7 @@ export const RoutineView = clientEntry(
     let saving = false
     let slowSave = false
     let saveError: string | null = null
+    let saveErrorFromDraft = false
     let running = false
     let slowRun = false
     let formId = `routine-form-${handle.id}`
@@ -366,12 +367,14 @@ export const RoutineView = clientEntry(
       let problem = draftProblem(draft)
       if (problem) {
         saveError = problem
+        saveErrorFromDraft = true
         handle.update()
         return
       }
       if (saving) return
       saving = true
       saveError = null
+      saveErrorFromDraft = false
       let slowTimer = setTimeout(() => {
         slowSave = true
         handle.update()
@@ -411,6 +414,7 @@ export const RoutineView = clientEntry(
       if (saving) return
       draft = draftFromRoutine(routine, ownZone())
       saveError = null
+      saveErrorFromDraft = false
       handle.update()
       keepFocusInForm()
     }
@@ -535,6 +539,7 @@ export const RoutineView = clientEntry(
       saved = JSON.stringify(draftToInput(draft, ownZone()))
       base = `/api/v1/routines/${encodeURIComponent(routine.id)}`
       saveError = null
+      saveErrorFromDraft = false
       duplicateOpen = false
       deletingHere = false
       leaving = false
@@ -651,7 +656,13 @@ export const RoutineView = clientEntry(
                     zone={ownZone()}
                     now={now}
                     zoneAction={zoneDiffers() ? { zone: handle.props.zone, busy: movingZone || dirty(), onUse: useOwnZone } : undefined}
-                    onChange={() => handle.update()}
+                    onChange={() => {
+                      if (saveErrorFromDraft) {
+                        saveError = draftProblem(draft)
+                        saveErrorFromDraft = saveError !== null
+                      }
+                      handle.update()
+                    }}
                   />
                   {routine.createdBy === 'claude' && routine.createdIn && (
                     <p class="hint">

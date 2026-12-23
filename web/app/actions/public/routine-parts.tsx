@@ -1116,8 +1116,19 @@ export function NewRoutineDialog(
   let draft = emptyDraft(Date.now(), handle.props.zone)
   let pending = false
   let error: string | null = null
+  let errorFromDraft = false
   let wasOpen = false
   let formId = `new-routine-${handle.id}`
+
+  function draftCheck() {
+    return draftProblem(draft) ?? pastOnceProblem(draft, handle.props.zone, Date.now())
+  }
+
+  function recheckDraft() {
+    if (!errorFromDraft) return
+    error = draftCheck()
+    errorFromDraft = error !== null
+  }
 
   function close() {
     if (!pending) handle.props.onClose()
@@ -1125,14 +1136,16 @@ export function NewRoutineDialog(
 
   async function submit() {
     if (pending) return
-    let problem = draftProblem(draft) ?? pastOnceProblem(draft, handle.props.zone, Date.now())
+    let problem = draftCheck()
     if (problem) {
       error = problem
+      errorFromDraft = true
       handle.update()
       return
     }
     pending = true
     error = null
+    errorFromDraft = false
     handle.update()
     try {
       let created = await api<Routine>('/api/v1/routines', { method: 'POST', body: createInput(draft, handle.props.zone) })
@@ -1154,6 +1167,7 @@ export function NewRoutineDialog(
     let { open, zone, initial } = handle.props
     if (open && !wasOpen) {
       error = null
+      errorFromDraft = false
       if (initial) draft = structuredClone(initial)
     }
     wasOpen = open
@@ -1196,7 +1210,16 @@ export function NewRoutineDialog(
             submit()
           })}
         >
-          <RoutineForm draft={draft} zone={zone} now={Date.now()} autofocus onChange={() => handle.update()} />
+          <RoutineForm
+            draft={draft}
+            zone={zone}
+            now={Date.now()}
+            autofocus
+            onChange={() => {
+              recheckDraft()
+              handle.update()
+            }}
+          />
           <ErrorText message={error} />
         </form>
       </Dialog>
