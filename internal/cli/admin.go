@@ -243,6 +243,12 @@ func statusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			visible := len(sbs)
+			if !jsonOutput && isTTY(os.Stdout) {
+				if yours, err := c.ListSandboxes(ctx); err == nil {
+					visible = len(yours)
+				}
+			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			if limited {
 				delete(out, "integrations")
@@ -274,7 +280,7 @@ func statusCmd() *cobra.Command {
 				}
 				if limited {
 					fmt.Printf("  %s token        limited permissions, so GitHub, Claude Code and ent access are not shown\n", dim("-"))
-					fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
+					fmt.Printf("  %s sandboxes    %s\n", check(true), sandboxCount(visible, len(sbs)))
 					return
 				}
 				gh := "not connected (Settings → GitHub)"
@@ -297,10 +303,17 @@ func statusCmd() *cobra.Command {
 					accessState = "on, sandboxes can create and manage their own sandboxes"
 				}
 				fmt.Printf("  %s ent access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
-				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
+				fmt.Printf("  %s sandboxes    %s\n", check(true), sandboxCount(visible, len(sbs)))
 			})
 		},
 	}
+}
+
+func sandboxCount(yours, onServer int) string {
+	if onServer > yours {
+		return fmt.Sprintf("%d %s", yours, dim(fmt.Sprintf("(%d on the whole server)", onServer)))
+	}
+	return fmt.Sprint(onServer)
 }
 
 var semverWithoutV = regexp.MustCompile(`^[0-9]+\.[0-9]+`)
