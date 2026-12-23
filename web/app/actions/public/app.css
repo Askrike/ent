@@ -2864,7 +2864,7 @@ a.tab {
   position: relative;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - var(--console-top, 250px) - 20px);
+  height: calc(100vh - var(--console-top, 250px) - 36px);
   min-height: 240px;
   border: 1px solid var(--console-border);
   border-radius: var(--radius-lg);
