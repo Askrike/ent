@@ -1142,6 +1142,13 @@ impl Store {
         }
     }
 
+    pub fn apply_run_answer(&mut self, run: Run) {
+        let known = self.routines.iter().find(|r| r.id == run.routine_id).and_then(|r| r.last_run.as_ref()).is_some_and(|last| last.id == run.id);
+        if !known {
+            self.apply_run(run);
+        }
+    }
+
     pub fn refresh_sessions(&mut self, sandbox_id: &str, cx: &mut Context<Self>) {
         self.session_refresh.insert(sandbox_id.to_string());
         if self.session_refresh_task.is_some() {
@@ -1617,12 +1624,19 @@ impl Store {
         cx.notify();
         self.act(cx, "Could not run the routine", move |c| c.post::<serde_json::Value>(&path, json!({})), move |this, value, cx| {
             this.busy.remove(&id);
+            let mut skipped = None;
             if let Ok(run) = serde_json::from_value::<Run>(value.get("run").cloned().unwrap_or(value.clone())) {
+                if run.status == "skipped" {
+                    skipped = Some(if run.reason.is_empty() { "a run is still going".to_string() } else { run.reason.clone() });
+                }
                 if !run.id.is_empty() {
-                    this.apply_run(run);
+                    this.apply_run_answer(run);
                 }
             }
-            this.toast("Routine started", None, false, cx);
+            match skipped {
+                Some(reason) => this.toast(format!("Skipped: {reason}"), None, false, cx),
+                None => this.toast("Routine started", None, false, cx),
+            }
             this.changed(cx);
         });
     }

@@ -602,14 +602,11 @@ impl Workspace {
                     Ok(run) => {
                         let skipped = run.status == "skipped";
                         let reason = if run.reason.is_empty() { "a run is still going".to_string() } else { run.reason.clone() };
-                        if this.routine_ui.id == run.routine_id {
-                            this.routine_ui.runs.retain(|r| r.id != run.id);
+                        if this.routine_ui.id == run.routine_id && !this.routine_ui.runs.iter().any(|r| r.id == run.id) {
                             this.routine_ui.runs.insert(0, run.clone());
                         }
                         this.store.update(cx, |store, cx| {
-                            if let Some(routine) = store.routines.iter_mut().find(|r| r.id == run.routine_id) {
-                                routine.last_run = Some(run.clone());
-                            }
+                            store.apply_run_answer(run.clone());
                             if skipped {
                                 store.toast(format!("Skipped: {reason}"), None, false, cx);
                             } else {
@@ -737,7 +734,7 @@ impl Workspace {
                     )
                     .child(div().truncate().text_size(px(12.)).text_color(theme.muted).child(sub)),
             )
-            .child(div().flex_none().w(px(170.)).flex().flex_col().items_end().gap_1().text_size(px(12.)).child(next_run(routine, zone, theme)).child(last_run(routine, theme)))
+            .child(div().flex_none().w(px(170.)).flex().flex_col().items_end().gap_1().text_size(px(12.)).child(next_run(routine, zone, theme)).when(!(reminder && routine.last_run.is_none()), |d| d.child(last_run(routine, theme))))
             .child(
                 div()
                     .flex_none()
