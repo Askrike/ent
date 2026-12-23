@@ -18,18 +18,30 @@ function openMemory(event: MouseEvent) {
   event.preventDefault()
   let target = document.getElementById(link.getAttribute('href')!.slice(1))
   if (!(target instanceof HTMLDetailsElement)) return
-  target.open = true
+  if (!target.open) target.querySelector('summary')?.click()
   target.scrollIntoView({ block: 'start', behavior: 'smooth' })
   target.querySelector('summary')?.focus({ preventScroll: true })
 }
 
 function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemory[]; now: number; onDelete: (memory: ClaudeMemory) => void }>) {
+  let bodyShown = false
+  function showBody() {
+    if (bodyShown) return
+    bodyShown = true
+    handle.update()
+  }
   return () => {
     let { memory, siblings, now } = handle.props
     let instruction = isInstruction(memory)
     return (
-      <details class="memory-item" id={memoryAnchor(memory.path)}>
-        <summary>
+      <details
+        class="memory-item"
+        id={memoryAnchor(memory.path)}
+        mix={on('toggle', (event) => {
+          if (event.currentTarget.open) showBody()
+        })}
+      >
+        <summary mix={[on('click', showBody), on('pointerenter', showBody), on('focus', showBody)]}>
           <Icon name={instruction ? 'file' : 'bot'} size={14} />
           <span class="memory-heading">
             <span class="memory-title">
@@ -46,7 +58,7 @@ function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemor
           {memory.scope === 'policy' && (
             <p class="hint">ent writes this file when the sandbox starts, so changes to it do not last. Put your own instructions in ~/.claude/CLAUDE.md instead.</p>
           )}
-          {memory.content.trim() ? (
+          {!bodyShown ? null : memory.content.trim() ? (
             <div class="md">
               <Markdown blocks={parseMarkdown(linkMemories(memory, siblings))} />
             </div>
