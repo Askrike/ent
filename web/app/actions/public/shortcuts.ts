@@ -18,9 +18,19 @@ function editsText(target: EventTarget | null) {
   return target instanceof HTMLElement && target.isContentEditable
 }
 
+export function optionWritesInto(target: EventTarget | null) {
+  return applePlatform() && editsText(target)
+}
+
+export function optionKeyWrites(key: string, code: string) {
+  if (key === 'Dead') return true
+  if (!/^[^\p{C}\s]$/u.test(key) || /^[a-z0-9]$/i.test(key)) return false
+  let quickSwitchKey = [quickSwitchShortcut, quickSwitchUpShortcut, quickSearchShortcut].some((shortcut) => shortcut.code === code)
+  return !(quickSwitchKey && /^\p{S}$/u.test(key))
+}
+
 export function optionTypesCharacter(event: KeyboardEvent) {
-  if (!event.altKey || !applePlatform() || !editsText(event.target)) return false
-  return /^[\x21-\x7e]$/.test(event.key) && !/^[a-z0-9]$/i.test(event.key)
+  return event.altKey && optionWritesInto(event.target) && optionKeyWrites(event.key, event.code)
 }
 
 export function matchesAltShortcut(event: KeyboardEvent, shortcut: Shortcut) {

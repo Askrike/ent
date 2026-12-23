@@ -399,7 +399,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           }
           return
         }
-        if (insideKeyboardCapture(event.target) || optionTypesCharacter(event)) return
+        if (insideKeyboardCapture(event.target) || (optionTypesCharacter(event) && !dialog?.contains(event.target as Node))) return
         if (matchesCommandShortcut(event, sessionSwitcherShortcut)) {
           event.preventDefault()
           if (!paletteOpen && otherDialogOpen(dialog)) return

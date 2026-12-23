@@ -7,7 +7,7 @@ import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachme
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { arrivedByHistory } from './reading-position.ts'
-import { altShortcutLabel, optionTypesCharacter, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
+import { altShortcutLabel, optionTypesCharacter, optionWritesInto, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
@@ -300,7 +300,7 @@ export function NewSessionComposer(
       'keydown',
       (event) => {
         if (event.key === 'Alt') {
-          if (ownsKeyboard()) setShowShortcuts(true)
+          if (ownsKeyboard() && !optionWritesInto(document.activeElement)) setShowShortcuts(true)
           return
         }
         setShowShortcuts(false)
