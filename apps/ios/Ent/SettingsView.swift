@@ -104,7 +104,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Sandboxes")
                     } footer: {
-                        Text("New sessions start with the default model. You can pick another when starting a session, and change the session's model from inside it. Environment variables reach every sandbox you own within seconds.")
+                        Text("New sessions start with the default model. You can pick another when starting a session, and change the session’s model from inside it. Environment variables reach every sandbox you own within seconds.")
                     }
                 }
                 if shows(SettingsSearch.notifications) {

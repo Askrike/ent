@@ -100,7 +100,7 @@ extension Sandbox {
     public var offlineNote: String? {
         guard workerOffline else { return nil }
         if state == .stopped || state == .error {
-            return "The machine this sandbox runs on is offline and holds this sandbox's disk, so it cannot start, move or be copied until it reconnects."
+            return "The machine this sandbox runs on is offline and holds this sandbox’s disk, so it cannot start, move or be copied until it reconnects."
         }
         return "The machine this sandbox runs on is offline, so this sandbox cannot be reached. It comes back when the machine reconnects."
     }

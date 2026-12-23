@@ -522,8 +522,8 @@ enum SandboxPrompt: Identifiable {
     var message: String {
         switch self {
         case .rename: "Sessions and previews keep working under the new name."
-        case .fork: "Copies this sandbox's disk into a new sandbox. The name is optional: lowercase letters, digits and dashes, up to 40 characters."
-        case .template: "Saves this sandbox's disk so new sandboxes can start from it."
+        case .fork: "Copies this sandbox’s disk into a new sandbox. The name is optional: lowercase letters, digits and dashes, up to 40 characters."
+        case .template: "Saves this sandbox’s disk so new sandboxes can start from it."
         }
     }
 

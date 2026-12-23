@@ -18,7 +18,7 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
         ModelChoice(value: "claude-haiku-5-5", label: "Haiku 5.5")
     ]
 
-    public static let accountDefault = ModelChoice(value: "", label: "Claude's default")
+    public static let accountDefault = ModelChoice(value: "", label: "Claude’s default")
 
     static let families = ["fable", "opus", "sonnet", "haiku"]
 

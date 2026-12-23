@@ -88,7 +88,7 @@ import Testing
         #expect(ModelChoice.choice("opusx") == "opusx")
         #expect(ModelChoice.label("claude-opus-5-5") == "Opus 5.5")
         #expect(ModelChoice.label("opus") == "Opus 5.5")
-        #expect(ModelChoice.label("") == "Claude's default")
+        #expect(ModelChoice.label("") == "Claude’s default")
         #expect(ModelChoice.subagentLabel("claude-haiku-5-5") == "Haiku 5.5 subagents")
     }
 
