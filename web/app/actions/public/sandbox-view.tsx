@@ -87,7 +87,11 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
 
   handle.queueTask(() => {
     revealSelectedTab(tabList)
-    if (sandbox.state === 'running' && sandbox.access !== 'view') whenIdle(() => prefetchConsole('terminal'), handle.signal)
+    if (sandbox.state === 'running')
+      whenIdle(() => {
+        if (sandbox.access !== 'view') prefetchConsole('terminal')
+        prefetchConsole('desktop')
+      }, handle.signal)
     now = Date.now()
     every(15_000, handle.signal, () => {
       now = Date.now()
