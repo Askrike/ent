@@ -1076,6 +1076,10 @@ func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveUnhostPort(w, r, rec)
+}
+
+func (s *Server) serveUnhostPort(w http.ResponseWriter, r *http.Request, rec store.SandboxRecord) {
 	port, _ := strconv.Atoi(r.PathValue("port"))
 	if err := s.store.DeletePort(r.Context(), rec.ID, port); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

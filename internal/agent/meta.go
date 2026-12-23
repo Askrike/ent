@@ -66,6 +66,10 @@ func Expose(req api.HostPortRequest) (api.Port, error) {
 	return p, err
 }
 
+func Unexpose(port int) error {
+	return metadata.Request(http.MethodDelete, "/v1/ports/"+strconv.Itoa(port), nil, nil)
+}
+
 func ShareFile(path string) (api.FileLink, error) {
 	var link api.FileLink
 	err := metadata.Request(http.MethodPost, "/v1/files", api.FileLinkRequest{Path: path}, &link)

@@ -446,6 +446,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/github-user-token", s.meta(s.handleMetaGitHubUserToken))
 	mux.HandleFunc("GET /api/v1/meta/self", s.meta(s.handleMetaSelf))
 	mux.HandleFunc("POST /api/v1/meta/ports", s.meta(s.handleMetaHostPort))
+	mux.HandleFunc("DELETE /api/v1/meta/ports/{port}", s.meta(s.handleMetaUnhostPort))
 	mux.HandleFunc("POST /api/v1/meta/files", s.meta(s.handleMetaFileLink))
 	mux.HandleFunc("POST /api/v1/meta/login-requests", s.meta(s.handleMetaCreateLoginRequest))
 	mux.HandleFunc("GET /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaWaitLoginRequest))

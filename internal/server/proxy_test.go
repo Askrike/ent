@@ -263,3 +263,30 @@ func TestARefusedPreviewLinkSaysWhetherItExpiredOrWasReplaced(t *testing.T) {
 		t.Fatalf("replaced link: %q", title)
 	}
 }
+
+func TestSandboxStopsSharingItsOwnPortThroughMetadata(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node")
+	other := runningSandbox(t, s, alice, "node")
+
+	link := hostPrivatePort(t, s, token, sb.ID, 8000)
+	otherLink := hostPrivatePort(t, s, token, other.ID, 8000)
+
+	req := httptest.NewRequest("DELETE", "/api/v1/meta/ports/8000", nil)
+	req.Header.Set("Authorization", "Bearer nodetoken")
+	req.Header.Set(api.HeaderSandbox, sb.ID)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("stop sharing from the sandbox: %d %s", rec.Code, rec.Body)
+	}
+	if got := openPreview(t, s, link).Code; got != http.StatusNotFound {
+		t.Fatalf("signed link after the sandbox stopped sharing: got %d, want 404", got)
+	}
+	if got := openPreview(t, s, otherLink).Code; got != http.StatusFound {
+		t.Fatalf("another sandbox's link must keep working: got %d", got)
+	}
+}

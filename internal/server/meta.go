@@ -38,6 +38,7 @@ const cleanRefusal = "this is a clean sandbox: it gets none of its owner's crede
 var cleanMetaRoutes = map[string]bool{
 	"GET /api/v1/meta/self":                  true,
 	"POST /api/v1/meta/ports":                true,
+	"DELETE /api/v1/meta/ports/{port}":       true,
 	"POST /api/v1/meta/files":                true,
 	"POST /api/v1/meta/hooks":                true,
 	"POST /api/v1/meta/routines/schedule":    true,
@@ -84,4 +85,8 @@ func (s *Server) handleMetaSelf(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMetaHostPort(w http.ResponseWriter, r *http.Request) {
 	s.serveHostPort(w, r, metaSandbox(r))
+}
+
+func (s *Server) handleMetaUnhostPort(w http.ResponseWriter, r *http.Request) {
+	s.serveUnhostPort(w, r, metaSandbox(r))
 }

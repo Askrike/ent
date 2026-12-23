@@ -241,13 +241,15 @@ func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct
 }
 
 const exposeUsage = `usage: expose <port> [--public] [--tcp]
+       expose <port> --stop
 
 Prints an HTTPS link to a port of this sandbox. Without --public the link is private: it carries a signed token that works for 7 days. With --public the plain URL opens for anyone, no sign-in needed.
-A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working. Stop sharing in the dashboard's Ports tab.
+A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working.
+With --stop the port is no longer shared: every link and address to it stops working at once, and the server on it keeps running. The dashboard's Ports tab does the same.
 With --tcp it prints a public host:port address instead, for anything that does not speak HTTP: game servers such as Minecraft, databases, SSH. Raw TCP carries no token, so anyone who has the address can connect; protect the service itself (a whitelist, a password). Running expose again keeps the same address.`
 
 func expose(args []string) {
-	public, tcp := false, false
+	public, tcp, stop := false, false, false
 	port := 0
 	for _, a := range args {
 		if a == "-h" || a == "--help" || a == "help" {
@@ -262,6 +264,10 @@ func expose(args []string) {
 			tcp = true
 			continue
 		}
+		if a == "--stop" {
+			stop = true
+			continue
+		}
 		if n, err := strconv.Atoi(a); err == nil {
 			port = n
 		}
@@ -269,6 +275,14 @@ func expose(args []string) {
 	if port == 0 {
 		fmt.Fprintln(os.Stderr, exposeUsage)
 		os.Exit(2)
+	}
+	if stop {
+		if err := agent.Unexpose(port); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Port %d is no longer shared: its links stop working now. The server on it keeps running.\n", port)
+		return
 	}
 	p, err := agent.Expose(api.HostPortRequest{Port: port, Public: public, TCP: tcp})
 	if err != nil {

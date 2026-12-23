@@ -9,7 +9,8 @@ with HTTPS and WebSockets handled by the control plane. Nothing is reachable unt
 ## Sharing a port
 
 - In the sandbox: `expose <port>` (private) or `expose <port> --public`. It prints the URL. Running it again for the same port switches private and public and prints a fresh link.
-- The Ports tab ($ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and is the only place to stop sharing besides `ent unhost` on the CLI.
+- `expose <port> --stop` stops sharing the port: every link and TCP address to it stops working at once, and the server keeps running. Do it when the user asks to stop sharing, instead of sending them to the dashboard.
+- The Ports tab ($ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and can stop sharing too, as can `ent unhost` on the user's computer.
 - From the user's computer: `ent host <sandbox> <port> [--public]`, or `ent forward <sandbox> <port>` to reach it on their own `localhost` without publishing anything.
 - A `http://localhost:<port>/path` link in a session transcript opens that port and path through a private preview when the user clicks it in the dashboard.
 - Chrome inside the sandbox reaches `http://localhost:<port>` directly.
