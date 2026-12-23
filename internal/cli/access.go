@@ -156,6 +156,9 @@ func sshCmd() *cobra.Command {
 			if len(args) > 1 {
 				ex.Shell = strings.Join(args[1:], " ")
 			}
+			if err := waitWhileBooting(cmd.Context(), c, args[0]); err != nil {
+				return err
+			}
 			return exitWith(runRemote(cmd.Context(), c, args[0], ex, true))
 		},
 	}
@@ -221,6 +224,9 @@ func execCmd() *cobra.Command {
 			if root {
 				ex.User = "root"
 			}
+			if err := waitWhileBooting(cmd.Context(), c, args[0]); err != nil {
+				return err
+			}
 			return exitWith(runRemote(cmd.Context(), c, args[0], ex, tty))
 		},
 	}
@@ -229,6 +235,29 @@ func execCmd() *cobra.Command {
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "allocate a terminal")
 	cmd.Flags().BoolVar(&root, "root", false, "run as root")
 	return cmd
+}
+
+func booting(state api.SandboxState) bool {
+	return state == api.SandboxPending || state == api.SandboxCreating || state == api.SandboxStarting
+}
+
+func waitWhileBooting(ctx context.Context, c *client.Client, sandbox string) error {
+	sb, err := c.GetSandbox(ctx, sandbox)
+	if err != nil || !booting(sb.State) {
+		return nil
+	}
+	info("waiting for %s to finish starting…", bold(sb.Name))
+	for booting(sb.State) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+		if sb, err = c.GetSandbox(ctx, sb.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func shellQuote(v string) string {
