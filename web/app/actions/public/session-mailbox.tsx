@@ -523,8 +523,15 @@ export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: st
     let mine = routines.filter((routine) => belongsTo(routine, claudeId, sandboxId))
     if (mine.length === 0) return null
     let reminders = mine.filter(isReminder)
-    let recurring = mine.filter((routine) => !isReminder(routine))
-    let summary = [recurring.length > 0 && countWords(recurring.length, 'routine'), reminders.length > 0 && countWords(reminders.length, 'reminder')].filter(Boolean).join(' · ')
+    let suggested = mine.filter((routine) => !isReminder(routine) && routine.status === 'suggested')
+    let recurring = mine.filter((routine) => !isReminder(routine) && routine.status !== 'suggested')
+    let summary = [
+      recurring.length > 0 && countWords(recurring.length, 'routine'),
+      reminders.length > 0 && countWords(reminders.length, 'reminder'),
+      suggested.length > 0 && countWords(suggested.length, 'suggestion'),
+    ]
+      .filter(Boolean)
+      .join(' · ')
     let zone = userZone(handle.props.zone)
     return (
       <details class="more-menu session-routines" mix={ref((node) => (details = node as HTMLDetailsElement))}>
