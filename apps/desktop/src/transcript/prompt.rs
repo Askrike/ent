@@ -36,6 +36,10 @@ impl BannerState {
         self.loaded
     }
 
+    pub fn answered(&self) -> bool {
+        self.answered.is_some()
+    }
+
     pub fn new(cx: &mut Context<SessionView>) -> Self {
         let typed = cx.new(|cx| TextInput::new(cx, "Type your answer…"));
         let subscription = cx.subscribe(&typed, |this: &mut SessionView, _, event: &InputEvent, cx| match event {

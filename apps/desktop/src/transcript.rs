@@ -1533,8 +1533,9 @@ impl SessionView {
         let problem = delivery_problem(&message);
         let claude_running = self.last_session.as_ref().is_some_and(|s| s.running);
         let send_now = pending && !message.interrupts() && !held && claude_running && !self.asking_before_start();
-        let asking = self.claude_asks();
-        let detail = queue_detail(&message, self.asking_before_start(), asking);
+        let answered = self.banner.answered();
+        let asking = self.claude_asks() && !answered;
+        let detail = queue_detail(&message, self.asking_before_start(), asking, answered);
         let send_now_label = send_now_label(&message, asking);
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
         let icon: AnyElement = if message.status == "delivering" || busy {
@@ -1581,7 +1582,7 @@ impl SessionView {
     }
 
     fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let hint = format!("Not sent · {}", message_state_text(&message, false, false));
+        let hint = format!("Not sent · {}", message_state_text(&message, false, false, false));
         let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
         let (edit_id, edit_text) = (message.id.clone(), message.text.clone());
         div()
@@ -1785,11 +1786,13 @@ fn send_now_label(message: &api::QueuedMessage, asking: bool) -> &'static str {
     }
 }
 
-fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool, asking: bool) -> String {
+fn message_state_text(message: &api::QueuedMessage, asking_before_start: bool, asking: bool, answered: bool) -> String {
     let detail = message.state_detail.trim();
+    let waits_on_a_dialog = detail == "Claude is waiting for permission" || detail == "Claude is waiting for an answer";
     match message.status.as_str() {
         "pending" if asking_before_start => WAITING_FOR_YOUR_ANSWER.into(),
-        "pending" if asking && (detail == "Claude is waiting for permission" || detail == "Claude is waiting for an answer") => WAITING_FOR_YOUR_ANSWER.into(),
+        "pending" if answered && waits_on_a_dialog => "Sends when Claude finishes".into(),
+        "pending" if asking && waits_on_a_dialog => WAITING_FOR_YOUR_ANSWER.into(),
         "pending" if detail == "Claude is waiting for an answer" => WAITING_FOR_YOUR_ANSWER.into(),
         "expired" => "Not delivered within 24 hours".into(),
         "failed" if message.error.is_empty() => "Could not be delivered".into(),
@@ -1809,7 +1812,7 @@ fn with_edited_text(draft: &str, text: &str) -> String {
     if draft.trim().is_empty() { text.to_string() } else { format!("{}\n\n{text}", draft.trim_end()) }
 }
 
-fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool, asking: bool) -> String {
+fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool, asking: bool, answered: bool) -> String {
     let source = match message.source.as_str() {
         "dashboard" => "dashboard",
         "api" => "API",
@@ -1820,7 +1823,7 @@ fn queue_detail(message: &api::QueuedMessage, asking_before_start: bool, asking:
     };
     let source = if !source.is_empty() && message.kind == "person" { format!(" · {source}") } else { String::new() };
     let ago = crate::time::ago_phrase(&message.created_at);
-    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message, asking_before_start, asking)].into_iter().filter(|p| !p.is_empty()).collect();
+    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message, asking_before_start, asking, answered)].into_iter().filter(|p| !p.is_empty()).collect();
     parts.join(" · ")
 }
 
@@ -1952,12 +1955,13 @@ mod tests {
     fn up_next_calls_a_question_claude_has_not_written_yet_a_question() {
         let mut held = queued("ship it", "2026-12-23T02:00:00Z");
         held.state_detail = "Claude is waiting for permission".into();
-        assert_eq!(message_state_text(&held, false, false), "Claude is waiting for permission");
-        assert_eq!(message_state_text(&held, false, true), WAITING_FOR_YOUR_ANSWER);
+        assert_eq!(message_state_text(&held, false, false, false), "Claude is waiting for permission");
+        assert_eq!(message_state_text(&held, false, true, false), WAITING_FOR_YOUR_ANSWER);
+        assert_eq!(message_state_text(&held, false, false, true), "Sends when Claude finishes");
         assert_eq!(send_now_label(&held, false), "Interrupt and send");
         assert_eq!(send_now_label(&held, true), "Send instead of answering");
         held.state_detail = "Claude is waiting for an answer".into();
-        assert_eq!(message_state_text(&held, false, false), WAITING_FOR_YOUR_ANSWER);
+        assert_eq!(message_state_text(&held, false, false, false), WAITING_FOR_YOUR_ANSWER);
         held.state_detail = PAUSED_DETAIL.into();
         assert_eq!(send_now_label(&held, false), "Send now");
         let ask = api::SessionPrompt { title: "Ask · Which one?".into(), question: "Which one?".into(), options: vec![Default::default()], ..Default::default() };
