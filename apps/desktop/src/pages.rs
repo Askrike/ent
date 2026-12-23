@@ -404,21 +404,33 @@ impl Workspace {
                 let source = sandboxes.iter().find(|(name, _)| *name == template.source_name).map(|(_, id)| id.clone());
                 let name = template.name.clone();
                 let doomed = template.clone();
-                let mut meta = div().flex().items_center().gap_1p5().text_size(px(12.)).text_color(theme.faint).min_w_0().child(version.clone());
+                let mut parts: Vec<AnyElement> = vec![div().child(version.clone()).into_any_element()];
                 if sized {
-                    meta = meta.child("·").child(if template.size.is_empty() { "Custom".to_string() } else { crate::new_sandbox::capitalize(&template.size) }).child("·").child(crate::parts::size_summary(template.cpus, template.memory_mb, template.disk_gb));
+                    parts.push(div().child(if template.size.is_empty() { "Custom".to_string() } else { crate::new_sandbox::capitalize(&template.size) }).into_any_element());
+                    parts.push(div().child(crate::parts::size_summary(template.cpus, template.memory_mb, template.disk_gb)).into_any_element());
                 }
                 if !template.source_name.is_empty() {
-                    meta = meta.child("·").child("from").child(match source {
+                    let from = match source {
                         Some(id) => div().id(("template-source", i)).text_color(theme.link).cursor_pointer().child(template.source_name.clone()).on_click(cx.listener(move |this, _, window, cx| this.navigate(Route::Sandbox(id.clone()), window, cx))).into_any_element(),
                         None => div().child(template.source_name.clone()).into_any_element(),
-                    });
+                    };
+                    parts.push(div().flex().gap_1().child("from").child(from).into_any_element());
                 }
                 if !template.node_name.is_empty() {
-                    meta = meta.child("·").child(div().truncate().child(template.node_name.clone()));
+                    parts.push(div().child(template.node_name.clone()).into_any_element());
                 }
                 let updated = crate::parts::format_date(&template.updated_at, &zone);
-                meta = meta.child("·").child(div().id(("template-updated", i)).child(format!("updated {}", crate::parts::time_ago(&template.updated_at))).tooltip(move |_, cx| cx.new(|_| crate::parts::TipText(updated.clone().into())).into()));
+                parts.push(div().id(("template-updated", i)).child(format!("updated {}", crate::parts::time_ago(&template.updated_at))).tooltip(move |_, cx| cx.new(|_| crate::parts::TipText(updated.clone().into())).into()).into_any_element());
+                let meta = div().min_w_0().overflow_hidden().child(
+                    div()
+                        .ml(px(-META_DOT_WIDTH))
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .text_size(px(12.))
+                        .text_color(theme.faint)
+                        .children(parts.into_iter().map(|part| div().flex().items_center().child(div().w(px(META_DOT_WIDTH)).flex().justify_center().child("·")).child(part))),
+                );
                 let state: Option<(String, gpui::Hsla)> = match template.state.as_str() {
                     "saving" => Some((if template.version > 0 { format!("Saving v{}", template.version + 1) } else { "Saving".into() }, theme.link)),
                     "failed" => Some(("Failed".into(), theme.danger)),
@@ -601,3 +613,5 @@ fn usage_bar(label: String, fraction: f64, detail: String, theme: &Theme) -> imp
 }
 
 pub const WORKER_OFFLINE_TIP: &str = "Its worker is offline";
+
+const META_DOT_WIDTH: f32 = 15.;
