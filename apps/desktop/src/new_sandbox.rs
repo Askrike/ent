@@ -172,6 +172,15 @@ pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64, smallest_di
     ))
 }
 
+pub fn member_no_room(smaller_fits: bool, running: bool) -> &'static str {
+    match (smaller_fits, running) {
+        (true, true) => "There’s no room for a sandbox this size right now. Stop a sandbox you aren’t using, pick a smaller size, or try again in a few minutes.",
+        (true, false) => "There’s no room for a sandbox this size right now. Pick a smaller size, or try again in a few minutes.",
+        (false, true) => "There’s no room for a new sandbox right now, whatever its size. Stop a sandbox you aren’t using, or try again in a few minutes.",
+        (false, false) => "There’s no room for a new sandbox right now. Try again in a few minutes.",
+    }
+}
+
 fn server_default_size(sizes: &[Size]) -> String {
     if let Some(marked) = sizes.iter().find(|s| s.default) {
         return marked.name.clone();
@@ -310,6 +319,7 @@ pub struct NewSandboxDialog {
     sizes: Vec<Size>,
     workers: Vec<Worker>,
     room: Option<Need>,
+    member: Option<bool>,
     github_installed: bool,
     templates: Option<Vec<Template>>,
     from: String,
@@ -342,10 +352,11 @@ impl NewSandboxDialog {
     }
 
     pub fn new(store: Entity<Store>, initial_from: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (sizes, room, github_installed, templates, custom_allowed) = {
+        let (sizes, room, member, github_installed, templates, custom_allowed) = {
             let s = store.read(cx);
             let templates = s.templates_loaded.then(|| usable_templates(&s.templates));
-            (s.sizes.clone(), quota_room(s.me.as_ref(), &s.sandboxes), s.integrations.as_ref().is_some_and(|i| i.github.installed), templates, !s.fixed_sizes)
+            let member = s.me.as_ref().filter(|me| !me.admin).map(|_| s.sandboxes.iter().any(|sb| sb.state == "running" || sb.state == "starting"));
+            (s.sizes.clone(), quota_room(s.me.as_ref(), &s.sandboxes), member, s.integrations.as_ref().is_some_and(|i| i.github.installed), templates, !s.fixed_sizes)
         };
         let name = cx.new(|cx| TextInput::new(cx, "optional, like mossy-oak"));
         let cpus = cx.new(|cx| TextInput::new(cx, "1"));
@@ -362,6 +373,7 @@ impl NewSandboxDialog {
             sizes,
             workers: Vec::new(),
             room,
+            member,
             github_installed,
             templates,
             custom_allowed,
@@ -579,11 +591,22 @@ impl NewSandboxDialog {
             }
         }
         let chosen = self.chosen_size(cx);
-        quota_problem(chosen, self.room).or_else(|| fit_advice(chosen.memory_mb, &self.target_workers(), chosen.disk_gb, self.chosen_template().map(|t| t.disk_gb as f64).unwrap_or(MIN_DISK_GB)))
+        if let Some(quota) = quota_problem(chosen, self.room) {
+            return Some(quota);
+        }
+        let advice = fit_advice(chosen.memory_mb, &self.target_workers(), chosen.disk_gb, self.chosen_template().map(|t| t.disk_gb as f64).unwrap_or(MIN_DISK_GB))?;
+        let Some(running) = self.member else { return Some(advice) };
+        let smaller_fits = self.sizes.iter().any(|option| (option.memory_mb as f64) < chosen.memory_mb && self.unfit_problem(Need::of(option)).is_none());
+        Some(member_no_room(smaller_fits, running).into())
     }
 
     fn unfit_problem(&self, size: Need) -> Option<String> {
-        quota_problem(size, self.room).or_else(|| fit_problem(size.memory_mb, &self.target_workers(), size.disk_gb))
+        quota_problem(size, self.room).or_else(|| self.room_problem(size.memory_mb, size.disk_gb))
+    }
+
+    fn room_problem(&self, memory_mb: f64, disk_gb: f64) -> Option<String> {
+        let problem = fit_problem(memory_mb, &self.target_workers(), disk_gb)?;
+        Some(if self.member.is_some() { "No room right now".into() } else { problem })
     }
 
     fn pick_size(&mut self, name: String, cx: &mut Context<Self>) {
@@ -923,7 +946,7 @@ impl NewSandboxDialog {
             );
         }
         if self.custom_allowed {
-            let custom_unfit = quota_problem(MINIMUM, self.room).or_else(|| smallest_size_problem(&self.target_workers()));
+            let custom_unfit = quota_problem(MINIMUM, self.room).or_else(|| self.room_problem(MIN_MEMORY_MB, MIN_DISK_GB));
             let custom_hint = custom_unfit.clone().unwrap_or_else(|| "From 1 vCPU, 1 GB memory and 20 GB disk".into());
             cards = cards.child(
                 self.size_card(self.sizes.len(), "Custom".into(), vec!["Pick vCPU, memory and disk".into()], custom_hint, custom_unfit.is_some(), self.size == CUSTOM, &theme)
@@ -1298,6 +1321,8 @@ mod tests {
         );
         let roomy = worker(2699, 52);
         assert_eq!(smallest_size_problem(&[&roomy]), None);
+        assert!(member_no_room(true, true).contains("Stop a sandbox you aren’t using, pick a smaller size"));
+        assert_eq!(member_no_room(false, false), "There’s no room for a new sandbox right now. Try again in a few minutes.");
     }
 
     #[test]
