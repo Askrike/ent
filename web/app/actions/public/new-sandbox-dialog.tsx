@@ -12,6 +12,7 @@ import {
   freeMemoryMB,
   groupPrefix,
   minimumSize,
+  smallestSizeProblem,
   maximumCpus,
   newSandboxCommand,
   preferredSize,
@@ -337,6 +338,7 @@ export function NewSandboxDialog(
     let groups = workerGroups(workers)
     let targets = targetWorkers()
     let problem = sizeProblem()
+    let customUnfit = quotaProblem(minimumSize, handle.props.room) ?? smallestSizeProblem(targets)
     let template = chosenTemplate()
     let offersWorkerChoice = Boolean(template) || groups.length > 1 || schedulable.length > 1
 
@@ -555,7 +557,7 @@ export function NewSandboxDialog(
                       Pick vCPU, memory and disk
                     </span>
                   </span>
-                  <span class="hint">From 1 vCPU, 1 GB memory and 20 GB disk</span>
+                  {customUnfit ? <span class="hint warn-text">{customUnfit}</span> : <span class="hint">From 1 vCPU, 1 GB memory and 20 GB disk</span>}
                 </button>
               )}
             </div>

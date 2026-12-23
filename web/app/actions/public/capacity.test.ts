@@ -16,6 +16,7 @@ import {
   newSandboxCommand,
   overcommit,
   preferredSize,
+  smallestSizeProblem,
   quotaProblem,
   quotaRoom,
 } from './capacity.ts'
@@ -49,7 +50,8 @@ describe('formatFreeMemory', () => {
 
 describe('fitAdvice', () => {
   it('says what is missing and what to do about it', () => {
-    assert.equal(fitAdvice(4096, [worker(32052, 30700)]), 'No worker has 4 GB of memory free right now (0.3 GB at most). Stop a sandbox you are not using to make room.')
+    assert.equal(fitAdvice(4096, [worker(32052, 29696)]), 'No worker has 4 GB of memory free right now (1.3 GB at most). Stop a sandbox you are not using to make room.')
+    assert.equal(fitAdvice(4096, [worker(32052, 30700)]), 'No sandbox fits right now, of any size (0.3 GB memory free at most). Stop a sandbox you are not using to make room.')
     assert.equal(fitAdvice(4096, [worker(32768, 0)]), null)
   })
 })
@@ -231,12 +233,21 @@ describe('disk room', () => {
     assert.equal(freeDiskGB(worker(32768, 0)), Infinity)
   })
 
+  it('says plainly when not even the smallest custom size fits, naming memory and disk', () => {
+    let night = { info: { memoryMB: 32088, reservedDiskGB: 5 } as never, allocMemoryMB: 24576, reservedMemoryMB: 4813, stats: { diskFreeGB: 52 } as never, diskGrowthMB: 92939 }
+    assert.equal(smallestSizeProblem([night]), 'Needs 20 GB disk, 3 GB free')
+    assert.equal(fitAdvice(4096, [night], 30), 'No sandbox fits right now, of any size (2.6 GB memory and 3 GB disk free at most). Stop a sandbox you are not using or delete one you no longer need to make room.')
+    assert.equal(smallestSizeProblem([{ ...night, diskGrowthMB: 0 }]), null)
+  })
+
   it('flags a size whose disk does not fit although its memory does', () => {
     assert.equal(fitProblem(4096, [full], 30), 'Needs 30 GB disk, 11 GB free')
     assert.equal(fitProblem(4096, [full], 10), null)
     assert.equal(fitProblem(4096, [full, roomy], 30), null)
-    assert.equal(fitAdvice(4096, [full], 30), "There isn't 30 GB of disk free right now (11 GB at most). Stop a sandbox you are not using or delete one you no longer need to make room.")
-    assert.equal(fitAdvice(4096, [{ ...roomy, stats: { diskFreeGB: 20 } as never }], 30), "There isn't 30 GB of disk free right now (15 GB at most). Delete a sandbox you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [full], 30), 'No sandbox fits right now, of any size (14.6 GB memory and 11 GB disk free at most). Stop a sandbox you are not using or delete one you no longer need to make room.')
+    assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 70000 }], 30), "There isn't 30 GB of disk free right now (21 GB at most). Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [{ ...roomy, stats: { diskFreeGB: 20 } as never }], 30), 'No sandbox fits right now, of any size (14.6 GB memory and 15 GB disk free at most). Delete a sandbox you no longer need to make room.')
+    assert.equal(fitAdvice(4096, [{ ...roomy, stats: { diskFreeGB: 30 } as never }], 30), "There isn't 30 GB of disk free right now (25 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
     assert.deepEqual(fittingCustomSize([{ ...full, diskGrowthMB: 60000 }], null, { cpus: 4, memoryMB: 8192, diskGB: 50 }), { cpus: 4, memoryMB: 8192, diskGB: 31 })
     assert.deepEqual(fittingCustomSize([full], null, { cpus: 2, memoryMB: 4096, diskGB: 30 }).diskGB, 20)
     assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room.")
