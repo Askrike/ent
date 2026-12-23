@@ -155,14 +155,14 @@ fn nothing_fits_advice(workers: &[&Worker]) -> String {
     )
 }
 
-pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64) -> Option<String> {
+pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64, smallest_disk_gb: f64) -> Option<String> {
     fit_problem(memory_mb, workers, disk_gb)?;
     if smallest_size_problem(workers).is_some() {
         return Some(nothing_fits_advice(workers));
     }
     if let Some(short) = disk_short_on(memory_mb, disk_gb, workers) {
         let most = most_free_disk_gb(&short);
-        let next = if most >= MIN_DISK_GB { "Pick a smaller disk, or " } else { "" };
+        let next = if most >= MIN_DISK_GB.max(smallest_disk_gb) { "Pick a smaller disk, or " } else { "" };
         return Some(format!("There isn't {disk_gb} GB of disk free right now ({most} GB at most). {}", capitalized(&format!("{next}{}", disk_room_advice(&short)))));
     }
     Some(format!(
@@ -579,7 +579,7 @@ impl NewSandboxDialog {
             }
         }
         let chosen = self.chosen_size(cx);
-        quota_problem(chosen, self.room).or_else(|| fit_advice(chosen.memory_mb, &self.target_workers(), chosen.disk_gb))
+        quota_problem(chosen, self.room).or_else(|| fit_advice(chosen.memory_mb, &self.target_workers(), chosen.disk_gb, self.chosen_template().map(|t| t.disk_gb as f64).unwrap_or(MIN_DISK_GB)))
     }
 
     fn unfit_problem(&self, size: Need) -> Option<String> {
@@ -1278,12 +1278,14 @@ mod tests {
     fn disk_advice_says_stopping_frees_growth_room() {
         let idle = worker(64 * 1024, 40);
         assert_eq!(
-            fit_advice(4096., &[&idle], 50.).as_deref(),
+            fit_advice(4096., &[&idle], 50., MIN_DISK_GB).as_deref(),
             Some("There isn't 50 GB of disk free right now (35 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
         );
         let growing = Worker { disk_growth_mb: 2048, ..worker(64 * 1024, 40) };
-        let advice = fit_advice(4096., &[&growing], 50.).unwrap();
+        let advice = fit_advice(4096., &[&growing], 50., MIN_DISK_GB).unwrap();
         assert!(advice.ends_with("Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room."), "{advice}");
+        let template_sized = fit_advice(4096., &[&growing], 50., 50.).unwrap();
+        assert!(!template_sized.contains("Pick a smaller disk"), "{template_sized}");
     }
 
     #[test]
@@ -1291,7 +1293,7 @@ mod tests {
         let night = Worker { disk_growth_mb: 92939, ..worker(2699, 52) };
         assert_eq!(smallest_size_problem(&[&night]).as_deref(), Some("Needs 20 GB disk, 3 GB free"));
         assert_eq!(
-            fit_advice(4096., &[&night], 30.).as_deref(),
+            fit_advice(4096., &[&night], 30., MIN_DISK_GB).as_deref(),
             Some("No sandbox fits right now, of any size (2.6 GB memory and 3 GB disk free at most). Stop a sandbox you are not using or delete one you no longer need to make room.")
         );
         let roomy = worker(2699, 52);

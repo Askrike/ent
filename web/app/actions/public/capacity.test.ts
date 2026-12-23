@@ -240,6 +240,13 @@ describe('disk room', () => {
     assert.equal(smallestSizeProblem([{ ...night, diskGrowthMB: 0 }]), null)
   })
 
+  it('does not offer a smaller disk than a template allows', () => {
+    let tight = { info: { memoryMB: 32088, reservedDiskGB: 5 } as never, allocMemoryMB: 12288, reservedMemoryMB: 4813, stats: { diskFreeGB: 51 } as never, diskGrowthMB: 63500 }
+    assert.match(fitAdvice(4096, [tight], 30) ?? '', /\(29 GB at most\)/)
+    assert.match(fitAdvice(4096, [tight], 30) ?? '', /Pick a smaller disk/)
+    assert.doesNotMatch(fitAdvice(4096, [tight], 30, 30) ?? '', /Pick a smaller disk/)
+  })
+
   it('flags a size whose disk does not fit although its memory does', () => {
     assert.equal(fitProblem(4096, [full], 30), 'Needs 30 GB disk, 11 GB free')
     assert.equal(fitProblem(4096, [full], 10), null)

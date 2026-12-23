@@ -108,13 +108,13 @@ function nothingFitsAdvice(workers: Capacity[]) {
   return `No sandbox fits right now, of any size (${free} free at most). ${capitalized(advice)}`
 }
 
-export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0) {
+export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0, smallestDiskGB = minimumSize.diskGB) {
   if (!fitProblem(memoryMB, workers, diskGB)) return null
   if (smallestSizeProblem(workers)) return nothingFitsAdvice(workers)
   let short = diskShortOn(memoryMB, diskGB, workers)
   if (short) {
     let most = mostFreeDiskGB(short)
-    let next = most >= minimumSize.diskGB ? 'Pick a smaller disk, or ' : ''
+    let next = most >= Math.max(minimumSize.diskGB, smallestDiskGB) ? 'Pick a smaller disk, or ' : ''
     return `There isn’t ${diskGB} GB of disk free right now (${most} GB at most). ${capitalized(next + diskRoomAdvice(short))}`
   }
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`

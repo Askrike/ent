@@ -226,7 +226,7 @@ export function NewSandboxDialog(
       if (invalid) return invalid
     }
     let chosen = chosenSize()
-    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers(), chosen.diskGB)
+    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers(), chosen.diskGB, chosenTemplate()?.diskGB)
   }
 
   function unfitProblem(option: { cpus: number; memoryMB: number; diskGB: number }) {
