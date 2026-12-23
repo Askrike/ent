@@ -617,7 +617,7 @@ const emptyPromptRereads = 4
 const emptyPromptRereadMs = 400
 
 export function PromptBanner(
-  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void; onAsking?: (asking: boolean) => void }>,
+  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; plan?: string; concealed?: boolean; onSettled?: () => void; onResize?: () => void; onAsking?: (asking: boolean) => void; onAnswered?: (answered: boolean) => void }>,
 ) {
   let sending = false
   let loaded = false
@@ -673,6 +673,7 @@ export function PromptBanner(
       }
       if (signature) closed = false
       if (answered && ((signature && signature !== answered.signature) || Date.now() - answered.at > answerGraceMs)) answered = undefined
+      if (signature && !answered) handle.props.onAnswered?.(false)
       trackCountdown(next)
       if (promptSignature(next) !== promptSignature(prompt)) handle.queueTask(() => handle.props.onResize?.())
       prompt = next
@@ -720,6 +721,7 @@ export function PromptBanner(
     let focusWasInBanner = document.activeElement instanceof HTMLElement && document.activeElement.closest('.prompt-banner') !== null
     sending = true
     answered = { label, signature: promptSignature(prompt), at: Date.now() }
+    handle.props.onAnswered?.(true)
     handle.update()
     if (focusWasInBanner && prefersAutofocus()) handle.queueTask(focusComposer)
     try {
@@ -730,6 +732,7 @@ export function PromptBanner(
       await load()
     } catch (error) {
       answered = undefined
+      handle.props.onAnswered?.(false)
       toast.error('Could not send your answer', errorMessage(error))
       await load().catch(() => {})
     }

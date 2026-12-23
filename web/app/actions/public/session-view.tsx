@@ -198,6 +198,7 @@ export const SessionView = clientEntry(
     let restoringTo: number | undefined
     let resolvingSince = 0
     let bannerAsks: boolean | undefined
+    let promptAnswered = false
     let turnSentAt = 0
     let freshFrom = 0
     let lastToggle: Element | null = null
@@ -999,8 +1000,9 @@ export const SessionView = clientEntry(
       }
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
       if (!waiting || question) bannerAsks = undefined
+      if (!session.waiting) promptAnswered = false
       let asking = Boolean(question) || (bannerAsks ?? session.waitingFor === claudeAsksDetail)
-      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: asking, permission: waiting && !asking, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: asking && !promptAnswered, permission: waiting && !asking && !promptAnswered, transcriptLoaded: backlogLoaded, paused: pausedNow(), askingBeforeStart: waiting && Boolean(session.starting), launching: Boolean(session.starting) && items.length === 0 && !session.lastPrompt && !session.lastMessage }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed: withdrawing.size ? new Set([...dismissed, ...withdrawing]) : dismissed, sendingBefore: sendingKeys, pressed, seenWhenPressed, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let awaitingBacklog = sandboxRunning && !backlogLoaded && !backlogOverdue
@@ -1384,6 +1386,11 @@ export const SessionView = clientEntry(
                 onAsking={(next) => {
                   if (next === bannerAsks) return
                   bannerAsks = next
+                  handle.update()
+                }}
+                onAnswered={(next) => {
+                  if (next === promptAnswered) return
+                  promptAnswered = next
                   handle.update()
                 }}
                 plan={proposedPlan(activity, log.events)}
