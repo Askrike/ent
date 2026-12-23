@@ -266,7 +266,7 @@ export function SessionList(
           <ConfirmDialog
             open={confirming !== null}
             title="Delete this session?"
-            body={`“${confirming ? sessionTitle(confirming) : ''}” and its transcript are removed from the sandbox for good. This can't be undone.`}
+            body={`“${confirming ? sessionTitle(confirming) : ''}” and its transcript are removed from the sandbox for good. This can’t be undone.`}
             confirmLabel="Delete session"
             onClose={() => {
               confirming = null

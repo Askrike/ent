@@ -10,7 +10,7 @@ describe('failureMessage', () => {
   })
 
   it('keeps messages that are already sentences', () => {
-    let refusal = "There isn't 30 GB of disk free right now (16 GB at most)."
+    let refusal = "There isn’t 30 GB of disk free right now (16 GB at most)."
     assert.equal(failureMessage('Could not create the sandbox', new ApiError(409, refusal)), refusal)
     assert.equal(failureMessage('Could not create the sandbox', new ApiError(502, 'The ent server had a problem (502). Try again in a moment.')), 'The ent server had a problem (502). Try again in a moment.')
   })

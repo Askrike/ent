@@ -1193,7 +1193,7 @@ export const SettingsView = clientEntry(
                         </button>
                       </div>
                       <span class="hint">
-                        Tab didn't open?{' '}
+                        Tab didn’t open?{' '}
                         <a href={claudeLogin.url} target="_blank" rel="noopener noreferrer">
                           Open the Claude sign-in page
                         </a>
@@ -1255,7 +1255,7 @@ export const SettingsView = clientEntry(
                     <div class="spacer">
                       <h2 class="integration-title" id="session-model-title">Session model</h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        The model new Claude sessions start with. You can pick another when starting a session, and change the session's model from inside it.
+                        The model new Claude sessions start with. You can pick another when starting a session, and change the session’s model from inside it.
                       </p>
                     </div>
                     {slow.has('session-model') && <Spinner />}

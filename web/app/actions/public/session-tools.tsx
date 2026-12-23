@@ -774,8 +774,8 @@ export function PromptBanner(
                     Open the sign-in page
                   </a>
                 </li>
-                <li>Sign in and approve. Your browser then lands on a page that cannot load, because it points at the sandbox's localhost. That is expected.</li>
-                <li>Copy that page's full address from the address bar and paste it here.</li>
+                <li>Sign in and approve. Your browser then lands on a page that cannot load, because it points at the sandbox’s localhost. That is expected.</li>
+                <li>Copy that page’s full address from the address bar and paste it here.</li>
               </ol>
             ) : (
               <>

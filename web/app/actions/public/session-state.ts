@@ -149,12 +149,12 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
   let problem = message ? deliveryProblem(message) : ''
   if (problem) return problem
   if (!live.sandboxRunning) return `Starting ${live.sandboxName}`
-  if (live.askingBeforeStart) return "Waiting for your answer to Claude's question"
+  if (live.askingBeforeStart) return "Waiting for your answer to Claude’s question"
   let detail = message?.stateDetail ?? ''
   if (/^(starting|waiting for) /i.test(detail) && detail !== 'waiting for the terminal draft') return upperFirst(detail)
   if (!live.claudeRunning) return 'Starting Claude'
   if (message?.stateDetail === pausedDetail || (live.paused && message?.kind === 'person')) return pausedReason
-  if (live.question) return "Waiting for your answer to Claude's question"
+  if (live.question) return "Waiting for your answer to Claude’s question"
   if (live.permission) return 'Claude is waiting for permission'
   if (message && heldByTerminalDraft(message)) return terminalDraftNote
   if (state.turnOpen) return message?.mode === 'interrupt' ? 'Interrupting Claude' : sendsWhenDone

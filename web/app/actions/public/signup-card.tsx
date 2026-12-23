@@ -10,7 +10,7 @@ export function signupSummary(signup: SignupSettings): string {
   let accounts = signup.accounts === 1 ? '1 account' : `${signup.accounts} accounts`
   if (signup.mode !== 'open') return `Invite only. ${accounts} so far.`
   if (signup.limit <= 0) return `Open for anyone who signs in. ${accounts} so far.`
-  if (signup.accounts >= signup.limit) return `Full at ${signup.limit} accounts. New people are told the server isn't taking accounts right now.`
+  if (signup.accounts >= signup.limit) return `Full at ${signup.limit} accounts. New people are told the server isn’t taking accounts right now.`
   return `Open until there are ${signup.limit} accounts. ${accounts} so far.`
 }
 

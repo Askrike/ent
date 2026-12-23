@@ -16,7 +16,7 @@ const modelFamilies: ModelFamily[] = [
 
 export const modelOptions: ModelOption[] = modelFamilies.map(({ value, label }) => ({ value, label }))
 
-export const accountDefaultModel: ModelOption = { value: '', label: "Claude's default" }
+export const accountDefaultModel: ModelOption = { value: '', label: "Claude’s default" }
 
 function familyOf(model: string) {
   return modelFamilies.find((option) => new RegExp(`(^|[^a-z])${option.family}([^a-z]|$)`, 'i').test(model))

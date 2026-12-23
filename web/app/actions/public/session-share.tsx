@@ -76,7 +76,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
         open={open}
         onClose={onClose}
         title="Share session"
-        description="Give others a live, read-only view of this transcript. They can't send messages or change anything."
+        description="Give others a live, read-only view of this transcript. They can’t send messages or change anything."
         icon="link"
       >
         {loading ? (

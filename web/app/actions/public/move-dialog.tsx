@@ -97,7 +97,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
         onClose={close}
         icon="server"
         title={`Move ${sandbox.name}`}
-        description={`Copies the stopped sandbox's disk to another worker and removes it from ${sandbox.nodeName || 'this one'}. Files, packages and Claude history come along.`}
+        description={`Copies the stopped sandbox’s disk to another worker and removes it from ${sandbox.nodeName || 'this one'}. Files, packages and Claude history come along.`}
         footer={
           <>
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>

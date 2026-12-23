@@ -106,7 +106,7 @@ describe('message state', () => {
     let state = replay()
     assert.equal((messageState({ state, live: { ...live, sandboxRunning: false }, message: message(), ahead: false, now: 0 }) as { reason: string }).reason, 'Starting web')
     assert.equal((messageState({ state, live: { ...live, claudeRunning: false }, message: message(), ahead: false, now: 0 }) as { reason: string }).reason, 'Starting Claude')
-    assert.equal((messageState({ state, live: { ...live, question: true }, message: message(), ahead: false, now: 0 }) as { reason: string }).reason, "Waiting for your answer to Claude's question")
+    assert.equal((messageState({ state, live: { ...live, question: true }, message: message(), ahead: false, now: 0 }) as { reason: string }).reason, "Waiting for your answer to Claude’s question")
     assert.equal((messageState({ state, live: { ...live, permission: true }, message: message(), ahead: false, now: 0 }) as { reason: string }).reason, 'Claude is waiting for permission')
     assert.equal((messageState({ state, live, message: message(), ahead: true, now: 0 }) as { reason: string }).reason, 'After the message being sent')
   })
@@ -128,7 +128,7 @@ describe('message state', () => {
     assert.deepEqual(messageState({ state, live: { ...live, askingBeforeStart: true }, message: launched, ahead: false, now }), { kind: 'sent' })
     assert.deepEqual(messageState({ state, live: { ...live, launching: true }, message: launched, ahead: false, now }), { kind: 'sent' })
     let asking = { ...live, permission: true, askingBeforeStart: true }
-    assert.deepEqual(messageState({ state, live: asking, message: message({ stateDetail: 'starting Claude' }), ahead: false, now }), { kind: 'up_next', reason: "Waiting for your answer to Claude's question" })
+    assert.deepEqual(messageState({ state, live: asking, message: message({ stateDetail: 'starting Claude' }), ahead: false, now }), { kind: 'up_next', reason: "Waiting for your answer to Claude’s question" })
     let page = sessionPage({ state, live: asking, messages: [message({ id: 'm1' })], locals: [], dismissed: new Set(), sendingBefore: new Set(), pressed: new Map(), now })
     assert.equal(interruptible(page, state, asking), false)
   })
@@ -366,7 +366,7 @@ describe('after Stop', () => {
     let state = replay(event('user', { text: 'go' }), event('tool_use', { tool: 'AskUserQuestion' }))
     let asking = { ...live, question: true }
     let page = sessionPage({ state, live: asking, messages: [message()], locals: [], dismissed: new Set(), now: 0 })
-    assert.equal(page.heading, "Waiting for your answer to Claude's question")
+    assert.equal(page.heading, "Waiting for your answer to Claude’s question")
     assert.equal(interruptLabel(asking, page), 'Send instead of answering')
   })
 

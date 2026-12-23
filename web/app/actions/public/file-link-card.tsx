@@ -91,7 +91,7 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
             href={target.href}
             target="_blank"
             rel="noopener"
-            title="Open the file's page: preview, download and terminal command"
+            title="Open the file’s page: preview, download and terminal command"
           >
             <span class="file-card-icon">
               <Icon name="file" size={20} />

@@ -355,7 +355,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         {sandbox.workerOffline && (
           <p class="hint" style={{ marginBottom: '20px' }}>
             {sandbox.state === 'stopped' || sandbox.state === 'error'
-              ? `${offlineHost(sandbox, handle.props.admin ?? true)} is offline and holds this sandbox's disk, so it cannot start, move or be copied until it reconnects.`
+              ? `${offlineHost(sandbox, handle.props.admin ?? true)} is offline and holds this sandbox’s disk, so it cannot start, move or be copied until it reconnects.`
               : `${offlineHost(sandbox, handle.props.admin ?? true)} is offline, so this sandbox cannot be reached. It comes back when the machine reconnects.`}
           </p>
         )}
@@ -1003,7 +1003,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                         class="btn btn-sm"
                         href={`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/backup`}
                         download
-                        title="Save this sandbox's whole disk as a file on your computer; ent restore makes a new sandbox from it"
+                        title="Save this sandbox’s whole disk as a file on your computer; ent restore makes a new sandbox from it"
                       >
                         <Icon name="download" size={13} />
                         Download backup
@@ -1205,7 +1205,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boo
         title={`Fork ${sandbox.name}`}
         description={
           sandbox.state === 'running'
-            ? `Copies the disk into a new sandbox${handle.props.admin ? ' on the same worker' : ''}. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.`
+            ? `Copies the disk into a new sandbox${handle.props.admin ? ' on the same worker' : ''}. Files, packages and Claude history carry over; running processes don’t. Anything writing to this sandbox’s disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.`
             : handle.props.admin
               ? 'Copies the disk into a new sandbox on the same worker, or on another worker in its group when that one is full. Files, packages and Claude history carry over.'
               : 'Copies the disk into a new sandbox. Files, packages and Claude history carry over.'

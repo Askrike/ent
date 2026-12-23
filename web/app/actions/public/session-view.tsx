@@ -1045,7 +1045,7 @@ export const SessionView = clientEntry(
                   <Icon name="terminal" size={14} />
                 </button>
               )}
-              <a class="icon-btn wide-only" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+              <a class="icon-btn wide-only" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox’s screen, where Claude’s browser runs">
                 <Icon name="monitor" size={14} />
               </a>
               {owns && (
@@ -1173,7 +1173,7 @@ export const SessionView = clientEntry(
                     <span class="hide-sm">Terminal</span>
                   </button>
                 )}
-                <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+                <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox’s screen, where Claude’s browser runs">
                   <Icon name="monitor" size={14} />
                   <span class="hide-sm">Desktop</span>
                 </a>
@@ -1535,7 +1535,7 @@ export const SessionView = clientEntry(
           <ConfirmDialog
             open={confirmDelete}
             title="Delete this session?"
-            body="The session and its transcript are removed from the sandbox for good. This can't be undone."
+            body="The session and its transcript are removed from the sandbox for good. This can’t be undone."
             confirmLabel="Delete session"
             onClose={() => {
               confirmDelete = false
@@ -1673,7 +1673,7 @@ function AssistantMessage(handle: Handle<{ event: SessionEvent }>) {
           <Markdown blocks={blocks ?? []} />
         </div>
         <div class="msg-actions">
-          <CopyButton value={event.text ?? ''} name="Copy Claude's reply" />
+          <CopyButton value={event.text ?? ''} name="Copy Claude’s reply" />
         </div>
       </div>
     )

@@ -219,7 +219,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                   <div class="row-wrap">
                     <span>
                       {formatMemory(worker.reservedMemoryMB)} memory · {formatDisk(info.reservedDiskGB ?? 5)} disk{' '}
-                      <span class="faint">{worker.reservedMemoryOverrideMB ? '(set here)' : "(worker's own)"}</span>
+                      <span class="faint">{worker.reservedMemoryOverrideMB ? '(set here)' : "(worker’s own)"}</span>
                     </span>
                     <button
                       type="button"
@@ -350,7 +350,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
         <RenameDialog
           open={reserveOpen}
           title="Memory kept for host"
-          description="Sandboxes on this worker never get this memory, so the operating system and other services on the server keep room. Leave it empty to use the worker's own setting, ENT_RESERVED_MEMORY_MB or 15% of its memory and at least 2 GB."
+          description="Sandboxes on this worker never get this memory, so the operating system and other services on the server keep room. Leave it empty to use the worker’s own setting, ENT_RESERVED_MEMORY_MB or 15% of its memory and at least 2 GB."
           name={worker.reservedMemoryOverrideMB ? String(worker.reservedMemoryOverrideMB / 1024) : ''}
           label="Memory in GB"
           submitLabel="Save"

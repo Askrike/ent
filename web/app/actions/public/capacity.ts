@@ -115,7 +115,7 @@ export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0) {
   if (short) {
     let most = mostFreeDiskGB(short)
     let next = most >= minimumSize.diskGB ? 'Pick a smaller disk, or ' : ''
-    return `There isn't ${diskGB} GB of disk free right now (${most} GB at most). ${capitalized(next + diskRoomAdvice(short))}`
+    return `There isn’t ${diskGB} GB of disk free right now (${most} GB at most). ${capitalized(next + diskRoomAdvice(short))}`
   }
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
 }

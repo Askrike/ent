@@ -138,7 +138,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
           <span class="label">Bot User OAuth Token</span>
           <input class="input mono" name="botToken" type="password" required autocomplete="off" spellcheck={false} placeholder="xoxb-…" />
           <span class="hint">
-            If you pressed Install to Workspace in Slack's own app settings, ent never got the bot's token. Copy it from the app's OAuth &amp; Permissions page in Slack
+            If you pressed Install to Workspace in Slack’s own app settings, ent never got the bot’s token. Copy it from the app’s OAuth &amp; Permissions page in Slack
             {status.appId && (
               <>
                 {' '}
@@ -240,7 +240,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     return (
       <>
         <p class="hint">
-          Slack opened in a new tab with ent's manifest filled in. Create the app there, then copy these from its Basic Information page.
+          Slack opened in a new tab with ent’s manifest filled in. Create the app there, then copy these from its Basic Information page.
         </p>
         <div class="app-panel-grid">
           <label class="field">
@@ -632,7 +632,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
         }
         body={
           pending?.kind === 'app'
-            ? `@${status.botName} stops answering in every workspace and ent forgets the app's secrets. Members keep their links, but need a new app to use them.`
+            ? `@${status.botName} stops answering in every workspace and ent forgets the app’s secrets. Members keep their links, but need a new app to use them.`
             : pending?.kind === 'workspace'
               ? `@${status.botName} stops answering in ${pending.installation.teamName}. Add it again any time.`
               : `@${status.botName} no longer knows who you are in ${pending ? workspaceName(status, pending.link.teamId, pending.link.teamName) : 'Slack'}, and Claude loses its Slack tools.`

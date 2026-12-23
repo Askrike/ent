@@ -81,7 +81,7 @@ export async function api<T = unknown>(
     let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
     let link = data && typeof data === 'object' && 'link' in data && isServerLink(data.link) ? data.link : undefined
     if (code === startRefusedCode && !options.refusalShownInline) {
-      showToast('error', "This sandbox can't start", message, link && toastLink(link), refusalToastMs)
+      showToast('error', "This sandbox can’t start", message, link && toastLink(link), refusalToastMs)
     }
     throw new ApiError(response.status, message, fits, code, link)
   }

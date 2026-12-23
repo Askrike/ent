@@ -112,7 +112,7 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
     <div class="page admin-page">
       <AdminTabs current="audit" pages={handle.props.pages} />
       <div class="page-header settings-intro">
-        <p class="page-subtitle">Every change an admin made: quotas, suspensions, deletions, other people's sandboxes, settings and workers.</p>
+        <p class="page-subtitle">Every change an admin made: quotas, suspensions, deletions, other people’s sandboxes, settings and workers.</p>
       </div>
       <div class="filter-bar" role="search">
         <label class="filter-search">

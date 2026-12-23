@@ -15,7 +15,7 @@ const farQueryMs = 10
 
 export function databaseSummary(database: DatabaseSettings): string {
   if (database.engine === 'postgres') return `Postgres at ${database.location}.`
-  return `SQLite on the server's disk, in ${database.location}.`
+  return `SQLite on the server’s disk, in ${database.location}.`
 }
 
 export function migrationSummary(migration: DatabaseMigration): string {
@@ -111,7 +111,7 @@ export function DatabaseCard(handle: Handle<{ database: DatabaseSettings; onSave
           >
             <div class="card-body stack">
               <label class="field">
-                <span class="label">Move ent's data to</span>
+                <span class="label">Move ent’s data to</span>
                 <select class="select" name="engine" mix={on('change', (event) => edited({ engine: (event.currentTarget as HTMLSelectElement).value as Engine }))}>
                   <option value="sqlite" selected={chosen === 'sqlite'}>
                     SQLite on this server

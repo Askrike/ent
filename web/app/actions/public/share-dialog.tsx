@@ -160,7 +160,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
             {members === null ? (
               <Spinner />
             ) : members.length === 0 && membersUnknown ? null : members.length === 0 ? (
-              <p class="faint">Not shared with anyone yet: only {sandbox.owner ?? 'its owner'} and the server's admins can open it.</p>
+              <p class="faint">Not shared with anyone yet: only {sandbox.owner ?? 'its owner'} and the server’s admins can open it.</p>
             ) : (
               <ul class="row-list share-members">
                 {members.map((member) => (

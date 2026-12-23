@@ -388,7 +388,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                       <tr key={`${port.port}-tcp`} class="port-tcp-row">
                         <td colSpan={4}>
                           <div class="port-cell">
-                            <span class="badge accent" title="Anyone who has this address can connect, whatever the port's access">
+                            <span class="badge accent" title="Anyone who has this address can connect, whatever the port’s access">
                               <Icon name="globe" size={11} />
                               Public TCP
                             </span>

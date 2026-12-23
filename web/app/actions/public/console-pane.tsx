@@ -435,7 +435,7 @@ export function ConsolePane(
               class="btn btn-sm console-action"
               disabled={!running}
               aria-label="Select text"
-              title="Show the shell's output as plain text to select and copy"
+              title="Show the shell’s output as plain text to select and copy"
               mix={on('click', () => {
                 readingText = true
                 handle.update()
@@ -824,7 +824,7 @@ function TerminalTextDialog(handle: Handle<{ open: boolean; sandboxId: string; o
         wide
         icon="copy"
         title="Terminal text"
-        description="The shell's recent output as plain text. Select any part of it, or copy it all."
+        description="The shell’s recent output as plain text. Select any part of it, or copy it all."
         footer={
           <>
             <button type="button" class="btn btn-ghost" mix={on('click', onClose)}>
