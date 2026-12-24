@@ -1082,7 +1082,7 @@ impl Workspace {
                             .items_center()
                             .gap_3()
                             .child(div().size(px(34.)).flex_none().rounded(px(8.)).bg(theme.field).flex().items_center().justify_center().child(ui::icon(Icon::Clock, 18., theme.muted)))
-                            .child(div().flex_1().min_w_0().child(parts::hint("Stops this sandbox cleanly once nothing has used it for this long: no Claude session working or waiting on a timer, no terminal or desktop open, no API calls, preview traffic or routine runs, and CPU under 10%. Its disk is kept.", &theme)))
+                            .child(div().flex_1().min_w_0().child(parts::hint("Stops this sandbox cleanly once nothing has used it for this long: no Claude session working or waiting on a timer, no typing in a terminal or input on the desktop, no API calls, preview traffic or routine runs, and CPU under 10%. Its disk is kept.", &theme)))
                             .child(picker),
                     )
                     .children(menu),

@@ -2236,7 +2236,7 @@ impl SettingsPage {
         let selected = if setting.auto_stop.is_empty() { "default".to_string() } else { setting.auto_stop.clone() };
         let text = options.iter().find(|o| o.0 == selected).map(|o| o.1.clone()).unwrap_or_default();
         let select = self.select(Pick::AutoStop, text, options, selected, false, self.busy("auto-stop"), cx);
-        let mut description = div().flex().flex_col().gap_1().child("Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no terminal or desktop open, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox can override this on its page.");
+        let mut description = div().flex().flex_col().gap_1().child("Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no typing in a terminal or input on the desktop, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox can override this on its page.");
         if !setting.stopped_retention.is_empty() {
             description = description.child(format!("This server deletes sandboxes that stay stopped for {}, with a warning 3 days before. Templates are kept.", human_auto_stop(auto_stop_seconds(&setting.stopped_retention))));
         }

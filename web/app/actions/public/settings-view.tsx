@@ -1310,8 +1310,8 @@ export const SettingsView = clientEntry(
                     <div class="spacer">
                       <h2 class="integration-title" id="auto-stop-title">Auto-stop</h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no terminal or desktop
-                        open, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox
+                        Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no typing in a terminal or
+                        input on the desktop, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox
                         can override this on its page.
                       </p>
                       {integrations.autoStop?.stoppedRetention && (
