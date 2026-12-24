@@ -586,7 +586,7 @@ struct AppsSettingsView: View {
             } header: {
                 Text("Connected")
             } footer: {
-                Text("Claude can use these apps' tools in your sandboxes, also in sessions that are already running. Swipe to disconnect one.")
+                Text("Claude can use these apps’ tools in your sandboxes, also in sessions that are already running. Swipe to disconnect one.")
             }
             Section {
                 SignedInLink(account: account, url: model.moreURL) {

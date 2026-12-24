@@ -148,9 +148,9 @@ public final class AppsModel {
         account.client.dashboardURL("/settings/apps")
     }
 
-    public static func disconnectQuestion(_ row: ConnectedApp) -> String {
+    public nonisolated static func disconnectQuestion(_ row: ConnectedApp) -> String {
         "Disconnect \(row.title)?"
     }
 
-    public static let disconnectNote = "Claude in your sandboxes loses its tools, also in running sessions. You can connect it again any time."
+    public nonisolated static let disconnectNote = "Claude in your sandboxes loses its tools, also in running sessions. You can connect it again any time."
 }
