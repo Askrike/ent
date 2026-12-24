@@ -449,13 +449,18 @@ struct PromptCard: View {
                 .frame(maxHeight: 320)
                 .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else if !prompt.body.isEmpty {
-                Text(prompt.body.prefix(8).joined(separator: "\n"))
+                // The whole command, wrapped, scrolling inside the card after about eight lines, so the end of what you approve can be read.
+                let command = Text(prompt.body.joined(separator: "\n"))
                     .font(.system(.footnote, design: .monospaced))
-                    .lineLimit(8)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .textSelection(.enabled)
+                ViewThatFits(in: .vertical) {
+                    command
+                    ScrollView { command }
+                }
+                .frame(maxHeight: 150)
+                .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if plan == nil, !prompt.question.isEmpty {
                 Text(prompt.question).font(.body.weight(.medium))
