@@ -9727,6 +9727,35 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   margin-top: 2px;
 }
 
+@media (max-width: 380px) {
+  .card-header {
+    flex-wrap: wrap;
+  }
+  .ports-table th,
+  .ports-table td {
+    padding-inline: 4px;
+  }
+  .ports-table td > .row > .switch + .badge {
+    display: none;
+  }
+}
+
+@media (max-width: 370px) {
+  .tabs:not(.tabs-scroll) {
+    padding-right: 24px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+}
+
+@media (max-width: 400px) {
+  .routines-actions {
+    position: relative;
+  }
+  .routines-actions .more-menu {
+    position: static;
+  }
+}
+
 @media (max-width: 480px) {
   .tabs {
     gap: 0;

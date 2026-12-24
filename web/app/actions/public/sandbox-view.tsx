@@ -691,7 +691,7 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
           <span class="muted small">{busy ? <Spinner /> : (idle ?? autoStopSummary(sandbox))}</span>
         </div>
         <div class="card-body stack">
-          <div class="tool-row">
+          <div class="integration-head">
             <div class="integration-logo">
               <Icon name="clock" size={18} />
             </div>
