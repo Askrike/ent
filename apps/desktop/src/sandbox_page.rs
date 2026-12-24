@@ -1069,7 +1069,11 @@ impl Workspace {
                 }))
         });
         ui::grouped(&theme)
-            .child(parts::card_header("Auto-stop", Some(div().text_size(px(12.)).text_color(theme.muted).child(summary).into_any_element()), &theme))
+            .child(parts::card_header(
+                "Auto-stop",
+                Some(if busy { crate::sessions_page::spinner("auto-stop-saving", 13., theme.muted) } else { div().text_size(px(12.)).text_color(theme.muted).child(summary).into_any_element() }),
+                &theme,
+            ))
             .child(
                 div()
                     .p_4()
