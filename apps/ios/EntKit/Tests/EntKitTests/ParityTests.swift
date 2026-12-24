@@ -580,6 +580,30 @@ import FoundationNetworking
         #expect(model.error == nil)
     }
 
+    @Test func listsAndDisconnectsConnectedApps() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/apps", json: #"{"admin":false,"apps":[{"id":"notion","name":"Notion","auth":{"kind":"oauth"},"enabled":true,"ready":true},{"id":"linear","name":"Linear","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connection":{"identity":"ana@example.com","status":"connected","tools":12}},{"id":"gmail","name":"Gmail","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connections":[{"account":"work","status":"needs_reauth","tools":0},{"account":"home","status":"connected","tools":1}]},{"id":"docs","name":"Docs","auth":{"kind":"none"},"enabled":true,"ready":true,"connection":{"status":"connected","tools":3}},{"id":"old","name":"Old","auth":{"kind":"oauth"},"enabled":false,"connection":{"status":"connected"}}]}"#)
+        transport.on("DELETE", "/api/v1/apps/gmail/connection", status: 204, json: "")
+        let model = AppsModel(account: account(transport))
+        await model.load()
+        #expect(model.connected.map(\.title) == ["Docs", "Gmail (home)", "Gmail (work)", "Linear"])
+        #expect(model.connected.map(\.status) == ["Connected · 3 tools", "Connected · 1 tool", "Needs sign-in again", "Connected · 12 tools · ana@example.com"])
+        #expect(model.connected.map(\.canDisconnect) == [false, true, true, true])
+        #expect(model.connected.map(\.signsInAgainHere) == [false, false, true, false])
+        let work = try #require(model.connected.first { $0.title == "Gmail (work)" })
+        let again = model.signInAgainURL(work)
+        #expect(again.path == "/api/v1/apps/gmail/authorize")
+        let items = URLComponents(url: again, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.first { $0.name == "account" }?.value == "work")
+        #expect(items.first { $0.name == "return" }?.value == "/settings/apps?connect=gmail")
+        #expect(AppsModel.disconnectQuestion(work) == "Disconnect Gmail (work)?")
+        await model.disconnect(work)
+        #expect(transport.requests("DELETE", "/api/v1/apps/gmail/connection").first?.url?.query == "account=work")
+        #expect(model.connected.map(\.title) == ["Docs", "Gmail (home)", "Linear"])
+        #expect(model.error == nil)
+        #expect(model.moreURL.path == "/settings/apps")
+    }
+
     @Test func setsTheDefaultAutoStopForEverySandbox() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/integrations", json: #"{"autoStop":{"serverDefault":"4h","stoppedRetention":"30d"}}"#)

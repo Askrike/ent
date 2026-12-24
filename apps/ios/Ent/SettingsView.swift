@@ -149,8 +149,10 @@ struct SettingsView: View {
                 if shows(SettingsSearch.apps) || shows(SettingsSearch.logins) {
                     Section {
                         if shows(SettingsSearch.apps) {
-                            SignedInLink(account: account, url: account.client.dashboardURL("/settings/apps")) {
-                                Label("Apps", systemImage: "safari")
+                            NavigationLink {
+                                AppsSettingsView(account: account)
+                            } label: {
+                                Text("Apps")
                             }
                         }
                         if shows(SettingsSearch.logins) {
@@ -159,7 +161,7 @@ struct SettingsView: View {
                             }
                         }
                     } footer: {
-                        Text("Connect apps for Claude and manage saved logins in the dashboard.")
+                        Text("Apps give Claude tools in your sandboxes. Saved logins are managed in the dashboard.")
                     }
                 }
                 if found == nil {
@@ -536,6 +538,84 @@ struct GitIdentityView: View {
                     .disabled(!settings.gitChanged)
                 }
             }
+        }
+    }
+}
+
+struct AppsSettingsView: View {
+    let account: Account
+    @State private var model: AppsModel
+    @State private var asking: ConnectedApp?
+
+    init(account: Account) {
+        self.account = account
+        _model = State(initialValue: AppsModel(account: account))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if !model.loaded {
+                    ProgressView()
+                } else if model.connected.isEmpty {
+                    Text("No apps connected yet.").foregroundStyle(.secondary)
+                }
+                ForEach(model.connected) { row in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.title)
+                        Text(row.status)
+                            .font(.caption)
+                            .foregroundStyle(row.connection.needsSignIn ? Color.entWarning : .secondary)
+                        if row.signsInAgainHere {
+                            SignedInLink(account: account, url: model.signInAgainURL(row)) {
+                                Text("Sign In Again")
+                            }
+                            .font(.footnote)
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                    .opacity(model.disconnecting.contains(row.id) ? 0.5 : 1)
+                    .swipeActions(allowsFullSwipe: false) {
+                        if row.canDisconnect {
+                            Button("Disconnect", systemImage: "xmark", role: .destructive) {
+                                asking = row
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Connected")
+            } footer: {
+                Text("Claude can use these apps' tools in your sandboxes, also in sessions that are already running. Swipe to disconnect one.")
+            }
+            Section {
+                SignedInLink(account: account, url: model.moreURL) {
+                    Label("Connect More Apps", systemImage: "safari")
+                }
+            } footer: {
+                Text("Connecting an app signs you in to it in Safari.")
+            }
+        }
+        .entPageBackground()
+        .navigationTitle("Apps")
+        .task { await model.load() }
+        .refreshable { await model.load() }
+        .confirmationDialog(
+            asking.map(AppsModel.disconnectQuestion) ?? "",
+            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+            titleVisibility: .visible,
+            presenting: asking
+        ) { row in
+            Button("Disconnect", role: .destructive) {
+                Task { await model.disconnect(row) }
+            }
+        } message: { _ in
+            Text(AppsModel.disconnectNote)
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.error ?? "")
         }
     }
 }

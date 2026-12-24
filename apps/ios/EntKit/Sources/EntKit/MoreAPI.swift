@@ -215,6 +215,26 @@ extension APIClient {
         try await send("POST", "/api/v1/secret-requests/\(APIClient.segment(id))/decline")
     }
 
+    public func appCatalog() async throws -> [AppEntry] {
+        struct List: Decodable {
+            var apps: [AppEntry]?
+        }
+        let data = try await call("GET", "/api/v1/apps")
+        return try JSON.decoder().decode(List.self, from: data).apps ?? []
+    }
+
+    public func disconnectApp(_ id: String, account: String) async throws {
+        let query = account.isEmpty ? [] : [URLQueryItem(name: "account", value: account)]
+        _ = try await call("DELETE", "/api/v1/apps/\(APIClient.segment(id))/connection", query: query)
+    }
+
+    public func appAuthorizeURL(_ id: String, account: String) -> URL {
+        var query: [URLQueryItem] = []
+        if !account.isEmpty { query.append(URLQueryItem(name: "account", value: account)) }
+        query.append(URLQueryItem(name: "return", value: "/settings/apps?connect=\(id)"))
+        return url("/api/v1/apps/\(APIClient.segment(id))/authorize", query: query)
+    }
+
     public func appToolNames() async throws -> [AppToolName] {
         struct List: Decodable {
             var apps: [AppToolName]?
