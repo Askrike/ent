@@ -7,6 +7,7 @@ public final class SettingsModel {
     public let account: Account
     public private(set) var claudeAccounts: [ClaudeAccount] = []
     public private(set) var savingAutoSwitch = false
+    public private(set) var savingAutoStop = false
     public private(set) var environment: [EnvVar] = []
     public private(set) var integrations: Integrations?
     public private(set) var links: [ServerLink] = []
@@ -89,6 +90,25 @@ public final class SettingsModel {
         } catch {
             integrations?.claudeAutoSwitch = previous
             self.error = Account.failure("Could not save the setting", error)
+        }
+    }
+
+    public var autoStop: AutoStopSettings {
+        integrations?.autoStop ?? AutoStopSettings()
+    }
+
+    public func setDefaultAutoStop(_ value: String) async {
+        guard value != autoStop.selection, integrations != nil else { return }
+        let previous = integrations?.autoStop
+        integrations?.autoStop?.autoStop = value == AutoStop.defaultValue ? "" : value
+        savingAutoStop = true
+        defer { savingAutoStop = false }
+        do {
+            integrations?.autoStop = try await account.client.setDefaultAutoStop(value)
+            await account.reload()
+        } catch {
+            integrations?.autoStop = previous
+            self.error = Account.failure("Could not save auto-stop", error)
         }
     }
 

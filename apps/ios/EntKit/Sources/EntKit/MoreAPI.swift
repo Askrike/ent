@@ -133,6 +133,10 @@ extension APIClient {
         try await send("PUT", "/api/v1/integrations/claude/auto-switch", body: ["enabled": enabled])
     }
 
+    public func setDefaultAutoStop(_ value: String) async throws -> AutoStopSettings {
+        try await send("PUT", "/api/v1/integrations/auto-stop", body: ["autoStop": value])
+    }
+
     public func integrations() async throws -> Integrations {
         try await get("/api/v1/integrations")
     }

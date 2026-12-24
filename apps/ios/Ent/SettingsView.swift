@@ -107,6 +107,18 @@ struct SettingsView: View {
                         Text("New sessions start with the default model. You can pick another when starting a session, and change the session’s model from inside it. Environment variables reach every sandbox you own within seconds.")
                     }
                 }
+                if shows(SettingsSearch.autoStop), settings.integrations?.autoStop != nil {
+                    Section {
+                        Picker("Auto-stop", selection: Binding(get: { settings.autoStop.selection }, set: { value in Task { await settings.setDefaultAutoStop(value) } })) {
+                            ForEach(settings.autoStop.choices) { choice in
+                                Text(choice.label).tag(choice.value)
+                            }
+                        }
+                        .disabled(settings.savingAutoStop)
+                    } footer: {
+                        Text(settings.autoStop.footer)
+                    }
+                }
                 if shows(SettingsSearch.notifications) {
                     Section {
                         Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))

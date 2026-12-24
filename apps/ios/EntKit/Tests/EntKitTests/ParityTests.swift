@@ -580,6 +580,28 @@ import FoundationNetworking
         #expect(model.error == nil)
     }
 
+    @Test func setsTheDefaultAutoStopForEverySandbox() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/integrations", json: #"{"autoStop":{"serverDefault":"4h","stoppedRetention":"30d"}}"#)
+        transport.on("PUT", "/api/v1/integrations/auto-stop", json: #"{"autoStop":"never","serverDefault":"4h","stoppedRetention":"30d"}"#)
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running","autoStopSeconds":0,"autoStopFrom":"user"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        let model = SettingsModel(account: account(transport))
+        await model.load()
+        #expect(model.autoStop.selection == "default")
+        #expect(model.autoStop.choices.first?.label == "Server default (after 4 h idle)")
+        #expect(model.autoStop.footer.contains("This server deletes sandboxes that stay stopped for 30 days"))
+        #expect(!model.autoStop.footer.contains("With Never"))
+        await model.setDefaultAutoStop("never")
+        let body = transport.requests("PUT", "/api/v1/integrations/auto-stop").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        #expect(body == ["autoStop": "never"])
+        #expect(model.autoStop.selection == "never")
+        #expect(model.autoStop.footer.hasSuffix("With Never, your sandboxes run until you stop them, even when nothing uses them."))
+        #expect(model.account.sandbox("sb1").map(AutoStop.summary) == "Never stops by itself (your default)")
+        #expect(model.error == nil)
+        #expect(SettingsSearch.matches("idle")?.map(\.id) == ["auto-stop"])
+    }
+
     @Test func switchesClaudeAccountsAutomaticallyInListOrder() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/integrations/claude/accounts", json: #"[{"id":"a1","label":"Work","active":true},{"id":"a2","label":"Home"},{"id":"a3","label":"Spare"}]"#)

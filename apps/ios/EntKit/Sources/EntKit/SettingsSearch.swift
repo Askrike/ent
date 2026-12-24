@@ -23,6 +23,7 @@ public enum SettingsSearch {
     public static let appearance = "appearance"
     public static let apps = "apps"
     public static let logins = "logins"
+    public static let autoStop = "auto-stop"
 
     public static let sections: [SettingsSearchEntry] = [
         SettingsSearchEntry(id: account, label: "Account", keywords: ["profile", "sign out", "log out", "username"]),
@@ -31,6 +32,7 @@ public enum SettingsSearch {
         SettingsSearchEntry(id: notifications, label: "Notifications", keywords: ["push", "alerts", "turn off", "mute"]),
         SettingsSearchEntry(id: sessionModel, label: "Session model", keywords: ["default model", "opus", "sonnet", "haiku", "model"]),
         SettingsSearchEntry(id: git, label: "Git identity", keywords: ["commit author", "name", "email", "git config"]),
+        SettingsSearchEntry(id: autoStop, label: "Auto-stop", keywords: ["idle", "sleep", "shut down", "cost", "stop sandboxes"]),
         SettingsSearchEntry(id: environment, label: "Environment", keywords: ["env", "environment variables", "variables", "secrets", "keys"]),
         SettingsSearchEntry(id: appearance, label: "Appearance", keywords: ["theme", "dark mode", "light mode"]),
         SettingsSearchEntry(id: apps, label: "Apps", keywords: ["connected apps", "connect", "integrations", "mcp", "slack", "linear", "notion"]),

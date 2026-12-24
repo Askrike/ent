@@ -657,9 +657,10 @@ public struct Integrations: Decodable, Sendable, Equatable {
     public var claude: Claude?
     public var claudeAutoSwitch: ClaudeAutoSwitch?
     public var git: GitIdentity
+    public var autoStop: AutoStopSettings?
 
     enum CodingKeys: String, CodingKey {
-        case github, sessionModel, claude, claudeAutoSwitch, git
+        case github, sessionModel, claude, claudeAutoSwitch, git, autoStop
     }
 
     public init(from decoder: any Decoder) throws {
@@ -669,6 +670,48 @@ public struct Integrations: Decodable, Sendable, Equatable {
         claude = c.optional(.claude)
         claudeAutoSwitch = c.optional(.claudeAutoSwitch)
         git = c.value(.git, or: GitIdentity())
+        autoStop = c.optional(.autoStop)
+    }
+}
+
+public struct AutoStopSettings: Decodable, Sendable, Equatable {
+    public var autoStop: String
+    public var serverDefault: String
+    public var stoppedRetention: String
+
+    enum CodingKeys: String, CodingKey {
+        case autoStop, serverDefault, stoppedRetention
+    }
+
+    public init(autoStop: String = "", serverDefault: String = "", stoppedRetention: String = "") {
+        self.autoStop = autoStop
+        self.serverDefault = serverDefault
+        self.stoppedRetention = stoppedRetention
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        autoStop = c.value(.autoStop, or: "")
+        serverDefault = c.value(.serverDefault, or: "")
+        stoppedRetention = c.value(.stoppedRetention, or: "")
+    }
+
+    public var selection: String { autoStop.isEmpty ? AutoStop.defaultValue : autoStop }
+
+    public var choices: [AutoStop.Option] {
+        let server = serverDefault.isEmpty ? "never" : serverDefault
+        return [AutoStop.Option(value: AutoStop.defaultValue, label: "Server default (\(AutoStop.label(server).lowercased()))")] + AutoStop.options(current: autoStop)
+    }
+
+    public var footer: String {
+        var lines = ["Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no typing in a terminal or input on the desktop, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox can override this on its page."]
+        if !stoppedRetention.isEmpty {
+            lines.append("This server deletes sandboxes that stay stopped for \(AutoStop.human(AutoStop.seconds(stoppedRetention))), with a warning 3 days before. Templates are kept.")
+        }
+        if autoStop == "never" {
+            lines.append("With Never, your sandboxes run until you stop them, even when nothing uses them.")
+        }
+        return lines.joined(separator: " ")
     }
 }
 
