@@ -211,6 +211,12 @@ struct SandboxRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(typeSize.isAccessibilitySize ? 4 : 1)
+                    if let notice = sandbox.deletionNotice() {
+                        Text(notice)
+                            .font(.caption)
+                            .foregroundStyle(Color.entWarning)
+                            .lineLimit(1)
+                    }
                     if typeSize.isAccessibilitySize, !busy, !sandbox.state.isTransitioning, let live, sandbox.state == .running {
                         Text(live.summary(plannedMB: sandbox.memoryMB))
                             .font(.subheadline.monospacedDigit())
@@ -248,6 +254,7 @@ struct SandboxRow: View {
         var parts = [sandbox.name, sandbox.statusLabel]
         if let badge = sandbox.sharedBadge { parts.append(badge) }
         parts.append(detail)
+        if let notice = sandbox.deletionNotice() { parts.append(notice) }
         if let live, sandbox.state == .running { parts.append(live.summary(plannedMB: sandbox.memoryMB)) }
         return parts.joined(separator: ", ")
     }
@@ -662,6 +669,14 @@ struct SandboxDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let notice = sandbox.deletionNotice() {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(notice).font(.footnote.weight(.semibold))
+                        Text(Sandbox.deletionExplanation).font(.footnote)
+                    }
+                    .foregroundStyle(Color.entWarning)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 if let note = sandbox.stopNote {
                     Text(note)

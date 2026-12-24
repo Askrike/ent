@@ -580,6 +580,14 @@ import FoundationNetworking
         #expect(model.error == nil)
     }
 
+    @Test func warnsBeforeTheServerDeletesAStoppedSandbox() throws {
+        let sandboxes = try JSON.decoder().decode([Sandbox].self, from: Data(#"[{"id":"a","name":"a","state":"stopped","deleteAt":"2026-12-27T23:30:00Z","deleteWarning":true},{"id":"b","name":"b","state":"stopped","deleteAt":"2027-01-20T00:00:00Z"},{"id":"c","name":"c","state":"running","deleteAt":"2026-12-27T00:00:00Z","deleteWarning":true}]"#.utf8))
+        #expect(sandboxes[0].deletionNotice(in: TimeZone(identifier: "UTC")!) == "Deleted on 27 Dec unless started")
+        #expect(sandboxes[0].deletionNotice(in: TimeZone(identifier: "Europe/Stockholm")!) == "Deleted on 28 Dec unless started")
+        #expect(sandboxes[1].deletionNotice() == nil)
+        #expect(sandboxes[2].deletionNotice() == nil)
+    }
+
     @Test func turnsASandboxsToolsOnAndOff() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running","tools":{"android":false}}]"#)

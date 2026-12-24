@@ -105,6 +105,17 @@ extension Sandbox {
         return "The machine this sandbox runs on is offline, so this sandbox cannot be reached. It comes back when the machine reconnects."
     }
 
+    public func deletionNotice(in zone: TimeZone = .current) -> String? {
+        guard state == .stopped, deleteWarning, let deleteAt else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = zone
+        formatter.dateFormat = "d MMM"
+        return "Deleted on \(formatter.string(from: deleteAt)) unless started"
+    }
+
+    public static let deletionExplanation = "This server deletes sandboxes that stay stopped too long. Starting it resets the clock."
+
     public var stopNote: String? {
         let reason = stopReason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard state == .stopped, !reason.isEmpty, error.isEmpty else { return nil }

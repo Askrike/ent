@@ -172,10 +172,12 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
     public var autoStopDefaultSeconds: Int?
     public var idleSince: Date?
     public var tools: [String: Bool]
+    public var deleteAt: Date?
+    public var deleteWarning: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, userId, access, clean, workerOffline, template, stopReason
-        case autoStop, autoStopSeconds, autoStopFrom, autoStopDefaultSeconds, idleSince, tools
+        case autoStop, autoStopSeconds, autoStopFrom, autoStopDefaultSeconds, idleSince, tools, deleteAt, deleteWarning
     }
 
     public init(id: String, name: String, state: SandboxState, size: String = "medium", ports: [Port] = []) {
@@ -201,6 +203,7 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         autoStopSeconds = 0
         autoStopFrom = ""
         tools = [:]
+        deleteWarning = false
     }
 
     public init(from decoder: any Decoder) throws {
@@ -232,6 +235,8 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         autoStopDefaultSeconds = c.optional(.autoStopDefaultSeconds)
         idleSince = c.date(.idleSince)
         tools = c.value(.tools, or: [:])
+        deleteAt = c.date(.deleteAt)
+        deleteWarning = c.value(.deleteWarning, or: false)
     }
 }
 
