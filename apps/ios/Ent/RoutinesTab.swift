@@ -499,10 +499,12 @@ struct NewRoutineView: View {
                             }
                         }
                     case .session:
+                        let choices = Array(account.sessions.filter { !$0.archived }.sorted { $0.sortDate > $1.sortDate }.prefix(40))
+                        let labels = ClaudeSession.choiceLabels(choices)
                         Picker("Session", selection: sessionBinding) {
                             Text("Choose…").tag("")
-                            ForEach(account.sessions.filter { !$0.archived }.sorted { $0.sortDate > $1.sortDate }.prefix(40)) { session in
-                                Text("\(session.displayTitle) · \(session.sandboxName)").tag(session.sandboxId + "/" + session.id)
+                            ForEach(choices) { session in
+                                Text(labels[session.sandboxId + "/" + session.id] ?? session.displayTitle).tag(session.sandboxId + "/" + session.id)
                             }
                         }
                     }

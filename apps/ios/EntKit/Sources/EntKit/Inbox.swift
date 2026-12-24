@@ -153,3 +153,48 @@ public extension Markdown {
         return output
     }
 }
+
+public extension ClaudeSession {
+    /// Labels for a session picker, as the dashboard's routine dialog does: a title listed more than once gets when its session started,
+    /// such as today 02:10, so run sessions of one routine can be told apart, and the session id when two started in the same minute.
+    static func choiceLabels(_ sessions: [ClaudeSession], timeZone: TimeZone = .current, now: Date = Date()) -> [String: String] {
+        let titles = sessions.map { "\($0.displayTitle) · \($0.sandboxName)" }
+        var counts: [String: Int] = [:]
+        for title in titles { counts[title, default: 0] += 1 }
+        let labels = zip(sessions, titles).map { session, title in
+            guard counts[title, default: 0] > 1, let started = session.startedAt else { return title }
+            return "\(title) · \(whenLabel(started, timeZone: timeZone, now: now))"
+        }
+        var seen: [String: Int] = [:]
+        for label in labels { seen[label, default: 0] += 1 }
+        var result: [String: String] = [:]
+        for (session, label) in zip(sessions, labels) {
+            result[session.sandboxId + "/" + session.id] = seen[label, default: 0] > 1 ? "\(label) · \(session.id.prefix(8))" : label
+        }
+        return result
+    }
+
+    /// today 02:10, yesterday 22:05, Mon 09:00, Dec 3, 09:00: the dashboard's wording for a moment near now.
+    static func whenLabel(_ date: Date, timeZone: TimeZone, now: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .hour, .minute], from: date)
+        let time = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch offset {
+        case 0: return "today \(time)"
+        case 1: return "tomorrow \(time)"
+        case -1: return "yesterday \(time)"
+        default: break
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        if offset > 1 && offset < 7 {
+            formatter.dateFormat = "EEE"
+            return "\(formatter.string(from: date)) \(time)"
+        }
+        formatter.dateFormat = parts.year == calendar.component(.year, from: now) ? "MMM d" : "MMM d, yyyy"
+        return "\(formatter.string(from: date)), \(time)"
+    }
+}

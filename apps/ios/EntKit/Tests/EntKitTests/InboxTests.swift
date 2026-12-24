@@ -3,6 +3,25 @@ import Testing
 @testable import EntKit
 
 @Suite struct InboxTests {
+    @Test func tellsRunSessionsOfOneRoutineApartByWhenTheyStarted() {
+        let utc = TimeZone(identifier: "UTC")!
+        let now = ISO8601DateFormatter().date(from: "2026-12-24T03:00:00Z")!
+        func at(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+        let sessions = [
+            ClaudeSession(id: "aaaaaaaa1", sandboxId: "sb", sandboxName: "web", title: "Nightly", startedAt: at("2026-12-24T02:10:00Z")),
+            ClaudeSession(id: "bbbbbbbb2", sandboxId: "sb", sandboxName: "web", title: "Nightly", startedAt: at("2026-12-23T22:05:00Z")),
+            ClaudeSession(id: "cccccccc3", sandboxId: "sb", sandboxName: "web", title: "Fix the build", startedAt: at("2026-12-24T01:00:00Z")),
+            ClaudeSession(id: "dddddddd4", sandboxId: "sb", sandboxName: "web", title: "Twin", startedAt: at("2026-12-24T02:10:05Z")),
+            ClaudeSession(id: "eeeeeeee5", sandboxId: "sb", sandboxName: "web", title: "Twin", startedAt: at("2026-12-24T02:10:40Z")),
+        ]
+        let labels = ClaudeSession.choiceLabels(sessions, timeZone: utc, now: now)
+        #expect(labels["sb/aaaaaaaa1"] == "Nightly · web · today 02:10")
+        #expect(labels["sb/bbbbbbbb2"] == "Nightly · web · yesterday 22:05")
+        #expect(labels["sb/cccccccc3"] == "Fix the build · web")
+        #expect(labels["sb/dddddddd4"] == "Twin · web · today 02:10 · dddddddd")
+        #expect(labels["sb/eeeeeeee5"] == "Twin · web · today 02:10 · eeeeeeee")
+    }
+
     @Test func aSessionThatStartsWithClearIsNotTitledClear() {
         var session = ClaudeSession(id: "abcdef123456", sandboxId: "sb1", sandboxName: "alpha")
         #expect(session.displayTitle == "Session abcdef12")
