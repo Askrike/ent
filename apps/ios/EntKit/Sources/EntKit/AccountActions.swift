@@ -110,6 +110,10 @@ extension Account {
         upsert(try await client.setAutoStop(sandbox.id, to: value))
     }
 
+    public func setTool(_ tool: SandboxTool, on: Bool, in sandbox: Sandbox) async throws {
+        upsert(try await client.setSandboxTool(sandbox.id, tool: tool.key, on: on))
+    }
+
     public func fork(_ sandbox: Sandbox, name: String) async throws -> Sandbox {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let created = try await client.forkSandbox(sandbox.id, name: trimmed.isEmpty ? nil : trimmed)

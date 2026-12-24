@@ -580,6 +580,22 @@ import FoundationNetworking
         #expect(model.error == nil)
     }
 
+    @Test func turnsASandboxsToolsOnAndOff() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running","tools":{"android":false}}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("PATCH", "/api/v1/sandboxes/sb1", json: #"{"id":"sb1","name":"alpha","state":"running","tools":{"android":false,"browser":false}}"#)
+        let account = account(transport)
+        await account.reload()
+        let sandbox = try #require(account.sandbox("sb1"))
+        #expect(SandboxTool.all.map(\.name) == ["Browser", "Chrome DevTools", "Android", "Desktop"])
+        #expect(SandboxTool.all.map { $0.isOn(in: sandbox) } == [true, true, false, true])
+        try await account.setTool(SandboxTool.all[0], on: false, in: sandbox)
+        let body = transport.requests("PATCH", "/api/v1/sandboxes/sb1").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Bool]] }
+        #expect(body == ["tools": ["browser": false]])
+        #expect(SandboxTool.all.map { $0.isOn(in: account.sandbox("sb1")!) } == [false, true, false, true])
+    }
+
     @Test func listsAndDisconnectsConnectedApps() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/apps", json: #"{"admin":false,"apps":[{"id":"notion","name":"Notion","auth":{"kind":"oauth"},"enabled":true,"ready":true},{"id":"linear","name":"Linear","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connection":{"identity":"ana@example.com","status":"connected","tools":12}},{"id":"gmail","name":"Gmail","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connections":[{"account":"work","status":"needs_reauth","tools":0},{"account":"home","status":"connected","tools":1}]},{"id":"docs","name":"Docs","auth":{"kind":"none"},"enabled":true,"ready":true,"connection":{"status":"connected","tools":3}},{"id":"old","name":"Old","auth":{"kind":"oauth"},"enabled":false,"connection":{"status":"connected"}}]}"#)

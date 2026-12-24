@@ -90,6 +90,10 @@ extension APIClient {
         try await send("PATCH", "/api/v1/sandboxes/\(APIClient.segment(id))", body: ["autoStop": value])
     }
 
+    public func setSandboxTool(_ id: String, tool: String, on: Bool) async throws -> Sandbox {
+        try await send("PATCH", "/api/v1/sandboxes/\(APIClient.segment(id))", body: ["tools": [tool: on]])
+    }
+
     public func forkSandbox(_ id: String, name: String?) async throws -> Sandbox {
         struct Body: Encodable { var name: String? }
         return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(id))/fork", body: Body(name: name))

@@ -553,7 +553,8 @@ struct SandboxDetailView: View {
     @State private var confirmDelete = false
     @State private var confirmLeave = false
     @State private var showAllSessions = false
-    @State private var savingAutoStop = false
+    @State private var savingAutoStop: String?
+    @State private var savingTools: [String: Bool] = [:]
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
 
@@ -723,11 +724,37 @@ struct SandboxDetailView: View {
             }
             if !sandbox.isShared {
                 Section {
-                    Picker("Auto-stop", selection: Binding(get: { AutoStop.selection(of: sandbox) }, set: { value in
+                    ForEach(SandboxTool.all) { tool in
+                        Toggle(isOn: Binding(get: { savingTools[tool.key] ?? tool.isOn(in: sandbox) }, set: { on in
+                            savingTools[tool.key] = on
+                            act("Could not turn \(tool.name) \(on ? "on" : "off")") {
+                                defer { savingTools[tool.key] = nil }
+                                try await account.setTool(tool, on: on, in: sandbox)
+                            }
+                        })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(tool.name, systemImage: tool.symbol)
+                                Text(tool.description)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .disabled(savingTools[tool.key] != nil)
+                    }
+                } header: {
+                    Text("Tools")
+                } footer: {
+                    Text(SandboxTool.footer)
+                }
+            }
+            if !sandbox.isShared {
+                Section {
+                    Picker("Auto-stop", selection: Binding(get: { savingAutoStop ?? AutoStop.selection(of: sandbox) }, set: { value in
                         guard value != AutoStop.selection(of: sandbox) else { return }
+                        savingAutoStop = value
                         act("Could not save auto-stop") {
-                            savingAutoStop = true
-                            defer { savingAutoStop = false }
+                            defer { savingAutoStop = nil }
                             try await account.setAutoStop(sandbox, to: value)
                         }
                     })) {
@@ -736,7 +763,7 @@ struct SandboxDetailView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .disabled(savingAutoStop)
+                    .disabled(savingAutoStop != nil)
                 } footer: {
                     Text(AutoStop.footer(sandbox))
                 }
