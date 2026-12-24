@@ -58,7 +58,11 @@ public final class SessionModel {
     public let key: SessionKey
     public let account: Account
     public private(set) var log = TranscriptLog()
-    public private(set) var items: [TranscriptItem] = []
+    private var builtItems: [TranscriptItem] = []
+
+    public var items: [TranscriptItem] {
+        AppRequest.settle(builtItems, with: account.appRequests.values.filter { $0.sandboxId == key.sandboxId })
+    }
     public private(set) var feed: FeedState = .connecting
     public private(set) var backlogLoaded = false
     public private(set) var loadingEarlier = false
@@ -395,7 +399,7 @@ public final class SessionModel {
         let snapshot = log
         let working = working
         guard snapshot.events.count > SessionModel.inlineRebuildLimit else {
-            items = snapshot.items(working: working)
+            builtItems = snapshot.items(working: working)
             return
         }
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -408,7 +412,7 @@ public final class SessionModel {
 
     private func finishRebuild(_ built: [TranscriptItem], generation: Int) {
         guard generation == rebuildGeneration else { return }
-        items = built
+        builtItems = built
     }
 
     private func loadAppToolNames(for events: [SessionEvent]) {

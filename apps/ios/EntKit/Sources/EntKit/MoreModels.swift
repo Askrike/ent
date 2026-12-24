@@ -839,6 +839,25 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         guard sandboxId == key.sandboxId else { return false }
         return claudeId.isEmpty || claudeId == key.sessionId
     }
+
+    public static func settle(_ items: [TranscriptItem], with requests: some Sequence<AppRequest>) -> [TranscriptItem] {
+        var settledByTool: [String: String] = [:]
+        for request in requests where !request.toolUseId.isEmpty && request.state != .asking && request.state != .unknown {
+            settledByTool[request.toolUseId] = request.settledText
+        }
+        guard !settledByTool.isEmpty else { return items }
+        return items.map { item in
+            guard case .tools(let calls) = item.content, calls.contains(where: { settledByTool[$0.toolUseId] != nil && $0.tool.hasSuffix("__connect_app") }) else { return item }
+            var settledItem = item
+            settledItem.content = .tools(calls.map { call in
+                guard call.tool.hasSuffix("__connect_app"), let text = settledByTool[call.toolUseId] else { return call }
+                var settledCall = call
+                settledCall.settled = text
+                return settledCall
+            })
+            return settledItem
+        }
+    }
 }
 
 public struct SecretRequest: Codable, Sendable, Equatable, Identifiable {

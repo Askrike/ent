@@ -13,6 +13,7 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     public var resultTruncated: Bool
     public var status: ToolStatus
     public var images: [SessionImage]
+    public var settled: String? = nil
 
     public var kind: ToolKind { ToolKind(tool: tool) }
 
@@ -25,7 +26,7 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     }
 
     public var phrase: String {
-        ToolLabel.phrase(tool: tool, input: input, running: status == .running)
+        settled ?? ToolLabel.phrase(tool: tool, input: input, running: status == .running)
     }
 
     public var detail: String {
