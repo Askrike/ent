@@ -81,7 +81,7 @@ extension Sandbox {
     public var sharedNote: String? {
         guard isShared else { return nil }
         if access == "use" {
-            return "You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, which run on \(ownerName)'s Claude subscription. Deleting, renaming, forking and sharing stay with the owner."
+            return "You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, which run on \(ownerName)’s Claude subscription. Deleting, renaming, forking and sharing stay with the owner."
         }
         return "You can watch its desktop and Claude sessions, but not type, click, open the terminal or run anything."
     }

@@ -148,7 +148,7 @@ public final class APIClient: Sendable {
 
     static func plain(_ message: String) -> String {
         if message.hasPrefix("no worker can take this sandbox") || message.hasPrefix("no other worker can take ") {
-            return "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes."
+            return "There’s no room for a sandbox this size right now. Stop a sandbox you aren’t using, pick a smaller size, or try again in a few minutes."
         }
         return message
     }
@@ -169,7 +169,7 @@ public final class APIClient: Sendable {
         }
         switch status {
         case 401: return APIError(status: status, message: "Your sign-in has expired.")
-        case 403: return APIError(status: status, message: "You don't have access to this.")
+        case 403: return APIError(status: status, message: "You don’t have access to this.")
         case 404: return APIError(status: status, message: "Not found.")
         case 502, 503, 504: return APIError(status: status, message: "The server is unreachable right now.")
         case 500...: return APIError(status: status, message: "The ent server had a problem (\(status)). Try again in a moment.")

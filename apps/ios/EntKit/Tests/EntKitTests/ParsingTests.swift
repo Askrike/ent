@@ -205,7 +205,7 @@ import Testing
     @Test func explainsAFullServerWithoutNamingMachines() {
         let body = #"{"error":"no worker can take this sandbox: gcp-n2 has 0 MB memory free; ent-worker-2 has 51 GB disk free"}"#
         let error = APIClient.error(status: 503, data: Data(body.utf8))
-        #expect(error.message.hasPrefix("There's no room for a sandbox this size right now."))
+        #expect(error.message.hasPrefix("There’s no room for a sandbox this size right now."))
         #expect(!error.message.contains("gcp-n2"))
     }
 

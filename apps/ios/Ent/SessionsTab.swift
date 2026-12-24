@@ -43,7 +43,7 @@ struct SessionsTab: View {
                         path.append(.session(session.key))
                     }
                 }
-                .failureAlert("Couldn't Do That", failure: $actionError)
+                .failureAlert("Couldn’t Do That", failure: $actionError)
         }
         .onChange(of: router.target) { _, _ in followRouter() }
         .onChange(of: account.sandboxes.count) { _, _ in followRouter() }
@@ -51,7 +51,7 @@ struct SessionsTab: View {
             followRouter()
             guard state == .loaded, case .named(let sandbox, _)? = router.target else { return }
             router.target = nil
-            actionError = ShownError(message: "That link is for a session in \(sandbox), which isn't one of your sandboxes on this server.")
+            actionError = ShownError(message: "That link is for a session in \(sandbox), which isn’t one of your sandboxes on this server.")
         }
         .onAppear(perform: followRouter)
     }
@@ -138,7 +138,7 @@ struct SessionList: View {
                     ProgressView("Loading sessions…")
                 case .failed(let message):
                     ContentUnavailableView {
-                        Label("Can't Load Sessions", systemImage: "wifi.exclamationmark")
+                        Label("Can’t Load Sessions", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(message)
                     } actions: {

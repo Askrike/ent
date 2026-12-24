@@ -264,7 +264,7 @@ public final class NewSessionModel {
         for _ in 0..<firstSandboxPolls {
             if let current = account.sandbox(id), current.state == .running { return current }
             if let current = account.sandbox(id), current.state == .error {
-                throw APIError(status: 0, message: current.error.isEmpty ? "\(name) didn't start. Try again." : "\(name) didn't start: \(current.error)")
+                throw APIError(status: 0, message: current.error.isEmpty ? "\(name) didn’t start. Try again." : "\(name) didn’t start: \(current.error)")
             }
             try await Task.sleep(for: firstSandboxPollInterval)
             if let fresh = try? await account.client.sandbox(id) {

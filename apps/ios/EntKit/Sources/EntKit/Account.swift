@@ -495,11 +495,11 @@ public final class Account {
         if let api = error as? APIError { return api.message }
         if let url = error as? URLError {
             switch url.code {
-            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return "You're offline."
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return "You’re offline."
             case .timedOut: return "The server took too long to answer."
-            case .cannotFindHost, .dnsLookupFailed: return "Couldn't find that server."
-            case .cannotConnectToHost: return "Couldn't connect to the server."
-            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate: return "The server's certificate isn't trusted."
+            case .cannotFindHost, .dnsLookupFailed: return "Couldn’t find that server."
+            case .cannotConnectToHost: return "Couldn’t connect to the server."
+            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate: return "The server’s certificate isn’t trusted."
             default: return url.localizedDescription
             }
         }

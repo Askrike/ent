@@ -88,7 +88,7 @@ struct SessionScreen: View {
                         try await account.archive(session)
                         if neverStarted { dismiss() }
                     } catch {
-                        deleteError = "Couldn't archive it. " + Account.describe(error)
+                        deleteError = "Couldn’t archive it. " + Account.describe(error)
                     }
                 }
             }
@@ -103,7 +103,7 @@ struct SessionScreen: View {
                         try await account.delete(session)
                         dismiss()
                     } catch {
-                        deleteError = "Couldn't delete it. " + Account.describe(error)
+                        deleteError = "Couldn’t delete it. " + Account.describe(error)
                     }
                 }
             }
@@ -172,7 +172,7 @@ struct SessionScreen: View {
                             do {
                                 try await account.restore(session)
                             } catch {
-                                deleteError = "Couldn't restore it. " + Account.describe(error)
+                                deleteError = "Couldn’t restore it. " + Account.describe(error)
                             }
                         }
                     }
@@ -337,7 +337,7 @@ struct ImageViewer: View {
                             .containerRelativeFrame([.horizontal])
                     }
                 } else if failed {
-                    ContentUnavailableView("Can't Load Image", systemImage: "photo.badge.exclamationmark")
+                    ContentUnavailableView("Can’t Load Image", systemImage: "photo.badge.exclamationmark")
                 } else {
                     ProgressView()
                 }

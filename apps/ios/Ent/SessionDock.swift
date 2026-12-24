@@ -138,7 +138,7 @@ struct AppRequestCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 if request.isPayment {
-                    Button("I've Paid") {
+                    Button("I’ve Paid") {
                         Task { await model.markPaid(request) }
                     }
                     .buttonStyle(.bordered)
@@ -617,7 +617,7 @@ struct LoginCard: View {
             Button {
                 Task { await model.answer(request, .done) }
             } label: {
-                Label("I've Signed In", systemImage: "checkmark.circle").frame(maxWidth: .infinity, alignment: .leading)
+                Label("I’ve Signed In", systemImage: "checkmark.circle").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: false))
             .disabled(model.answering)
@@ -673,7 +673,7 @@ struct LoginFormView: View {
                 } header: {
                     Text(request.siteName)
                 } footer: {
-                    Text("Claude signs in with these in the sandbox's browser. They're stored encrypted on your server and never shown to Claude.")
+                    Text("Claude signs in with these in the sandbox’s browser. They’re stored encrypted on your server and never shown to Claude.")
                 }
                 Section {
                     Toggle("Save for next time", isOn: $save)

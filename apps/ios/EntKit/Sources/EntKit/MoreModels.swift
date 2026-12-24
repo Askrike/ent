@@ -861,7 +861,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     }
 
     public func hint(at now: Date) -> String {
-        if isPayment { return "Pay in your browser, then tap I've Paid and Claude runs the step again." }
+        if isPayment { return "Pay in your browser, then tap I’ve Paid and Claude runs the step again." }
         return claudeStillWaiting(at: now)
             ? "Opens in your browser. Sign in there and Claude continues on its own."
             : "Opens in your browser. Claude has stopped waiting, so tell it once it’s connected."

@@ -160,7 +160,7 @@ import Testing
             Issue.record("expected failure, got \(model.phase)")
             return
         }
-        #expect(message.contains("isn't set up"))
+        #expect(message.contains("isn’t set up"))
     }
 
     @Test func signsInWithAToken() async {
@@ -171,7 +171,7 @@ import Testing
         await model.signIn(withToken: "nope")
         #expect(model.phase == .failed("API tokens start with ent_. Create one in the dashboard under Settings → API tokens."))
         await model.signIn(withToken: "ent_bad")
-        #expect(model.phase == .failed("That token isn't valid on this server."))
+        #expect(model.phase == .failed("That token isn’t valid on this server."))
     }
 
     @Test func loadsAndAppliesServerEvents() async throws {

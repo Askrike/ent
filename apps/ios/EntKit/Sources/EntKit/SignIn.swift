@@ -55,7 +55,7 @@ public final class SignInModel {
             do {
                 let status = try await client.status()
                 if status.setupRequired {
-                    throw APIError(status: 0, message: "This server isn't set up yet. Open it in a browser first to finish setup.")
+                    throw APIError(status: 0, message: "This server isn’t set up yet. Open it in a browser first to finish setup.")
                 }
                 if let base = ServerURL.normalize(status.baseUrl), Self.isDashboard(base, of: candidate) { return base }
                 return candidate
@@ -66,9 +66,9 @@ public final class SignInModel {
             }
         }
         if let api = lastError as? APIError, api.status == 404 {
-            throw APIError(status: 404, message: "That address doesn't look like an ent server.")
+            throw APIError(status: 404, message: "That address doesn’t look like an ent server.")
         }
-        throw APIError(status: 0, message: lastError.map(Account.describe) ?? "Couldn't reach that server.")
+        throw APIError(status: 0, message: lastError.map(Account.describe) ?? "Couldn’t reach that server.")
     }
 
     public static let hostedServer = "ent.garden"
@@ -178,7 +178,7 @@ public final class SignInModel {
             let user = try await APIClient(baseURL: server, token: token, transport: transport).me()
             onSignedIn?(Credentials(server: server, token: token, login: user.login), user)
         } catch let error as APIError where error.isUnauthorized {
-            phase = .failed("That token isn't valid on this server.")
+            phase = .failed("That token isn’t valid on this server.")
         } catch {
             phase = .failed(Account.describe(error))
         }

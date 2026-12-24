@@ -84,7 +84,7 @@ struct RoutinesTab: View {
                     path.append(.routine(routine.id))
                 }
             }
-            .failureAlert("Couldn't Do That", failure: $actionError)
+            .failureAlert("Couldn’t Do That", failure: $actionError)
         }
     }
 
@@ -101,7 +101,7 @@ struct RoutinesTab: View {
         if account.routines.isEmpty {
             if !account.routinesLoaded, let problem = account.routinesError {
                 ContentUnavailableView {
-                    Label("Couldn't Load Routines", systemImage: "wifi.exclamationmark")
+                    Label("Couldn’t Load Routines", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(problem)
                 } actions: {
@@ -244,7 +244,7 @@ struct RoutineDetailView: View {
             await loadRuns()
         }
         .sensoryFeedback(.success, trigger: started)
-        .failureAlert("Couldn't Do That", failure: $actionError)
+        .failureAlert("Couldn’t Do That", failure: $actionError)
     }
 
     private func content(_ routine: Routine) -> some View {
@@ -326,7 +326,7 @@ struct RoutineDetailView: View {
                         Text("Loading runs…").foregroundStyle(.secondary)
                     }
                 } else if runs.isEmpty {
-                    Text("It hasn't run yet.").foregroundStyle(.secondary)
+                    Text("It hasn’t run yet.").foregroundStyle(.secondary)
                 }
                 ForEach(RoutineRun.foldSkipped(runs).prefix(20)) { entry in
                     RunRow(run: entry.run, alsoSkipped: entry.alsoSkipped) { key in router.show(key) }
@@ -426,7 +426,7 @@ struct RunRow: View {
         .buttonStyle(.plain)
         .disabled(run.session?.key == nil)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(run.session?.key == nil ? "" : "Opens the run's session")
+        .accessibilityHint(run.session?.key == nil ? "" : "Opens the run’s session")
     }
 }
 

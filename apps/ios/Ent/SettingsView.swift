@@ -190,7 +190,7 @@ struct SettingsView: View {
                         }
                         .disabled(signingOut)
                     } footer: {
-                        Text("Signing out revokes this iPhone's sign-in on the server. API tokens and server administration are in the web dashboard.")
+                        Text("Signing out revokes this iPhone’s sign-in on the server. API tokens and server administration are in the web dashboard.")
                     }
                 }
                 if found == nil {
@@ -448,7 +448,7 @@ struct EnvironmentView: View {
                 Task { await settings.deleteVariable(variable) }
             }
         } message: { _ in
-            Text("Its value can't be shown again. Programs already running keep it until they restart.")
+            Text("Its value can’t be shown again. Programs already running keep it until they restart.")
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -190,7 +190,7 @@ public final class SettingsModel {
     public func setVariable(key: String, value: String) async -> String? {
         let name = key.trimmingCharacters(in: .whitespaces)
         guard SettingsModel.validKey(name) else {
-            return "Names use letters, digits and underscores, and don't start with a digit."
+            return "Names use letters, digits and underscores, and don’t start with a digit."
         }
         let secret = environment.first { $0.key == name }?.secret ?? true
         environmentChanges += 1

@@ -46,7 +46,7 @@ public final class AppModel {
             try store.save(credentials)
         } catch {
             signIn?.reset()
-            notice = "Couldn't save your sign-in to the Keychain."
+            notice = "Couldn’t save your sign-in to the Keychain."
             return
         }
         notice = nil

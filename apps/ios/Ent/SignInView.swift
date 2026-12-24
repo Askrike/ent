@@ -85,7 +85,7 @@ struct SignInView: View {
             .controlSize(.large)
             .disabled(model.isBusy)
             .accessibilityIdentifier("hostedButton")
-            Text("You'll sign in on \(SignInModel.hostedServer), the hosted ent, then approve this iPhone.")
+            Text("You’ll sign in on \(SignInModel.hostedServer), the hosted ent, then approve this iPhone.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Button {
@@ -139,7 +139,7 @@ struct SignInView: View {
             .controlSize(.large)
             .disabled(model.serverText.trimmingCharacters(in: .whitespaces).isEmpty || model.isBusy)
             .accessibilityIdentifier("continueButton")
-            Text("You'll sign in on your server's page, then approve this iPhone. The app keeps its token in the Keychain.")
+            Text("You’ll sign in on your server’s page, then approve this iPhone. The app keeps its token in the Keychain.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             DisclosureGroup("Use an API token instead", isExpanded: $showToken) {

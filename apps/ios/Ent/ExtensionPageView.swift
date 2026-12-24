@@ -32,7 +32,7 @@ struct ExtensionPageView: View {
                 content(page)
             } else if let problem = model.loadError {
                 ContentUnavailableView {
-                    Label("Couldn't Load \(model.title)", systemImage: "wifi.exclamationmark")
+                    Label("Couldn’t Load \(model.title)", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(problem.message)
                 } actions: {
@@ -64,7 +64,7 @@ struct ExtensionPageView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.returned() } }
         }
-        .failureAlert("Couldn't Do That", failure: $model.failure)
+        .failureAlert("Couldn’t Do That", failure: $model.failure)
         .confirmationDialog(
             confirming?.action.confirm ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),

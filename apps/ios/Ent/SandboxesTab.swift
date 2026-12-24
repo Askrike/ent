@@ -49,7 +49,7 @@ struct SandboxesTab: View {
                     } header: {
                         Text("Templates")
                     } footer: {
-                        Text("Start a new sandbox from a saved template. Save one from a sandbox's menu.")
+                        Text("Start a new sandbox from a saved template. Save one from a sandbox’s menu.")
                     }
                 }
             }
@@ -73,7 +73,7 @@ struct SandboxesTab: View {
                     act { try await account.deleteTemplate(template) }
                 }
             } message: { _ in
-                Text("Sandboxes already made from it keep working. New sandboxes can't start from it any more.")
+                Text("Sandboxes already made from it keep working. New sandboxes can’t start from it any more.")
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -94,7 +94,7 @@ struct SandboxesTab: View {
                     path.append(.sandbox(sandbox.id))
                 }
             }
-            .failureAlert("Couldn't Do That", failure: $actionError)
+            .failureAlert("Couldn’t Do That", failure: $actionError)
         }
     }
 
@@ -142,7 +142,7 @@ struct SandboxesTab: View {
                 ProgressView("Loading sandboxes…")
             case .failed(let message):
                 ContentUnavailableView {
-                    Label("Can't Load Sandboxes", systemImage: "wifi.exclamationmark")
+                    Label("Can’t Load Sandboxes", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(message)
                 } actions: {
@@ -581,7 +581,7 @@ struct SandboxDetailView: View {
                 router.show(session.key)
             }
         }
-        .failureAlert("Couldn't Do That", failure: $actionError)
+        .failureAlert("Couldn’t Do That", failure: $actionError)
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil; noticeDetail = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -877,7 +877,7 @@ struct SandboxDetailView: View {
             act {
                 let template = try await account.saveTemplate(from: sandbox, name: text)
                 try await Task.sleep(for: .milliseconds(400))
-                notice = "Saving template \(template.name). It shows under Templates when it's ready."
+                notice = "Saving template \(template.name). It shows under Templates when it’s ready."
             }
         }
     }
