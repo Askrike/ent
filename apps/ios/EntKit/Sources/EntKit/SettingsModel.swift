@@ -20,6 +20,7 @@ public final class SettingsModel {
     public var gitEmail = ""
     private var environmentChanges = 0
     private var reloadingEnvironment = false
+    private var environmentChangedMeanwhile = false
 
     public var claudeSignedOut: Bool {
         !claudeAccounts.isEmpty && claudeAccounts.allSatisfy(\.signedOut)
@@ -179,12 +180,21 @@ public final class SettingsModel {
         return key.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "_" }
     }
 
+    /// Reloads once more when a change arrives while a reload is still in flight, so a variable set or deleted
+    /// right after another one doesn't stay wrong until the next change, as the dashboard does.
     public func reloadEnvironment() async {
-        guard !reloadingEnvironment, environmentChanges == 0 else { return }
+        guard environmentChanges == 0 else { return }
+        if reloadingEnvironment {
+            environmentChangedMeanwhile = true
+            return
+        }
         reloadingEnvironment = true
         defer { reloadingEnvironment = false }
-        guard let fresh = try? await account.client.environment(), environmentChanges == 0 else { return }
-        environment = fresh.sorted { $0.key < $1.key }
+        repeat {
+            environmentChangedMeanwhile = false
+            guard let fresh = try? await account.client.environment(), environmentChanges == 0 else { return }
+            environment = fresh.sorted { $0.key < $1.key }
+        } while environmentChangedMeanwhile
     }
 
     public func setVariable(key: String, value: String) async -> String? {

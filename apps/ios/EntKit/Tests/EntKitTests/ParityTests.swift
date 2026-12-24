@@ -724,6 +724,17 @@ import FoundationNetworking
         #expect(settings.environment.map(\.key) == ["A", "B"])
     }
 
+    @Test func reloadsEnvironmentOnceMoreWhenAChangeArrivesMidReload() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"B","value":"","secret":true}]"#)
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"B","value":"","secret":true},{"key":"A","value":"","secret":true}]"#)
+        let settings = SettingsModel(account: account(transport))
+        async let first: Void = settings.reloadEnvironment()
+        async let second: Void = settings.reloadEnvironment()
+        _ = await (first, second)
+        #expect(settings.environment.map(\.key) == ["A", "B"])
+    }
+
     @Test func startsARefusedSandboxActionsReasonWithACapital() {
         #expect(Account.asSentence("no worker has room for 4 GB") == "No worker has room for 4 GB")
         #expect(Account.asSentence("sandbox is busy") == "sandbox is busy")
