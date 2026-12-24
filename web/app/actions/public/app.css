@@ -9110,6 +9110,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
     position: static;
   }
   .transcript-meta > .session-routines .more-menu-list {
+    top: var(--routines-menu-top, calc(100% + 4px));
     max-width: 100%;
   }
 }

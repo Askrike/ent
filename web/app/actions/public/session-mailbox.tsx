@@ -496,6 +496,7 @@ export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: st
   }
 
   handle.queueTask(() => {
+    if (details?.open) placeMenuUnderChip(details)
     load()
     subscribe((event) => {
       if (event.type === 'routine') {
@@ -518,6 +519,12 @@ export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: st
     )
   })
 
+  function placeMenuUnderChip(menu: HTMLDetailsElement) {
+    let chip = menu.querySelector('summary')
+    if (!menu.open || !chip) return
+    menu.style.setProperty('--routines-menu-top', `${chip.offsetTop + chip.offsetHeight + 4}px`)
+  }
+
   return () => {
     let { claudeId, sandboxId } = handle.props
     let mine = routines.filter((routine) => belongsTo(routine, claudeId, sandboxId))
@@ -534,7 +541,7 @@ export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: st
       .join(' · ')
     let zone = userZone(handle.props.zone)
     return (
-      <details class="more-menu session-routines" mix={ref((node) => (details = node as HTMLDetailsElement))}>
+      <details class="more-menu session-routines" mix={[ref((node) => (details = node as HTMLDetailsElement)), on('toggle', (event) => placeMenuUnderChip(event.currentTarget))]}>
         <summary class="session-meta-item" title="Routines and reminders for this session">
           <Icon name="repeat" size={13} />
           {summary}
