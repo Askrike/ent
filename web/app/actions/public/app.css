@@ -4773,6 +4773,7 @@ kbd {
     grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 10px 6px;
     border-bottom: 0;
+    reading-flow: grid-rows;
   }
   .session-filters {
     grid-row: 2;
