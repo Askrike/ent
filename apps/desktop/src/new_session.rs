@@ -129,6 +129,10 @@ impl NewSession {
         self.prompt.read(cx).focus_handle(cx).is_focused(window)
     }
 
+    pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+        self.is_focused(window, cx) || self.folder_input.read(cx).focus_handle(cx).is_focused(window)
+    }
+
     pub fn restore_prompt(&mut self, prompt: String, cx: &mut Context<Self>) {
         if self.prompt.read(cx).text().trim().is_empty() {
             self.prompt.update(cx, |p, cx| p.set_text(prompt, cx));
@@ -536,7 +540,7 @@ impl Render for NewSession {
         // On a Mac, Option writes characters into the prompt, so it shows no picker keys there, as the dashboard does.
         let show_keys = !cfg!(target_os = "macos")
             && window.modifiers().alt
-            && (self.is_focused(window, cx) || self.folder_input.read(cx).focus_handle(cx).is_focused(window));
+            && self.holds_focus(window, cx);
         let ready = !self.prompt.read(cx).text().trim().is_empty() || !self.attachments.is_empty();
         let focused = self.is_focused(window, cx);
         let target = self.target(cx);

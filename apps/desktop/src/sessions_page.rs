@@ -502,6 +502,7 @@ impl Workspace {
         let filtered = searching || !matches!(filter, Filter::All | Filter::Archived);
         let sort_label = if self.settings_sort_by_opened() { "Recently opened" } else { "Last updated" };
         let search_focused = self.sessions_page.search.read(cx).focus_handle(cx).is_focused(_window);
+        let slash_jumps_to_search = !search_focused && !self.sessions_page.composer.read(cx).holds_focus(_window, cx);
 
         let mut body = div()
             .w_full()
@@ -683,7 +684,7 @@ impl Workspace {
             .on_click(cx.listener(|this, _, window, cx| this.focus_sessions_search(window, cx)))
             .child(ui::icon(Icon::Search, 14., theme.faint))
             .child(div().flex_1().min_w_0().overflow_hidden().text_size(px(13.)).text_color(theme.text).child(self.sessions_page.search.clone()))
-            .child(ui::kbd("/", cx));
+            .when(slash_jumps_to_search, |d| d.child(ui::kbd("/", cx)));
         body = body.child(
             div()
                 .flex()
