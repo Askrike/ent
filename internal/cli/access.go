@@ -243,21 +243,36 @@ func booting(state api.SandboxState) bool {
 
 func waitWhileBooting(ctx context.Context, c *client.Client, sandbox string) error {
 	sb, err := c.GetSandbox(ctx, sandbox)
-	if err != nil || !booting(sb.State) {
+	if err != nil {
 		return nil
 	}
-	info("waiting for %s to finish starting…", bold(sb.Name))
-	for booting(sb.State) {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-		if sb, err = c.GetSandbox(ctx, sb.ID); err != nil {
+	if sb.State == api.SandboxStopping {
+		info("waiting for %s to finish stopping, in case it is restarting…", bold(sb.Name))
+		if sb, err = waitWhile(ctx, c, sb, func(state api.SandboxState) bool { return state == api.SandboxStopping }); err != nil {
 			return err
 		}
 	}
-	return nil
+	if !booting(sb.State) {
+		return nil
+	}
+	info("waiting for %s to finish starting…", bold(sb.Name))
+	_, err = waitWhile(ctx, c, sb, booting)
+	return err
+}
+
+func waitWhile(ctx context.Context, c *client.Client, sb api.Sandbox, pending func(api.SandboxState) bool) (api.Sandbox, error) {
+	var err error
+	for pending(sb.State) {
+		select {
+		case <-ctx.Done():
+			return sb, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+		if sb, err = c.GetSandbox(ctx, sb.ID); err != nil {
+			return sb, err
+		}
+	}
+	return sb, nil
 }
 
 func shellQuote(v string) string {
