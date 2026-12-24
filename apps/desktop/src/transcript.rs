@@ -1706,6 +1706,7 @@ fn ends_unfinished(events: &[SessionEvent]) -> bool {
 fn turn_open(events: &[SessionEvent]) -> bool {
     let mut open = false;
     let mut opened_at = i64::MIN;
+    let mut opened_by_dequeue = false;
     for event in events {
         let at = crate::time::parse_rfc3339(&event.time);
         match event.kind.as_str() {
@@ -1725,6 +1726,10 @@ fn turn_open(events: &[SessionEvent]) -> bool {
         }
         if !open {
             opened_at = at.unwrap_or(i64::MIN);
+            opened_by_dequeue = event.kind == "dequeued";
+        } else if opened_by_dequeue && event.kind != "dequeued" {
+            opened_at = opened_at.min(at.unwrap_or(i64::MIN));
+            opened_by_dequeue = false;
         }
         open = true;
     }
@@ -1999,6 +2004,22 @@ mod tests {
         assert!(turn_open(&events));
         events.push(SessionEvent { text: "Interrupted".into(), ..event("notice", "2026-12-20T02:00:09Z") });
         assert!(!turn_open(&events));
+    }
+
+    #[test]
+    fn a_turn_a_late_stamped_dequeue_opened_closes_once_claude_answers_and_finishes() {
+        let mut events = vec![
+            user("go", "2026-12-24T01:58:39.000Z"),
+            event("turn_end", "2026-12-24T01:58:46.693Z"),
+            event("dequeued", "2026-12-24T01:58:49.100Z"),
+            event("assistant", "2026-12-24T01:58:48.900Z"),
+            event("turn_end", "2026-12-24T01:58:48.900Z"),
+        ];
+        assert!(!turn_open(&events));
+        events.push(SessionEvent { text: "Background task finished".into(), ..event("notice", "2026-12-24T01:58:49.437Z") });
+        assert!(!turn_open(&events));
+        let early_end = vec![user("go", "2026-12-24T02:00:00.000Z"), event("assistant", "2026-12-24T01:59:59.000Z"), event("turn_end", "2026-12-24T01:59:59.000Z")];
+        assert!(turn_open(&early_end));
     }
 
     #[test]
