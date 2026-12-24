@@ -103,7 +103,7 @@ function GitHubFields(handle: Handle<{ watch: GitHubWatch; onChange: (patch: Par
       <div class="routine-github">
         <div class="routine-github-row">
           <label class="field routine-github-repo">
-            <span class="label">repository</span>
+            <span class="label">Repository</span>
             <input
               class="input mono"
               value={watch.repo}
@@ -117,7 +117,7 @@ function GitHubFields(handle: Handle<{ watch: GitHubWatch; onChange: (patch: Par
           </label>
           {!onlyTags && (
             <label class="field routine-github-branch">
-              <span class="label">branch</span>
+              <span class="label">Branch</span>
               <input
                 class="input mono"
                 value={watch.branch}
