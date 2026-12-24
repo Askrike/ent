@@ -1007,6 +1007,13 @@ func TestAddingACustomAppWarnsWhenItsMCPServerDoesNotAnswer(t *testing.T) {
 	}
 }
 
+func TestASlowMCPServerIsNotCalledUnconnectable(t *testing.T) {
+	got := slowMCPServerWarning("mcp.example.com", 6*time.Second)
+	if !strings.Contains(got, "did not answer within 6s") || !strings.Contains(got, "people can still connect it") || strings.Contains(got, "nobody can connect it yet") {
+		t.Fatal(got)
+	}
+}
+
 func TestCallingATurnedOffAppSaysAnAdminTurnedItOff(t *testing.T) {
 	s := newTestServer(t)
 	f := newFakeApp(t)

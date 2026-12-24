@@ -742,10 +742,10 @@ func unansweredMCPServer(ctx context.Context, mcpURL string) string {
 	reason := ""
 	resp, err := appsHTTP.Do(req)
 	if err != nil {
-		reason = lastReason(err)
 		if ctx.Err() != nil {
-			reason = "no answer in " + mcpProbeLimit.String()
+			return slowMCPServerWarning(hostOf(mcpURL), mcpProbeLimit)
 		}
+		reason = lastReason(err)
 	} else {
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode >= 500 {
@@ -756,6 +756,10 @@ func unansweredMCPServer(ctx context.Context, mcpURL string) string {
 		return ""
 	}
 	return "ent added it, but its MCP server at " + hostOf(mcpURL) + " did not answer (" + reason + "), so nobody can connect it yet. Check the URL with the gear; to use another one, remove the app and add it again."
+}
+
+func slowMCPServerWarning(host string, limit time.Duration) string {
+	return "ent added it, but its MCP server at " + host + " did not answer within " + limit.String() + ". If it is only slow, people can still connect it and the sign-in takes longer; if it is down or the URL is wrong, nobody can. Check the URL with the gear; to use another one, remove the app and add it again."
 }
 
 func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {
