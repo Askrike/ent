@@ -147,6 +147,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let changedAt = 0
   let rowBudget = traversedWithinPage() ? Infinity : firstPaintRows
   let rowsWanted = 0
+  let lastGroupKey: GroupKey | undefined
   let revealing = 0
   let restoreTo: number | undefined
 
@@ -210,9 +211,17 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   }
 
   function toggleGroup(key: GroupKey) {
-    if (collapsed.has(key)) collapsed.delete(key)
-    else collapsed.add(key)
+    if (collapsed.has(key)) {
+      collapsed.delete(key)
+      if (key === lastGroupKey && rowBudget === Infinity) revealOpenedLastGroup()
+    } else collapsed.add(key)
     handle.update()
+  }
+
+  function revealOpenedLastGroup() {
+    rowBudget = rowsWanted + firstPaintRows
+    let reveal = ++revealing
+    afterNextPaint(() => revealMoreRows(reveal))
   }
 
   handle.signal.addEventListener('abort', () => clearTimeout(typingPause))
@@ -311,6 +320,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
     rowsWanted = groups.reduce((total, group) => total + (isOpen(group) ? group.rows.length : 0), 0)
+    lastGroupKey = groups.at(-1)?.key
 
     return (
       <div class="page sessions-page">
