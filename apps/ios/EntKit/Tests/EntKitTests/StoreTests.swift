@@ -608,6 +608,22 @@ import Testing
         #expect(model.appRequest?.id == "ar4")
     }
 
+    @Test func notesASettledPaymentUnderTheStepThatAskedForIt() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/apps/requests", json: #"[{"id":"ar9","kind":"pay","sandboxId":"sb1","claudeId":"s1","toolUseId":"buy","appName":"Reports","state":"paid","connectUrl":"https://pay","updatedAt":"2026-12-24T03:00:00Z"}]"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: false))
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .user, text: "buy it"), event("2", .toolUse, tool: "mcp__apps__reports_buy", input: "{}", toolUseId: "buy"), event("3", .assistant, text: "done")], earlier: false))
+        #expect(!model.items.contains { $0.id == "pay-ar9" })
+        await model.loadAppRequests()
+        let ids = model.items.map(\.id)
+        let notice = try #require(model.items.first { $0.id == "pay-ar9" })
+        #expect(notice.content == .notice(text: "You paid Reports; Claude runs the step again"))
+        #expect(ids.firstIndex(of: "pay-ar9") == ids.firstIndex(of: "3").map { $0 - 1 })
+    }
+
     @Test func showsASubagentsConnectRequestWithNoToolCallInTheTranscript() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

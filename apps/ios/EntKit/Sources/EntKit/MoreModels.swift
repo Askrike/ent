@@ -871,9 +871,9 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         let name = appName.isEmpty ? "the app" : appLabel
         switch state {
         case .connected: return "Connected \(name)"
-        case .paid: return "Paid on \(name)"
-        case .declined: return isPayment ? "You declined to pay on \(name)" : "You declined to connect \(name)"
-        case .expired: return isPayment ? "The payment request for \(name) expired" : "The request to connect \(name) expired"
+        case .paid: return "You paid \(name); Claude runs the step again"
+        case .declined: return isPayment ? "You declined to pay \(name)" : "You declined to connect \(name)"
+        case .expired: return isPayment ? "The payment for \(name) was not made in time; Claude was told" : "The request to connect \(name) expired"
         case .asking, .unknown: return title
         }
     }
@@ -884,22 +884,36 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     }
 
     public static func settle(_ items: [TranscriptItem], with requests: some Sequence<AppRequest>) -> [TranscriptItem] {
-        var settledByTool: [String: String] = [:]
+        var connects: [String: String] = [:]
+        var payments: [String: [AppRequest]] = [:]
         for request in requests where !request.toolUseId.isEmpty && request.state != .asking && request.state != .unknown {
-            settledByTool[request.toolUseId] = request.settledText
+            if request.isPayment {
+                payments[request.toolUseId, default: []].append(request)
+            } else {
+                connects[request.toolUseId] = request.settledText
+            }
         }
-        guard !settledByTool.isEmpty else { return items }
-        return items.map { item in
-            guard case .tools(let calls) = item.content, calls.contains(where: { settledByTool[$0.toolUseId] != nil && $0.tool.hasSuffix("__connect_app") }) else { return item }
+        guard !connects.isEmpty || !payments.isEmpty else { return items }
+        var settled: [TranscriptItem] = []
+        for item in items {
+            guard case .tools(let calls) = item.content else {
+                settled.append(item)
+                continue
+            }
             var settledItem = item
             settledItem.content = .tools(calls.map { call in
-                guard call.tool.hasSuffix("__connect_app"), let text = settledByTool[call.toolUseId] else { return call }
+                guard call.tool.hasSuffix("__connect_app"), let text = connects[call.toolUseId] else { return call }
                 var settledCall = call
                 settledCall.settled = text
                 return settledCall
             })
-            return settledItem
+            settled.append(settledItem)
+            let paid = calls.flatMap { payments[$0.toolUseId] ?? [] }.sorted { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
+            for request in paid {
+                settled.append(TranscriptItem(id: "pay-\(request.id)", time: request.updatedAt ?? item.time, content: .notice(text: request.settledText)))
+            }
         }
+        return settled
     }
 }
 
