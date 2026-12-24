@@ -10,6 +10,7 @@ export interface ClaudeQueueItem {
 export interface TranscriptState {
   turnOpen: boolean
   openedAt: number
+  openedByDequeue: boolean
   closedAt: number
   queue: ClaudeQueueItem[]
   promptIds: Set<string>
@@ -24,7 +25,7 @@ export interface TranscriptState {
 }
 
 export function newTranscriptState(): TranscriptState {
-  return { turnOpen: false, openedAt: 0, closedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), dequeuedIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
+  return { turnOpen: false, openedAt: 0, openedByDequeue: false, closedAt: 0, queue: [], promptIds: new Set(), messageIds: new Set(), dequeuedIds: new Set(), texts: new Map(), textAt: new Map(), turns: 0, absorbed: 0, removed: 0, unmatched: 0 }
 }
 
 function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
@@ -32,9 +33,14 @@ function sameSender(a: MessageFrom | undefined, b: MessageFrom | undefined) {
 }
 
 function openTurn(state: TranscriptState, event: SessionEvent) {
+  let at = Date.parse(event.time) || 0
   if (!state.turnOpen) {
     state.turns++
-    state.openedAt = Date.parse(event.time) || 0
+    state.openedAt = at
+    state.openedByDequeue = event.kind === 'dequeued'
+  } else if (state.openedByDequeue && event.kind !== 'dequeued') {
+    state.openedAt = Math.min(state.openedAt, at)
+    state.openedByDequeue = false
   }
   state.turnOpen = true
 }

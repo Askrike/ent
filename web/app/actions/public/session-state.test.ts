@@ -48,6 +48,23 @@ describe('transcript state', () => {
     assert.equal(state.turnOpen, false)
   })
 
+  it('closes a turn that a late-stamped dequeue opened once Claude answers and finishes', () => {
+    let state = replay(
+      event('user', { text: 'go', time: '2026-12-24T01:58:39.000Z' }),
+      event('turn_end', { time: '2026-12-24T01:58:46.693Z' }),
+      event('dequeued', { time: '2026-12-24T01:58:48.373Z' }),
+      event('assistant', { text: 'Both results are in', time: '2026-12-24T01:58:48.044Z' }),
+      event('turn_end', { time: '2026-12-24T01:58:48.044Z' }),
+      event('notice', { text: 'Background task finished', time: '2026-12-24T01:58:48.437Z' }),
+    )
+    assert.equal(state.turnOpen, false)
+  })
+
+  it('keeps a new turn open against a turn end stamped before its prompt', () => {
+    let state = replay(event('user', { text: 'go', time: '2026-12-24T02:00:00.000Z' }), event('assistant', { text: 'ok', time: '2026-12-24T01:59:59.000Z' }), event('turn_end', { time: '2026-12-24T01:59:59.000Z' }))
+    assert.equal(state.turnOpen, true)
+  })
+
   it('does not open a turn for a local slash command', () => {
     assert.equal(replay(event('user', { text: '/model', command: true })).turnOpen, false)
   })
