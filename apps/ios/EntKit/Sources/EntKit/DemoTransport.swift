@@ -139,7 +139,11 @@ public final class DemoTransport: HTTPTransport {
         case ("PUT", "/api/v1/integrations/session-model"):
             return (200, #"{"model":"opus"}"#)
         case ("GET", "/api/v1/integrations"):
-            return (200, #"{"github":{"configured":true,"installed":true,"account":"demo","accounts":["demo","acme"],"installUrl":"https://github.com/apps/ent/installations/new"},"sessionModel":{"model":"opus"},"git":{"name":"Demo User","email":"demo@example.com"}}"#)
+            return (200, #"{"github":{"configured":true,"installed":true,"account":"demo","accounts":["demo","acme"],"installUrl":"https://github.com/apps/ent/installations/new"},"sessionModel":{"model":"opus"},"git":{"name":"Demo User","email":"demo@example.com"},"autoStop":{"autoStop":"4h","serverDefault":"never"}}"#)
+        case ("PUT", "/api/v1/integrations/auto-stop"):
+            return (200, #"{"autoStop":"4h","serverDefault":"never"}"#)
+        case ("GET", "/api/v1/apps"):
+            return (200, #"{"admin":false,"apps":[{"id":"linear","name":"Linear","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connection":{"identity":"demo@example.com","status":"connected","tools":12}},{"id":"notion","name":"Notion","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connection":{"status":"needs_reauth","tools":0}},{"id":"sentry","name":"Sentry","auth":{"kind":"oauth"},"enabled":true,"ready":true}]}"#)
         default:
             break
         }

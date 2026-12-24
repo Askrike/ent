@@ -83,6 +83,12 @@ import Testing
         try await account.delete(account.routine("rt-old")!)
         await account.reloadRoutines()
         #expect(account.routine("rt-old") == nil)
+        let apps = AppsModel(account: account)
+        await apps.load()
+        #expect(apps.connected.map(\.status) == ["Connected · 12 tools · demo@example.com", "Needs sign-in again"])
+        let defaults = SettingsModel(account: account)
+        await defaults.load()
+        #expect(defaults.autoStop.selection == "4h")
 
         let stats = SandboxStatsModel(account: account, sandboxId: "sb-web")
         await stats.poll()
