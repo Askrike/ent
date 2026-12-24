@@ -688,7 +688,7 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
           <h2 class="card-title" id="sandbox-auto-stop-title">
             Auto-stop
           </h2>
-          <span class="muted small">{idle ?? autoStopSummary(sandbox)}</span>
+          <span class="muted small">{busy ? <Spinner /> : (idle ?? autoStopSummary(sandbox))}</span>
         </div>
         <div class="card-body stack">
           <div class="tool-row">
@@ -697,11 +697,10 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
             </div>
             <div class="spacer">
               <p class="muted small">
-                Stops this sandbox cleanly once nothing has used it for this long: no Claude session working or waiting on a timer, no terminal or
-                desktop open, no API calls, preview traffic or routine runs, and CPU under 10%. Its disk is kept.
+                Stops this sandbox cleanly once nothing has used it for this long: no Claude session working or waiting on a timer, no typing in a terminal or
+                input on the desktop, no API calls, preview traffic or routine runs, and CPU under 10%. Its disk is kept.
               </p>
             </div>
-            {busy && <Spinner />}
             <select
               class="select"
               style={{ width: 'auto', flex: 'none' }}
