@@ -85,6 +85,7 @@ public struct TranscriptLog: Sendable {
     public var earlierAvailable = false
     public private(set) var turnOpen = false
     private var turnOpenedAt = Date.distantPast
+    private var turnOpenedByDequeue = false
     private var seen: Set<String> = []
     private var toolUseIds: Set<String> = []
 
@@ -108,7 +109,7 @@ public struct TranscriptLog: Sendable {
             return true
         case .dequeued:
             if !queue.isEmpty { queue.removeFirst() }
-            openTurn(at: event.time)
+            openTurn(at: event.time, byDequeue: true)
             return true
         case .unqueued:
             if let index = queue.firstIndex(of: event.text) {
@@ -140,8 +141,14 @@ public struct TranscriptLog: Sendable {
         return true
     }
 
-    private mutating func openTurn(at time: Date) {
-        if !turnOpen { turnOpenedAt = time }
+    private mutating func openTurn(at time: Date, byDequeue: Bool = false) {
+        if !turnOpen {
+            turnOpenedAt = time
+            turnOpenedByDequeue = byDequeue
+        } else if turnOpenedByDequeue, !byDequeue {
+            turnOpenedAt = min(turnOpenedAt, time)
+            turnOpenedByDequeue = false
+        }
         turnOpen = true
     }
 

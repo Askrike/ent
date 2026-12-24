@@ -3,6 +3,23 @@ import Testing
 @testable import EntKit
 
 @Suite struct TranscriptTests {
+    @Test func closesATurnALateStampedDequeueOpenedOnceClaudeAnswersAndFinishes() {
+        var log = TranscriptLog()
+        log.add(event("u:0", .user, text: "go", at: 0))
+        log.add(event("e1:0", .turnEnd, at: 7.693))
+        log.add(event("d:0", .dequeued, at: 9.373))
+        log.add(event("a:0", .assistant, text: "Both results are in", at: 9.044))
+        log.add(event("e2:0", .turnEnd, at: 9.044))
+        #expect(!log.turnOpen)
+        log.add(event("n:0", .notice, text: "Background task finished", at: 9.437))
+        #expect(!log.turnOpen)
+        var early = TranscriptLog()
+        early.add(event("u:0", .user, text: "go", at: 20))
+        early.add(event("a:0", .assistant, text: "ok", at: 19))
+        early.add(event("e:0", .turnEnd, at: 19))
+        #expect(early.turnOpen)
+    }
+
     @Test func dedupesAndGroupsTools() {
         var log = TranscriptLog()
         log.add(event("u1:0", .user, text: "go"))
