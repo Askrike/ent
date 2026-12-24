@@ -66,15 +66,15 @@ const sessionFileRecord = `  meta=$(stat -c '%s %Y' -- "$f")
   }
 `
 
-var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
-` + sessionFileRecord + `done
-printf '\036live\n'
+var sessionListScript = `printf '\036live\n'
 for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] || continue
   ent-agent session status "$p" 2>/dev/null || { tr -d '\n' < "$p"; echo; }
 done
+cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
+` + sessionFileRecord + `done
 printf '\036starting\n'
 for p in "$HOME"/.cache/ent/sessions/*.starting; do
   [ -s "$p" ] || continue

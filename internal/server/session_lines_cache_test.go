@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,5 +97,25 @@ func TestSessionListKeepsTheTitleWhenPlanModeNamesTheSessionAfterItsPlanFile(t *
 	sessions := parseSessionListing(runSessionList(t, home), api.Sandbox{ID: "sb1", Name: "home"})
 	if len(sessions) != 1 || sessions[0].Title != "Sample sales CSV download" {
 		t.Fatalf("sessions %+v", sessions)
+	}
+}
+
+func TestSessionListReadsLiveStatusBeforeTranscripts(t *testing.T) {
+	home := t.TempDir()
+	id := "11111111-2222-3333-4444-555555555555"
+	project := filepath.Join(home, ".claude/projects/-home-user-app")
+	os.MkdirAll(project, 0o755)
+	os.WriteFile(filepath.Join(project, id+".jsonl"), []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}`+"\n"), 0o600)
+	sessions := filepath.Join(home, ".claude/sessions")
+	os.MkdirAll(sessions, 0o755)
+	os.WriteFile(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json"), []byte(`{"sessionId":"`+id+`","status":"busy"}`), 0o600)
+
+	out := runSessionList(t, home)
+	live, file := strings.Index(out, "\x1elive\n"), strings.Index(out, "\x1efile ")
+	if live < 0 || file < 0 || live > file {
+		t.Fatalf("a turn that ends while transcripts are read must not show as idle with its old reply: live at %d, first transcript at %d\n%s", live, file, out)
+	}
+	if !strings.Contains(out[live:file], id) {
+		t.Fatalf("live record lacks the running session:\n%s", out)
 	}
 }
