@@ -4422,7 +4422,8 @@ kbd {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.session-search:focus-within .session-search-key {
+.session-search:focus-within .session-search-key,
+.sessions-page:has(.ns-form :focus) .session-search-key {
   display: none;
 }
 
