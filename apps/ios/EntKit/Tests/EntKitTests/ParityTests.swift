@@ -466,6 +466,36 @@ import FoundationNetworking
         #expect(account.routine("rt2") != nil)
     }
 
+    @Test func setsASandboxsAutoStopAndDescribesItAsTheDashboardDoes() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running","autoStopSeconds":7200,"autoStopFrom":"user","idleSince":"2026-12-24T01:00:00Z"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("PATCH", "/api/v1/sandboxes/sb1", json: #"{"id":"sb1","name":"alpha","state":"running","autoStop":"never","autoStopSeconds":0,"autoStopFrom":"sandbox","autoStopDefaultSeconds":7200}"#)
+        let account = account(transport)
+        await account.reload()
+        let inherited = try #require(account.sandbox("sb1"))
+        #expect(AutoStop.summary(inherited) == "Stops after 2 h idle (your default)")
+        #expect(AutoStop.selection(of: inherited) == "default")
+        #expect(AutoStop.choices(for: inherited).map(\.label).prefix(3) == ["Default (after 2 h idle)", "Never", "After 30 min idle"])
+        #expect(AutoStop.idleNote(inherited, now: ISO8601DateFormatter().date(from: "2026-12-24T02:30:00Z")!) == "Idle for 1 h 30 min")
+        #expect(AutoStop.idleNote(inherited, now: ISO8601DateFormatter().date(from: "2026-12-24T01:00:30Z")!) == nil)
+        #expect(AutoStop.footer(inherited, now: ISO8601DateFormatter().date(from: "2026-12-24T01:20:00Z")!).hasPrefix("Stops after 2 h idle (your default) · Idle for 20 min. Stops this sandbox cleanly"))
+        try await account.setAutoStop(inherited, to: "never")
+        let body = transport.requests("PATCH", "/api/v1/sandboxes/sb1").first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        #expect(body == ["autoStop": "never"])
+        let own = try #require(account.sandbox("sb1"))
+        #expect(AutoStop.summary(own) == "Never stops by itself")
+        #expect(AutoStop.selection(of: own) == "never")
+        #expect(AutoStop.defaultLabel(own) == "Default (after 2 h idle)")
+        #expect(AutoStop.idleNote(own) == nil)
+        var odd = own
+        odd.autoStop = "90m"
+        #expect(AutoStop.choices(for: odd).map(\.value) == ["default", "never", "30m", "1h", "90m", "2h", "4h", "8h", "1d", "3d", "7d", "30d"])
+        #expect(AutoStop.label("1d") == "After 1 day idle")
+        #expect(AutoStop.human(3 * 86400 + 3600) == "3 days 1 h")
+        #expect(AutoStop.explanation.contains("no typing in a terminal or input on the desktop"))
+    }
+
     @Test func managesSandboxes() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running"}]"#)

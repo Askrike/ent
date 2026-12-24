@@ -553,6 +553,7 @@ struct SandboxDetailView: View {
     @State private var confirmDelete = false
     @State private var confirmLeave = false
     @State private var showAllSessions = false
+    @State private var savingAutoStop = false
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
 
@@ -718,6 +719,26 @@ struct SandboxDetailView: View {
                                 .multilineTextAlignment(.trailing)
                         }
                     }
+                }
+            }
+            if !sandbox.isShared {
+                Section {
+                    Picker("Auto-stop", selection: Binding(get: { AutoStop.selection(of: sandbox) }, set: { value in
+                        guard value != AutoStop.selection(of: sandbox) else { return }
+                        act("Could not save auto-stop") {
+                            savingAutoStop = true
+                            defer { savingAutoStop = false }
+                            try await account.setAutoStop(sandbox, to: value)
+                        }
+                    })) {
+                        ForEach(AutoStop.choices(for: sandbox)) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(savingAutoStop)
+                } footer: {
+                    Text(AutoStop.footer(sandbox))
                 }
             }
             Section {

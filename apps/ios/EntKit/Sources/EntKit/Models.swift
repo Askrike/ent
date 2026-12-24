@@ -166,9 +166,15 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
     public var workerOffline: Bool
     public var template: String
     public var stopReason: String
+    public var autoStop: String
+    public var autoStopSeconds: Int
+    public var autoStopFrom: String
+    public var autoStopDefaultSeconds: Int?
+    public var idleSince: Date?
 
     enum CodingKeys: String, CodingKey {
         case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, userId, access, clean, workerOffline, template, stopReason
+        case autoStop, autoStopSeconds, autoStopFrom, autoStopDefaultSeconds, idleSince
     }
 
     public init(id: String, name: String, state: SandboxState, size: String = "medium", ports: [Port] = []) {
@@ -190,6 +196,9 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         workerOffline = false
         template = ""
         stopReason = ""
+        autoStop = ""
+        autoStopSeconds = 0
+        autoStopFrom = ""
     }
 
     public init(from decoder: any Decoder) throws {
@@ -215,6 +224,11 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         workerOffline = c.value(.workerOffline, or: false)
         template = c.value(.template, or: "")
         stopReason = c.value(.stopReason, or: "")
+        autoStop = c.value(.autoStop, or: "")
+        autoStopSeconds = c.value(.autoStopSeconds, or: 0)
+        autoStopFrom = c.value(.autoStopFrom, or: "")
+        autoStopDefaultSeconds = c.optional(.autoStopDefaultSeconds)
+        idleSince = c.date(.idleSince)
     }
 }
 

@@ -272,7 +272,7 @@ public final class DemoTransport: HTTPTransport {
         let (name, size, cpus, memory) = names[id] ?? (id, "small", 2, 4096)
         let current = state.withLock { $0.sandboxStates[id] } ?? "stopped"
         let ports = id == "sb-web" ? #"[{"port":3000,"public":false,"url":"https://example.com/"}]"# : "[]"
-        return #"{"id":"\#(id)","name":"\#(name)","state":"\#(current)","size":"\#(size)","cpus":\#(cpus),"memoryMB":\#(memory),"diskGB":50,"repos":["acme/\#(name)"],"ports":\#(ports),"createdAt":"\#(stamp(6000))","updatedAt":"\#(stamp(30))","admin":false}"#
+        return #"{"id":"\#(id)","name":"\#(name)","state":"\#(current)","size":"\#(size)","cpus":\#(cpus),"memoryMB":\#(memory),"diskGB":50,"repos":["acme/\#(name)"],"ports":\#(ports),"autoStopSeconds":14400,"autoStopFrom":"user","createdAt":"\#(stamp(6000))","updatedAt":"\#(stamp(30))","admin":false}"#
     }
 
     private func session(id: String, sandbox: String, title: String, minutes: Double, extra: String) -> String {

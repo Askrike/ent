@@ -106,6 +106,10 @@ extension Account {
         renameSessions(in: updated.id, to: updated.name)
     }
 
+    public func setAutoStop(_ sandbox: Sandbox, to value: String) async throws {
+        upsert(try await client.setAutoStop(sandbox.id, to: value))
+    }
+
     public func fork(_ sandbox: Sandbox, name: String) async throws -> Sandbox {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let created = try await client.forkSandbox(sandbox.id, name: trimmed.isEmpty ? nil : trimmed)
