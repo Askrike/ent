@@ -56,7 +56,10 @@ extension Account {
         let run = try await client.runRoutine(routine.id)
         var applied = run
         if applied.routineId.isEmpty { applied.routineId = routine.id }
-        if self.routine(applied.routineId)?.lastRun?.id == applied.id { return }
+        if let seen = self.routine(applied.routineId)?.lastRun, seen.id == applied.id {
+            if applied.status != .skipped, seen.status == .failed { throw RunNotStarted(routine: routine.displayName, reason: seen.reason) }
+            return
+        }
         apply(applied)
     }
 
@@ -197,5 +200,17 @@ public enum RoutineGroups {
             RoutineGroup(id: "reminders", title: "Reminders", routines: upcoming),
             RoutineGroup(id: "finished", title: finished.count == 1 ? "1 finished reminder" : "\(finished.count) finished reminders", routines: finished, folded: true)
         ].filter { !$0.routines.isEmpty }
+    }
+}
+
+/// Run now's answer arrived after the live feed already reported the run as failed, so it never started.
+public struct RunNotStarted: Error, LocalizedError, Equatable {
+    public var routine: String
+    public var reason: String
+
+    public var errorDescription: String? {
+        let detail = reason.trimmingCharacters(in: .whitespaces)
+        guard !detail.isEmpty else { return "Couldn’t run \(routine)." }
+        return "Couldn’t run \(routine). \(detail.prefix(1).uppercased() + detail.dropFirst())"
     }
 }

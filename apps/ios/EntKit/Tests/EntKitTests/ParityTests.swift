@@ -6,6 +6,11 @@ import FoundationNetworking
 #endif
 
 @Suite struct RoutineModelTests {
+    @Test func saysARunCouldNotStartWithItsReason() {
+        #expect(RunNotStarted(routine: "Nightly", reason: "sandbox web is stopped").localizedDescription == "Couldn’t run Nightly. Sandbox web is stopped")
+        #expect(RunNotStarted(routine: "Nightly", reason: "").localizedDescription == "Couldn’t run Nightly.")
+    }
+
     @Test func decodesRoutines() throws {
         let routines = try Fixture.decode([Routine].self, "routines.json")
         #expect(routines.count == 2)
