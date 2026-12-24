@@ -4,6 +4,7 @@ import { describe, it } from 'remix/test'
 import { modelAliasValue, modelChoice, modelVersion, subagentLabel } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
+  sessionChoiceLabels,
   persistedOutput,
   isSessionPath,
   EventLog,
@@ -575,5 +576,37 @@ describe('splitPathTail', () => {
     assert.deepEqual(splitPathTail('/tmp'), { head: '', tail: '/tmp' })
     assert.deepEqual(splitPathTail('~'), { head: '', tail: '~' })
     assert.deepEqual(splitPathTail('/srv/app/web'), { head: '/srv/app/', tail: 'web' })
+  })
+})
+
+describe('sessionChoiceLabels', () => {
+  it('tells run sessions of one routine apart by when they started', () => {
+    let now = Date.parse('2026-12-24T03:00:00Z')
+    let labels = sessionChoiceLabels(
+      [
+        { id: 'aaaaaaaa1', title: 'us routines edited by cli', startedAt: '2026-12-24T02:10:00Z' },
+        { id: 'bbbbbbbb2', title: 'us routines edited by cli', startedAt: '2026-12-23T22:05:00Z' },
+        { id: 'cccccccc3', title: 'Fix the build', startedAt: '2026-12-24T01:00:00Z' },
+      ],
+      'UTC',
+      now,
+    )
+    assert.equal(labels.get('aaaaaaaa1'), 'us routines edited by cli · today 02:10')
+    assert.equal(labels.get('bbbbbbbb2'), 'us routines edited by cli · yesterday 22:05')
+    assert.equal(labels.get('cccccccc3'), 'Fix the build')
+  })
+
+  it('falls back to the session id when two started in the same minute', () => {
+    let now = Date.parse('2026-12-24T03:00:00Z')
+    let labels = sessionChoiceLabels(
+      [
+        { id: 'aaaaaaaa1', title: 'Nightly', startedAt: '2026-12-24T02:10:05Z' },
+        { id: 'bbbbbbbb2', title: 'Nightly', startedAt: '2026-12-24T02:10:40Z' },
+      ],
+      'UTC',
+      now,
+    )
+    assert.equal(labels.get('aaaaaaaa1'), 'Nightly · today 02:10 · aaaaaaaa')
+    assert.equal(labels.get('bbbbbbbb2'), 'Nightly · today 02:10 · bbbbbbbb')
   })
 })

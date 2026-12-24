@@ -47,10 +47,11 @@ import {
   longDurationWords,
   runStatusLabels,
   titleFromPrompt,
+  userZone,
   zoneLabel,
   zonedWallTimeToISO,
 } from './routine-format.ts'
-import { sessionTitle } from './session-format.ts'
+import { sessionChoiceLabels } from './session-format.ts'
 import { modelAliasValue, modelLabel, modelOptions } from './session-models.ts'
 
 const settingsChoice = 'As in Settings → Session model'
@@ -690,6 +691,7 @@ function WhereField(
       )
     }
     let listed = Array.isArray(sessions) ? sessions : []
+    let choiceLabels = sessionChoiceLabels(listed, userZone(), Date.now())
     let stopped = !!sandboxes?.some((sandbox) => sandbox.name === draft.sessionSandbox && sandbox.state !== 'running')
     let stoppedHint = `${draft.sessionSandbox} is stopped, so its sessions can’t be listed. Start it to pick ${draft.sessionId ? 'another' : 'one'}.`
     return (
@@ -728,7 +730,7 @@ function WhereField(
               )}
               {listed.map((session) => (
                 <option key={session.id} value={session.id} selected={session.id === draft.sessionId}>
-                  {sessionTitle(session).slice(0, 70)}
+                  {choiceLabels.get(session.id)}
                 </option>
               ))}
             </select>

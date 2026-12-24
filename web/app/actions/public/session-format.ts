@@ -1,5 +1,5 @@
 import { appToolLabel, connectInput, isConnectAppTool } from './app-catalog.ts'
-import { entMCPServers, isEntTool, routineToolKind, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
+import { entMCPServers, formatWhen, isEntTool, routineToolKind, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
 import { newTranscriptState, reduceTranscript, terminalQueue, type TranscriptState } from './session-state.ts'
 import type { ClaudeSession, SecretRequest, SessionEvent, SessionPrompt } from './types.ts'
 
@@ -82,6 +82,16 @@ export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt
   let title = session.title?.trim() || titlePrompt(session.firstPrompt) || titlePrompt(session.lastPrompt)
   if (!title) return `Session ${session.id.slice(0, 8)}`
   return title.split('\n')[0]
+}
+
+export function sessionChoiceLabels(sessions: Pick<ClaudeSession, 'id' | 'title' | 'firstPrompt' | 'lastPrompt' | 'startedAt'>[], zone: string, now: number) {
+  let titles = sessions.map((session) => sessionTitle(session).slice(0, 70))
+  let counts = new Map<string, number>()
+  for (let title of titles) counts.set(title, (counts.get(title) ?? 0) + 1)
+  let labels = sessions.map((session, index) => (counts.get(titles[index])! > 1 && session.startedAt ? `${titles[index]} · ${formatWhen(session.startedAt, zone, now)}` : titles[index]))
+  let seen = new Map<string, number>()
+  for (let label of labels) seen.set(label, (seen.get(label) ?? 0) + 1)
+  return new Map(sessions.map((session, index) => [session.id, seen.get(labels[index])! > 1 ? `${labels[index]} · ${session.id.slice(0, 8)}` : labels[index]]))
 }
 
 export function sessionHref(session: Pick<ClaudeSession, 'id' | 'sandboxId' | 'sandboxName'>) {
