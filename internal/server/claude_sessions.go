@@ -944,6 +944,9 @@ func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxSc
 			found, err := list(ctx, sb)
 			if err != nil {
 				s.log.Debug(what, "sandbox", sb.Name, "err", err)
+				if !s.mayStillReconnect(ctx, sb.NodeID) {
+					return
+				}
 				mu.Lock()
 				unlisted++
 				mu.Unlock()

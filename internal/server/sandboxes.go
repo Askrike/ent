@@ -300,6 +300,16 @@ func noRoomForCopy(subject string) string {
 
 const reconnectGrace = time.Minute
 
+const reconnectingWorkerSeenWithin = 10 * time.Minute
+
+func (s *Server) mayStillReconnect(ctx context.Context, nodeID string) bool {
+	node, err := s.store.Node(ctx, nodeID)
+	if err != nil {
+		return true
+	}
+	return node.LastSeenAt != nil && node.LastSeenAt.After(s.started.Add(-reconnectingWorkerSeenWithin))
+}
+
 func (s *Server) offline(worker string) string {
 	if time.Since(s.started) < reconnectGrace {
 		return worker + " is reconnecting after an ent update; try again in a few seconds"
