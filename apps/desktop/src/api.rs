@@ -350,7 +350,7 @@ fn is_plain_message(text: &str) -> bool {
 
 fn plain(message: String) -> String {
     if message.starts_with("no worker can take this sandbox") || message.starts_with("no other worker can take ") {
-        return "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes.".to_string();
+        return "There’s no room for a sandbox this size right now. Stop a sandbox you aren’t using, pick a smaller size, or try again in a few minutes.".to_string();
     }
     message
 }

@@ -152,7 +152,7 @@ impl Workspace {
                                 .child(div().text_size(px(13.5)).text_color(theme.text).child(format!("Claude asks you to sign in to {}", login.site)))
                                 .when(!login.reason.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.muted).child(login.reason.clone()))),
                         )
-                        .child(button(("sb-login-here", i), if login.state == "signing_in" { "I've signed in" } else { "Sign in on the desktop" }).primary().small().on_click(move |_, _, cx| {
+                        .child(button(("sb-login-here", i), if login.state == "signing_in" { "I’ve signed in" } else { "Sign in on the desktop" }).primary().small().on_click(move |_, _, cx| {
                             let action = if l1.state == "signing_in" { "done" } else { "here" };
                             store_entity.update(cx, |store, cx| {
                                 store.answer_login(l1.clone(), action, cx);
