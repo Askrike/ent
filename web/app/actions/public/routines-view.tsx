@@ -7,7 +7,7 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { NewRoutineDialog, RunPill, When, rememberWebhookUrls } from './routine-parts.tsx'
-import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, zoneLabel } from './routine-format.ts'
+import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, upperFirst, zoneLabel } from './routine-format.ts'
 import { dismissErrorToasts, toast } from './toast.ts'
 import type { Routine, RoutinesHealth, Run } from './types.ts'
 import { ConfirmDialog, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
@@ -238,7 +238,9 @@ export const RoutinesView = clientEntry(
       if (activeRun(routine.lastRun)) return
       return withBusy(routine, `Could not run ${routineLabel(routine)}`, async () => {
         let run = await api<Run>(`/api/v1/routines/${encodeURIComponent(routine.id)}/run`, { method: 'POST' })
+        let seen = routines.find((known) => known.id === routine.id)?.lastRun
         if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
+        else if (seen?.id === run.id && seen.status === 'failed') toast.error(`Could not run ${routineLabel(routine)}`, upperFirst(seen.reason ?? ''), { href: routineHref(routine), label: 'View runs' })
         else toast.success(`Started ${routineLabel(routine)}`, undefined, { href: routineHref(routine), label: 'View runs' })
       })
     }

@@ -435,7 +435,8 @@ export const RoutineView = clientEntry(
       }, slowAfterMs)
       try {
         let run = await api<Run>(`${base}/run`, { method: 'POST' })
-        if (!runs.some((known) => known.id === run.id)) runs = upsert(runs, run, newestFirst)
+        let seen = runs.find((known) => known.id === run.id)
+        if (!seen) runs = upsert(runs, run, newestFirst)
         let linked = (routine.triggers ?? []).some((trigger) => trigger.kind === 'webhook' || trigger.kind === 'github')
         let fromGitHub = !(routine.triggers ?? []).some((trigger) => trigger.kind === 'webhook')
         let payloadNote = fromGitHub
@@ -446,6 +447,7 @@ export const RoutineView = clientEntry(
             ? 'Runs with the last payload the link received.'
             : 'Runs without a payload, since the link has not received one yet.'
         if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
+        else if (seen?.status === 'failed') toast.error(`Could not run ${routineLabel(routine)}`, upperFirst(seen.reason ?? ''))
         else toast.success(`Started ${routineLabel(routine)}`, linked ? payloadNote : undefined)
       } catch (caught) {
         toast.error(`Could not run ${routineLabel(routine)}`, errorMessage(caught))
