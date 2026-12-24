@@ -748,6 +748,14 @@ func autoStopSummary(s api.Sandbox) string {
 	return after
 }
 
+func autoStopSentence(s api.Sandbox) string {
+	summary := autoStopSummary(s)
+	if s.AutoStopSeconds > 0 {
+		return "stops " + summary
+	}
+	return "never stops by itself" + strings.TrimPrefix(summary, api.FormatAutoStop(0))
+}
+
 func autoStopCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "auto-stop <sandbox> [<duration>|never|default]",
@@ -772,7 +780,7 @@ func autoStopCmd() *cobra.Command {
 				return err
 			}
 			return output(sb, func() {
-				fmt.Printf("%s stops %s\n", bold(sb.Name), autoStopSummary(sb))
+				fmt.Printf("%s %s\n", bold(sb.Name), autoStopSentence(sb))
 			})
 		},
 	}
