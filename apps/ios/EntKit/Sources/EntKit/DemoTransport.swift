@@ -112,7 +112,7 @@ public final class DemoTransport: HTTPTransport {
         case ("GET", "/api/v1/tokens"):
             return (200, "[]")
         case ("GET", "/api/v1/logins"):
-            return (200, "[]")
+            return (200, #"[{"id":"login-github","site":"github.com","username":"demo","hasTotp":true,"sandboxes":["sb-web"]}]"#)
         case ("GET", "/api/v1/routines"):
             return (200, "[" + routines().joined(separator: ",") + "]")
         case ("POST", "/api/v1/routines"):

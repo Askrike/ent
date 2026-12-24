@@ -604,6 +604,30 @@ import FoundationNetworking
         #expect(SandboxTool.all.map { $0.isOn(in: account.sandbox("sb1")!) } == [false, true, false, true])
     }
 
+    @Test func listsAndDeletesSavedLogins() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"running"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("GET", "/api/v1/logins", json: #"[{"id":"l2","site":"https://www.github.com/login","username":"ana","hasTotp":true,"sandboxes":["sb1","sb9"]},{"id":"l1","site":"airtable.com","username":"ana@example.com","via":"google.com","sandboxes":[]},{"id":"l3","site":"bank.example","fields":[{"name":"customer","label":"Customer number","kind":"text"},{"name":"pin","label":"PIN","kind":"secret"}],"filled":["customer","pin"]}]"#)
+        transport.on("DELETE", "/api/v1/logins/l2", status: 204, json: "")
+        let account = account(transport)
+        await account.reload()
+        let model = LoginsModel(account: account)
+        await model.load()
+        #expect(model.logins.map(\.siteName) == ["airtable.com", "bank.example", "github.com"])
+        #expect(model.logins.map(\.detail) == ["ana@example.com · via Google", "Customer number · PIN", "ana · 2FA"])
+        #expect(model.logins.map(model.usedBy) == ["No sandbox", "No sandbox", "Used by alpha, sb9"])
+        let github = model.logins[2]
+        #expect(github.deleteQuestion == "Delete the github.com login?")
+        #expect(github.deleteNote == "ent forgets the username or email, password and 2fa secret of this login. Sandboxes that are signed in stay signed in until the site signs them out.")
+        #expect(model.logins[0].forgetsText == "ent forgets that this site signs in with Google.")
+        #expect(model.logins[1].forgetsText == "ent forgets the customer number and pin of this login.")
+        await model.delete(github)
+        #expect(model.logins.map(\.id) == ["l1", "l3"])
+        #expect(model.error == nil)
+        #expect(model.dashboardURL.path == "/settings/logins")
+    }
+
     @Test func listsAndDisconnectsConnectedApps() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/apps", json: #"{"admin":false,"apps":[{"id":"notion","name":"Notion","auth":{"kind":"oauth"},"enabled":true,"ready":true},{"id":"linear","name":"Linear","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connection":{"identity":"ana@example.com","status":"connected","tools":12}},{"id":"gmail","name":"Gmail","auth":{"kind":"oauth"},"enabled":true,"ready":true,"connections":[{"account":"work","status":"needs_reauth","tools":0},{"account":"home","status":"connected","tools":1}]},{"id":"docs","name":"Docs","auth":{"kind":"none"},"enabled":true,"ready":true,"connection":{"status":"connected","tools":3}},{"id":"old","name":"Old","auth":{"kind":"oauth"},"enabled":false,"connection":{"status":"connected"}}]}"#)

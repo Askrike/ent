@@ -156,12 +156,14 @@ struct SettingsView: View {
                             }
                         }
                         if shows(SettingsSearch.logins) {
-                            SignedInLink(account: account, url: account.client.dashboardURL("/settings/logins")) {
-                                Label("Password Manager", systemImage: "safari")
+                            NavigationLink {
+                                PasswordManagerView(account: account)
+                            } label: {
+                                Text("Password Manager")
                             }
                         }
                     } footer: {
-                        Text("Apps give Claude tools in your sandboxes. Saved logins are managed in the dashboard.")
+                        Text("Apps give Claude tools in your sandboxes. Saved logins let Claude sign in to websites for you.")
                     }
                 }
                 if found == nil {
@@ -611,6 +613,78 @@ struct AppsSettingsView: View {
             }
         } message: { _ in
             Text(AppsModel.disconnectNote)
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.error ?? "")
+        }
+    }
+}
+
+struct PasswordManagerView: View {
+    let account: Account
+    @State private var model: LoginsModel
+    @State private var asking: SavedLogin?
+
+    init(account: Account) {
+        self.account = account
+        _model = State(initialValue: LoginsModel(account: account))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if !model.loaded {
+                    ProgressView()
+                } else if model.logins.isEmpty {
+                    Text("No saved logins yet.").foregroundStyle(.secondary)
+                }
+                ForEach(model.logins) { login in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(login.siteName)
+                        Text(login.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(model.usedBy(login))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .opacity(model.deleting.contains(login.id) ? 0.5 : 1)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            asking = login
+                        }
+                    }
+                }
+            } header: {
+                Text("Saved Logins")
+            } footer: {
+                Text("Claude signs in with these in a sandbox’s browser. They’re stored encrypted on your server and never shown to Claude. Swipe to delete one.")
+            }
+            Section {
+                SignedInLink(account: account, url: model.dashboardURL) {
+                    Label("Add or Edit Logins", systemImage: "safari")
+                }
+            } footer: {
+                Text("Adding a login, editing one and choosing which sandboxes may use it happen in the dashboard.")
+            }
+        }
+        .entPageBackground()
+        .navigationTitle("Password Manager")
+        .task { await model.load() }
+        .refreshable { await model.load() }
+        .confirmationDialog(
+            asking?.deleteQuestion ?? "",
+            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+            titleVisibility: .visible,
+            presenting: asking
+        ) { login in
+            Button("Delete Login", role: .destructive) {
+                Task { await model.delete(login) }
+            }
+        } message: { login in
+            Text(login.deleteNote)
         }
         .alert("Something Went Wrong", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("OK", role: .cancel) {}

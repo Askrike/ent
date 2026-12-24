@@ -219,6 +219,14 @@ extension APIClient {
         try await send("POST", "/api/v1/secret-requests/\(APIClient.segment(id))/decline")
     }
 
+    public func deleteSavedLogin(_ id: String) async throws {
+        do {
+            _ = try await call("DELETE", "/api/v1/logins/\(APIClient.segment(id))")
+        } catch let error as APIError where error.status == 404 {
+            return
+        }
+    }
+
     public func appCatalog() async throws -> [AppEntry] {
         struct List: Decodable {
             var apps: [AppEntry]?

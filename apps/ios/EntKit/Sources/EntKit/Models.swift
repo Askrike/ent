@@ -991,9 +991,12 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
     public var filled: [String]?
     public var otherSites: [String]
     public var domains: [String]
+    public var sandboxes: [String] = []
+    public var label: String = ""
+    public var via: String = ""
 
     enum CodingKeys: String, CodingKey {
-        case id, site, username, hasTotp, fields, filled, otherSites, domains
+        case id, site, username, hasTotp, fields, filled, otherSites, domains, sandboxes, label, via
     }
 
     public init(id: String, site: String, username: String, hasTotp: Bool = false, fields: [LoginField] = [], filled: [String]? = nil, otherSites: [String] = [], domains: [String] = []) {
@@ -1032,6 +1035,9 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
         filled = c.optional(.filled)
         otherSites = c.value(.otherSites, or: [])
         domains = c.value(.domains, or: [])
+        sandboxes = c.value(.sandboxes, or: [])
+        label = c.value(.label, or: "")
+        via = c.value(.via, or: "")
     }
 }
 
