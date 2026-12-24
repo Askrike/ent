@@ -74,6 +74,7 @@ export const AppsView = clientEntry(
     let busy = new Set<string>()
     let errors = new Map<string, string>()
     let disconnecting: { app: App; account?: string } | null = null
+    let leavingFor = ''
 
     async function reload() {
       try {
@@ -103,6 +104,15 @@ export const AppsView = clientEntry(
         'message',
         (message) => {
           if (message.origin === location.origin && message.data?.type === 'ent-app-connected') reload()
+        },
+        { signal: handle.signal },
+      )
+      window.addEventListener(
+        'pageshow',
+        () => {
+          if (!leavingFor) return
+          leavingFor = ''
+          handle.update()
         },
         { signal: handle.signal },
       )
@@ -167,6 +177,8 @@ export const AppsView = clientEntry(
         return
       }
       if (takesPersonalKey(app)) return saveKey(app, form, name)
+      leavingFor = `add:${app.id}`
+      handle.update()
       leaveDocument(authorizeHref(app.id, { account: name, request: requestFor(app, name), returnTo: settingsReturn(app.id) }))
     }
 
@@ -197,7 +209,19 @@ export const AppsView = clientEntry(
       return actions.map((action) => {
         if (action === 'connect' || action === 'reconnect') {
           return (
-            <a key={action} class="btn btn-sm btn-primary" href={authorizeHref(app.id, { request: requestFor(app, account), account, returnTo: settingsReturn(app.id) })} data-rmx-document="">
+            <a
+              key={action}
+              class="btn btn-sm btn-primary"
+              href={authorizeHref(app.id, { request: requestFor(app, account), account, returnTo: settingsReturn(app.id) })}
+              data-rmx-document=""
+              aria-busy={leavingFor === key ? 'true' : undefined}
+              mix={on('click', (event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                leavingFor = key
+                handle.update()
+              })}
+            >
+              {leavingFor === key && <Spinner />}
               {action === 'reconnect' ? 'Sign in again' : 'Connect'}
             </a>
           )
@@ -315,7 +339,8 @@ export const AppsView = clientEntry(
                 })}
               />
               {!takesPersonalKey(app) && (
-                <button type="submit" class="btn btn-primary">
+                <button type="submit" class="btn btn-primary" aria-busy={leavingFor === `add:${app.id}` ? 'true' : undefined}>
+                  {leavingFor === `add:${app.id}` && <Spinner />}
                   Connect
                 </button>
               )}
