@@ -48,6 +48,8 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         let sandboxes = try await client.sandboxes()
         #expect(!sandboxes.isEmpty)
         #expect(sandboxes.allSatisfy { $0.state != .unknown })
+        #expect(sandboxes.filter { !$0.isShared }.allSatisfy { !$0.autoStopFrom.isEmpty && !AutoStop.choices(for: $0).isEmpty })
+        #expect(try await client.integrations().autoStop != nil)
         let sessions = try await client.allSessions()
         #expect(sessions.allSatisfy { !$0.sandboxId.isEmpty && $0.startedAt != nil })
         let sections = Inbox.sections(sessions)
@@ -136,6 +138,9 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         _ = try await client.savedLogins()
         let apps = try await client.appToolNames()
         #expect(apps.allSatisfy { !$0.id.isEmpty && !$0.name.isEmpty })
+        let catalog = try await client.appCatalog()
+        #expect(catalog.map(\.id) == apps.map(\.id))
+        #expect(catalog.flatMap(\.connections).allSatisfy { !$0.status.isEmpty })
         _ = try await client.secretRequests()
     }
 
