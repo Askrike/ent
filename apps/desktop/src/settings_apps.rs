@@ -184,11 +184,13 @@ fn with_all_apps(groups: Vec<(String, String, Vec<AppEntry>)>) -> Vec<(String, S
     out
 }
 
+pub const ADMIN_APPS_HINT: &str = "Turn apps on or off for everyone, set them up and add custom apps in";
+
 pub fn empty_apps_hint(admin: bool, searching: bool) -> &'static str {
     match (searching, admin) {
-        (true, true) => "Try another name, or turn the app on in Admin → Apps.",
+        (true, true) => "Try another name, or turn the app on in Admin → Apps in the dashboard.",
         (true, false) => "Try another name, or ask an admin to turn on the app you need.",
-        (false, true) => "Turn apps on in Admin → Apps.",
+        (false, true) => "Turn apps on in Admin → Apps in the dashboard.",
         (false, false) => "Ask an admin to turn on the app you need.",
     }
 }
@@ -458,6 +460,20 @@ impl SettingsPage {
                     .gap_2p5()
                     .child(div().flex().items_center().gap_2().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(title).child(div().font_weight(FontWeight::NORMAL).text_color(theme.faint).child(apps.len().to_string())))
                     .child(grid),
+            );
+        }
+        if list.admin {
+            column = column.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1()
+                    .text_size(px(12.5))
+                    .text_color(theme.muted)
+                    .child(ADMIN_APPS_HINT)
+                    .child(sui::link_text("apps-admin-link", "Admin → Apps", &theme).on_click(cx.listener(|this, _, _, cx| this.open_url("/admin/apps", cx))))
+                    .child("in the dashboard."),
             );
         }
         div().id("apps-scroll").flex_1().min_w_0().min_h_0().overflow_y_scroll().child(div().pb_10().child(column)).into_any_element()
@@ -882,9 +898,9 @@ mod tests {
 
     #[test]
     fn the_empty_hint_tells_admins_where_to_turn_apps_on() {
-        assert_eq!(empty_apps_hint(true, false), "Turn apps on in Admin → Apps.");
+        assert_eq!(empty_apps_hint(true, false), "Turn apps on in Admin → Apps in the dashboard.");
         assert_eq!(empty_apps_hint(false, false), "Ask an admin to turn on the app you need.");
-        assert_eq!(empty_apps_hint(true, true), "Try another name, or turn the app on in Admin → Apps.");
+        assert_eq!(empty_apps_hint(true, true), "Try another name, or turn the app on in Admin → Apps in the dashboard.");
     }
 
     #[test]
