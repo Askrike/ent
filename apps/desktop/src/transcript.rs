@@ -1713,7 +1713,7 @@ fn turn_open(events: &[SessionEvent]) -> bool {
             "assistant" | "tool_use" | "tool_result" | "dequeued" => {}
             "user" if !event.command => {}
             "turn_end" => {
-                if at.is_none_or(|at| at >= opened_at) {
+                if opened_by_dequeue || at.is_none_or(|at| at >= opened_at) {
                     open = false;
                 }
                 continue;
@@ -2020,6 +2020,20 @@ mod tests {
         assert!(!turn_open(&events));
         let early_end = vec![user("go", "2026-12-24T02:00:00.000Z"), event("assistant", "2026-12-24T01:59:59.000Z"), event("turn_end", "2026-12-24T01:59:59.000Z")];
         assert!(turn_open(&early_end));
+    }
+
+    #[test]
+    fn a_turn_only_a_dequeue_stamped_after_the_turn_end_opened_closes() {
+        let mut events = vec![
+            user("go", "2026-12-24T02:55:43.559Z"),
+            event("assistant", "2026-12-24T02:55:45.969Z"),
+            event("turn_end", "2026-12-24T02:55:45.969Z"),
+            event("dequeued", "2026-12-24T02:55:46.040Z"),
+            event("turn_end", "2026-12-24T02:55:46.026Z"),
+        ];
+        assert!(!turn_open(&events));
+        events.push(user("queued", "2026-12-24T02:55:46.300Z"));
+        assert!(turn_open(&events));
     }
 
     #[test]

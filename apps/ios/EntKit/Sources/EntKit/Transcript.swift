@@ -122,7 +122,7 @@ public struct TranscriptLog: Sendable {
             drop(Set(event.removed))
             return true
         case .turnEnd:
-            if event.time >= turnOpenedAt { turnOpen = false }
+            if turnOpenedByDequeue || event.time >= turnOpenedAt { turnOpen = false }
             return false
         case .unknown:
             return false

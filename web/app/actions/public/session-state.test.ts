@@ -60,6 +60,31 @@ describe('transcript state', () => {
     assert.equal(state.turnOpen, false)
   })
 
+  it('closes a turn that only a dequeue stamped after the turn end opened', () => {
+    let state = replay(
+      event('user', { text: 'go', time: '2026-12-24T02:55:43.559Z' }),
+      event('assistant', { text: 'epsilon', time: '2026-12-24T02:55:44.705Z' }),
+      event('turn_end', { time: '2026-12-24T02:55:44.767Z' }),
+      event('assistant', { text: 'finished', time: '2026-12-24T02:55:45.969Z' }),
+      event('turn_end', { time: '2026-12-24T02:55:45.969Z' }),
+      event('dequeued', { time: '2026-12-24T02:55:46.040Z' }),
+      event('turn_end', { time: '2026-12-24T02:55:46.023Z' }),
+      event('turn_end', { time: '2026-12-24T02:55:46.026Z' }),
+      event('notice', { text: 'Background task finished', time: '2026-12-24T02:55:46.062Z' }),
+    )
+    assert.equal(state.turnOpen, false)
+  })
+
+  it('opens the turn again when the dequeued prompt arrives after a turn end', () => {
+    let state = replay(
+      event('assistant', { text: 'first', time: '2026-12-24T03:00:00.000Z' }),
+      event('dequeued', { time: '2026-12-24T03:00:00.200Z' }),
+      event('turn_end', { time: '2026-12-24T03:00:00.100Z' }),
+      event('user', { text: 'queued', time: '2026-12-24T03:00:00.300Z' }),
+    )
+    assert.equal(state.turnOpen, true)
+  })
+
   it('keeps a new turn open against a turn end stamped before its prompt', () => {
     let state = replay(event('user', { text: 'go', time: '2026-12-24T02:00:00.000Z' }), event('assistant', { text: 'ok', time: '2026-12-24T01:59:59.000Z' }), event('turn_end', { time: '2026-12-24T01:59:59.000Z' }))
     assert.equal(state.turnOpen, true)

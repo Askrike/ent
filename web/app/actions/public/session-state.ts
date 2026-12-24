@@ -52,7 +52,7 @@ function closeTurn(state: TranscriptState, event: SessionEvent) {
 
 function endsTheOpenTurn(state: TranscriptState, event: SessionEvent) {
   let at = Date.parse(event.time)
-  return !Number.isFinite(at) || at >= state.openedAt
+  return !Number.isFinite(at) || at >= state.openedAt || state.openedByDequeue
 }
 
 export function reduceTranscript(state: TranscriptState, event: SessionEvent) {
