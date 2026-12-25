@@ -2,17 +2,18 @@ import { carryToastsToNextPage } from './toast.ts'
 
 const quietTraversal = { quietTraversal: true }
 
-let pendingQuietBacks = 0
+let pendingQuietTraversals = 0
 let quietPopActive = false
+let lastTraversalWentForward = false
 let afterQuietBacks: (() => void)[] = []
 let leavingDocument = false
 
 function settleQuietBack() {
-  pendingQuietBacks = Math.max(0, pendingQuietBacks - 1)
+  pendingQuietTraversals = Math.max(0, pendingQuietTraversals - 1)
   quietPopActive = true
   setTimeout(() => {
     quietPopActive = false
-    if (pendingQuietBacks > 0) return
+    if (pendingQuietTraversals > 0) return
     let waiting = afterQuietBacks
     afterQuietBacks = []
     for (let run of waiting) run()
@@ -27,6 +28,7 @@ export function installQuietTraversals() {
   window.navigation?.addEventListener(
     'navigate',
     (event) => {
+      if (event.navigationType === 'traverse') lastTraversalWentForward = event.destination.index > (window.navigation?.currentEntry?.index ?? -1)
       if (event.info === quietTraversal) event.stopImmediatePropagation()
     },
     { capture: true },
@@ -41,11 +43,27 @@ export function installQuietTraversals() {
   window.addEventListener(
     'popstate',
     (event) => {
-      if (pendingQuietBacks > 0) settleQuietBack()
-      else if (landedOnClosedDialogEntry(event.state)) quietBack()
+      if (pendingQuietTraversals > 0) settleQuietBack()
+      else if (landedOnClosedDialogEntry(event.state)) stepPastClosedDialogEntry(lastTraversalWentForward)
     },
     { capture: true },
   )
+  if (arrivedByTraversal() && landedOnClosedDialogEntry(history.state)) stepPastClosedDialogEntry(false)
+}
+
+function arrivedByTraversal() {
+  let type = window.navigation?.activation?.navigationType
+  return type === 'traverse' || type === 'reload'
+}
+
+function stepPastClosedDialogEntry(forward: boolean) {
+  if (forward && window.navigation?.canGoForward) quietForward()
+  else quietBack()
+}
+
+function quietForward() {
+  pendingQuietTraversals++
+  window.navigation?.forward({ info: quietTraversal })
 }
 
 export function leaveDocument(href: string) {
@@ -56,16 +74,16 @@ export function leaveDocument(href: string) {
 
 export function quietBack() {
   if (leavingDocument) return
-  pendingQuietBacks++
+  pendingQuietTraversals++
   if (window.navigation?.canGoBack) window.navigation.back({ info: quietTraversal })
   else history.back()
 }
 
 export function isQuietPop() {
-  return quietPopActive || pendingQuietBacks > 0
+  return quietPopActive || pendingQuietTraversals > 0
 }
 
 export function whenQuietBacksSettle(run: () => void) {
-  if (pendingQuietBacks === 0) run()
+  if (pendingQuietTraversals === 0) run()
   else afterQuietBacks.push(run)
 }
