@@ -1466,7 +1466,7 @@ export const SessionView = clientEntry(
               insert={editing}
               onStopped={() => refreshSoon(1200)}
               onSent={(key, sent) => {
-                if (sent) messages = mergeMessage(messages, sent)
+                if (sent && !messages.some((message) => message.id === sent.id)) messages = mergeMessage(messages, sent)
                 if (!sent) forgetLocal(key)
                 scheduleRender()
               }}

@@ -230,6 +230,14 @@ describe('session page', () => {
     assert.equal(interruptible(after, state, live), true)
   })
 
+  it('stops saying Interrupting Claude once the server holds an interrupting message until the turn ends', () => {
+    let state = replay(event('user', { text: 'go' }))
+    let fresh = message({ id: 'i', mode: 'interrupt', text: 'stop' })
+    assert.equal(sessionPage({ state, live, messages: [fresh], locals: [], dismissed: new Set(), now: 0 }).heading, 'Interrupting Claude')
+    let held = { ...fresh, stateDetail: 'Claude is working' }
+    assert.equal(sessionPage({ state, live, messages: [held], locals: [], dismissed: new Set(), now: 0 }).heading, 'Sends when Claude finishes')
+  })
+
   it('leaves a message another tab sent out of Up next once its prompt is in the transcript, before the server marks it delivered', () => {
     let state = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'run the tests', time: '2026-12-17T01:00:01Z' }))
     let elsewhere = sessionPage({ state, live, messages: [message({ id: 'a', text: 'run the tests' })], locals: [], dismissed: new Set(), now: 0 })

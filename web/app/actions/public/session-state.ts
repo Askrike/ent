@@ -163,7 +163,7 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
   if (live.question) return "Waiting for your answer to Claude’s question"
   if (live.permission) return 'Claude is waiting for permission'
   if (message && heldByTerminalDraft(message)) return terminalDraftNote
-  if (state.turnOpen) return message?.mode === 'interrupt' ? 'Interrupting Claude' : sendsWhenDone
+  if (state.turnOpen) return message?.mode === 'interrupt' && message.stateDetail !== heldUntilTurnEnds ? interrupting : sendsWhenDone
   if (ahead) return 'After the message being sent'
   return ''
 }
@@ -171,6 +171,7 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
 export const waitingToSend = 'Waiting to send'
 export const sendingNow = 'Sending'
 export const interrupting = 'Interrupting Claude'
+const heldUntilTurnEnds = 'Claude is working'
 
 export function serverWaitingReason(message: Message) {
   let detail = message.stateDetail?.trim() ?? ''
