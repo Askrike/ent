@@ -474,6 +474,7 @@ export function QuestionCard(handle: Handle<{ target: SessionTarget; questions: 
                     type="text"
                     placeholder="Something else…"
                     aria-label={`Other answer for ${question.question}`}
+                    enterkeyhint={lone ? 'send' : undefined}
                     value={answer.other}
                     mix={[
                       on('input', (event) => {

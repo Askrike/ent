@@ -7591,7 +7591,8 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 @media (pointer: coarse), (hover: none) {
   .composer-hint,
   .ns-hint,
-  .session-search-key {
+  .session-search-key,
+  .ask-key {
     display: none;
   }
 }
