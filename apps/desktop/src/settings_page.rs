@@ -257,7 +257,11 @@ pub fn matching_settings(query: &str, labels: &[String], pages: &[(String, Strin
             names.push(other);
         }
     }
-    Some(names.into_iter().filter(|label| starts_a_word(label, &query) || starts_a_word(&setting_keywords(label, pages), &query)).collect())
+    let (mut found, rest): (Vec<String>, Vec<String>) = names.into_iter().partition(|label| starts_a_word(label, &query) || starts_a_word(&setting_keywords(label, pages), &query));
+    if query.len() >= 3 && "settings".starts_with(&query) {
+        found.extend(rest);
+    }
+    Some(found)
 }
 
 pub fn best_setting(query: &str, found: &[String]) -> Option<String> {
@@ -2763,6 +2767,9 @@ mod tests {
         assert_eq!(best_setting("git", &found), Some("Git identity".to_string()));
         let found = matching_settings("stop", &general(), &[]).unwrap();
         assert_eq!(best_setting("stop", &found), Some("Auto-stop".to_string()));
+        assert_eq!(matching_settings("Settings", &general(), &[]).unwrap().len(), general().len() + 2);
+        assert_eq!(matching_settings("sett", &general(), &[]).unwrap().first().map(String::as_str), general().first().map(String::as_str));
+        assert!(matching_settings("se", &general(), &[]).unwrap().len() < general().len());
     }
 
     #[test]
