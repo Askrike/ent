@@ -504,7 +504,7 @@ impl SessionView {
         }
         if !command.is_empty() {
             text = text.child(
-                div().rounded(px(6.)).bg(theme.code_bg).px_2().py_1().font_family(MONO_FONT).text_size(px(12.)).text_color(theme.text).child(command),
+                div().id("prompt-command").max_h(px(150.)).overflow_y_scroll().rounded(px(6.)).bg(theme.code_bg).px_2().py_1().font_family(MONO_FONT).text_size(px(12.)).text_color(theme.text).child(command),
             );
         }
         text = text.children(paragraphs.into_iter().take(8).map(|p| div().text_size(px(13.)).text_color(theme.muted).child(p)));
