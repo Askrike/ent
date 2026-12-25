@@ -7906,6 +7906,9 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 @media (hover: none) and (pointer: coarse) {
   .prompt-option-cancel kbd {
     visibility: hidden;
+    width: calc(14px + 1ch);
+    padding-inline: 0;
+    overflow: hidden;
   }
 }
 
