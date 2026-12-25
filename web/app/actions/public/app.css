@@ -11990,6 +11990,11 @@ video.file-media {
   width: 280px;
 }
 
+.token-select {
+  width: auto;
+  flex: none;
+}
+
 .token-name-cell {
   min-width: 12ch;
   overflow-wrap: anywhere;
@@ -11997,7 +12002,8 @@ video.file-media {
 
 @media (max-width: 640px) {
   .env-key-input,
-  .token-name-input {
+  .token-name-input,
+  .token-select {
     flex: 1 1 100%;
     width: 100%;
   }

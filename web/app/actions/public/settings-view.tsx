@@ -1424,13 +1424,18 @@ export const SettingsView = clientEntry(
                   ]}
                 >
                   <div class="card-header">
-                    <div>
-                      <h2 class="card-title" id="git-title">
-                        Git identity
-                      </h2>
-                      <p class="hint" style={{ marginTop: '4px' }}>
-                        The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.
-                      </p>
+                    <div class="integration-head spacer">
+                      <div class="integration-logo">
+                        <Icon name="branch" size={20} />
+                      </div>
+                      <div class="spacer">
+                        <h2 class="integration-title" id="git-title">
+                          Git identity
+                        </h2>
+                        <p class="muted small" style={{ marginTop: '4px' }}>
+                          The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.
+                        </p>
+                      </div>
                     </div>
                   </div>
                   <div class="card-body stack">
@@ -1457,13 +1462,18 @@ export const SettingsView = clientEntry(
 
               <section id="env" class="card settings-section" aria-labelledby="env-title">
                 <div class="card-header">
-                  <div>
-                    <h2 class="card-title" id="env-title">
-                      Environment variables
-                    </h2>
-                    <p class="hint" style={{ marginTop: '4px' }}>
-                      Set in every sandbox, running ones too: new terminals and Claude sessions get a change within seconds. Secret values are never shown again.
-                    </p>
+                  <div class="integration-head spacer">
+                    <div class="integration-logo">
+                      <Icon name="braces" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="env-title">
+                        Environment variables
+                      </h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Set in every sandbox, running ones too: new terminals and Claude sessions get a change within seconds. Secret values are never shown again.
+                      </p>
+                    </div>
                   </div>
                 </div>
                 {env.length > 0 && (
@@ -1480,7 +1490,9 @@ export const SettingsView = clientEntry(
                     <tbody>
                       {env.map((variable) => (
                         <tr key={variable.key}>
-                          <td class="mono small">{variable.key}</td>
+                          <td class="mono small">
+                            {variable.key.split(/(?<=_)/).flatMap((part, index) => (index > 0 ? [<wbr key={index} />, part] : [part]))}
+                          </td>
                           <td class="mono small muted truncate">
                             {variable.secret ? (
                               <span class="row">
@@ -1579,13 +1591,18 @@ export const SettingsView = clientEntry(
 
               <section id="tokens" class="card settings-section" aria-labelledby="tokens-title">
                 <div class="card-header">
-                  <div>
-                    <h2 class="card-title" id="tokens-title">
-                      API tokens
-                    </h2>
-                    <p class="hint" style={{ marginTop: '4px' }}>
-                      For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
-                    </p>
+                  <div class="integration-head spacer">
+                    <div class="integration-logo">
+                      <Icon name="key" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="tokens-title">
+                        API tokens
+                      </h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1714,7 +1731,7 @@ export const SettingsView = clientEntry(
                   })}
                 >
                   <input class="input token-name-input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} aria-label="Token name" />
-                  <select class="select" name="expiresIn" aria-label="Expires" style={{ width: 'auto', flex: 'none' }}>
+                  <select class="select token-select" name="expiresIn" aria-label="Expires">
                     <option value="">Never expires</option>
                     <option value="7d">Expires in 7 days</option>
                     <option value="30d">Expires in 30 days</option>
@@ -1722,10 +1739,9 @@ export const SettingsView = clientEntry(
                     <option value="365d">Expires in 1 year</option>
                   </select>
                   <select
-                    class="select"
+                    class="select token-select"
                     name="access"
                     aria-label="Access"
-                    style={{ width: 'auto', flex: 'none' }}
                     mix={on('change', (event) => {
                       tokenAccess = event.currentTarget.value as TokenAccess
                       errors.tokens = null
@@ -1737,10 +1753,9 @@ export const SettingsView = clientEntry(
                     <option value="custom">Custom permissions…</option>
                   </select>
                   <select
-                    class="select"
+                    class="select token-select"
                     name="reach"
                     aria-label="Sandboxes it reaches"
-                    style={{ width: 'auto', flex: 'none' }}
                     mix={on('change', (event) => {
                       tokenReach = event.currentTarget.value as TokenReach
                       errors.tokens = null
