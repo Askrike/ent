@@ -43,6 +43,28 @@ export function showToast(tone: ToastTone, title: string, detail?: string, link?
   return toast.id
 }
 
+const carriedKey = 'ent-carried-toasts'
+const carriedForMs = 10_000
+
+export function carryToastsToNextPage() {
+  let kept = toasts.filter((shown) => !shown.link).map(({ tone, title, detail }) => ({ tone, title, detail }))
+  if (kept.length === 0) return
+  try {
+    sessionStorage.setItem(carriedKey, JSON.stringify({ at: Date.now(), toasts: kept }))
+  } catch {}
+}
+
+export function showCarriedToasts() {
+  try {
+    let raw = sessionStorage.getItem(carriedKey)
+    if (!raw) return
+    sessionStorage.removeItem(carriedKey)
+    let carried = JSON.parse(raw) as { at: number; toasts: { tone: ToastTone; title: string; detail?: string }[] }
+    if (Date.now() - carried.at > carriedForMs) return
+    for (let kept of carried.toasts) showToast(kept.tone, kept.title, kept.detail)
+  } catch {}
+}
+
 export const toast = {
   success: (title: string, detail?: string, link?: ToastLink) => showToast('success', title, detail, link),
   error: (title: string, detail?: string, link?: ToastLink) => showToast('error', title, detail, link),

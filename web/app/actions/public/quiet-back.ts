@@ -1,3 +1,5 @@
+import { carryToastsToNextPage } from './toast.ts'
+
 const quietTraversal = { quietTraversal: true }
 
 let pendingQuietBacks = 0
@@ -43,6 +45,7 @@ export function installQuietTraversals() {
 
 export function leaveDocument(href: string) {
   leavingDocument = true
+  carryToastsToNextPage()
   location.assign(href)
 }
 

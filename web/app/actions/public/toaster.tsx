@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { loginPageHref } from './login-page-href.ts'
-import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
+import { dismissToast, showCarriedToasts, showToast, toast, watchToasts, type Toast } from './toast.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string }; announceSignInRequests: boolean }>) {
   let toasts: Toast[] = []
@@ -14,6 +14,7 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
       toasts = next
       handle.update()
     }, handle.signal)
+    showCarriedToasts()
     let flash = handle.props.flash
     if (flash) toast[flash.tone](flash.title, flash.detail)
     if (!handle.props.announceSignInRequests) return
