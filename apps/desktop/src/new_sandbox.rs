@@ -123,6 +123,10 @@ pub fn fit_problem(memory_mb: f64, workers: &[&Worker], disk_gb: f64) -> Option<
     }
     let free = most_free_memory_mb(workers);
     if free < memory_mb {
+        let free_disk = most_free_disk_gb(workers);
+        if free_disk < disk_gb {
+            return Some(format!("Needs {} memory and {disk_gb} GB disk, {} and {free_disk} GB free", format_memory(memory_mb), format_free_memory(free)));
+        }
         return Some(format!("Needs {} memory, {} free", format_memory(memory_mb), format_free_memory(free)));
     }
     disk_short_on(memory_mb, disk_gb, workers).map(|short| format!("Needs {disk_gb} GB disk, {} GB free", most_free_disk_gb(&short)))
@@ -164,6 +168,15 @@ pub fn fit_advice(memory_mb: f64, workers: &[&Worker], disk_gb: f64, smallest_di
         let most = most_free_disk_gb(&short);
         let next = if most >= MIN_DISK_GB.max(smallest_disk_gb) { "Pick a smaller disk, or " } else { "" };
         return Some(format!("There isn’t {disk_gb} GB of disk free right now ({most} GB at most). {}", capitalized(&format!("{next}{}", disk_room_advice(&short)))));
+    }
+    let free_disk = most_free_disk_gb(workers);
+    if free_disk < disk_gb {
+        return Some(format!(
+            "No worker has {} of memory and {disk_gb} GB of disk free right now ({} and {free_disk} GB at most). {}",
+            format_memory(memory_mb),
+            format_free_memory(most_free_memory_mb(workers)),
+            capitalized(disk_room_advice(workers))
+        ));
     }
     Some(format!(
         "No worker has {} of memory free right now ({} at most). Stop a sandbox you are not using to make room.",
@@ -1309,6 +1322,18 @@ mod tests {
         assert!(advice.ends_with("Pick a smaller disk, or stop a sandbox you are not using or delete one you no longer need to make room."), "{advice}");
         let template_sized = fit_advice(4096., &[&growing], 50., 50.).unwrap();
         assert!(!template_sized.contains("Pick a smaller disk"), "{template_sized}");
+    }
+
+    #[test]
+    fn names_memory_and_disk_when_both_are_short() {
+        let both = worker(2699, 10);
+        assert_eq!(fit_problem(4096., &[&both], 30.).as_deref(), Some("Needs 4 GB memory and 30 GB disk, 2.6 GB and 5 GB free"));
+        assert_eq!(fit_problem(4096., &[&both], 5.).as_deref(), Some("Needs 4 GB memory, 2.6 GB free"));
+        let room_for_smallest = worker(6758, 44);
+        assert_eq!(
+            fit_advice(16384., &[&room_for_smallest], 100., MIN_DISK_GB).as_deref(),
+            Some("No worker has 16 GB of memory and 100 GB of disk free right now (6.6 GB and 39 GB at most). Delete a sandbox you no longer need to make room.")
+        );
     }
 
     #[test]

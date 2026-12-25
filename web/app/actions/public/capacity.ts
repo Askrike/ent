@@ -91,7 +91,11 @@ function capitalized(text: string) {
 export function fitProblem(memoryMB: number, workers: Capacity[], diskGB = 0) {
   if (workers.length === 0) return null
   let free = mostFreeMemoryMB(workers)
-  if (free < memoryMB) return `Needs ${formatMemory(memoryMB)} memory, ${formatFreeMemory(free)} free`
+  if (free < memoryMB) {
+    let freeDisk = mostFreeDiskGB(workers)
+    if (freeDisk < diskGB) return `Needs ${formatMemory(memoryMB)} memory and ${diskGB} GB disk, ${formatFreeMemory(free)} and ${freeDisk} GB free`
+    return `Needs ${formatMemory(memoryMB)} memory, ${formatFreeMemory(free)} free`
+  }
   let short = diskShortOn(memoryMB, diskGB, workers)
   return short ? `Needs ${diskGB} GB disk, ${mostFreeDiskGB(short)} GB free` : null
 }
@@ -116,6 +120,10 @@ export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0, sma
     let most = mostFreeDiskGB(short)
     let next = most >= Math.max(minimumSize.diskGB, smallestDiskGB) ? 'Pick a smaller disk, or ' : ''
     return `There isn’t ${diskGB} GB of disk free right now (${most} GB at most). ${capitalized(next + diskRoomAdvice(short))}`
+  }
+  let freeDisk = mostFreeDiskGB(workers)
+  if (freeDisk < diskGB) {
+    return `No worker has ${formatMemory(memoryMB)} of memory and ${diskGB} GB of disk free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} and ${freeDisk} GB at most). ${capitalized(diskRoomAdvice(workers))}`
   }
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
 }

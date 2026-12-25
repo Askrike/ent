@@ -241,6 +241,14 @@ describe('disk room', () => {
     assert.equal(smallestSizeProblem([{ ...night, diskGrowthMB: 0 }]), null)
   })
 
+  it('names memory and disk on a size when both are short, and does not suggest stopping alone', () => {
+    let both = { info: { memoryMB: 32088, reservedDiskGB: 5 } as never, allocMemoryMB: 24576, reservedMemoryMB: 4813, stats: { diskFreeGB: 49 } as never, diskGrowthMB: 90357 }
+    assert.equal(fitProblem(4096, [both], 30), 'Needs 4 GB memory and 30 GB disk, 2.6 GB and 0 GB free')
+    assert.equal(fitProblem(8192, [{ ...both, diskGrowthMB: 0 }], 40), 'Needs 8 GB memory, 2.6 GB free')
+    let roomForSmallest = { ...both, allocMemoryMB: 20480, diskGrowthMB: 40000 }
+    assert.equal(fitAdvice(16384, [roomForSmallest], 100), 'No worker has 16 GB of memory and 100 GB of disk free right now (6.6 GB and 44 GB at most). Stop a sandbox you are not using or delete one you no longer need to make room.')
+  })
+
   it('does not offer a smaller disk than a template allows', () => {
     let tight = { info: { memoryMB: 32088, reservedDiskGB: 5 } as never, allocMemoryMB: 12288, reservedMemoryMB: 4813, stats: { diskFreeGB: 51 } as never, diskGrowthMB: 63500 }
     assert.match(fitAdvice(4096, [tight], 30) ?? '', /\(29 GB at most\)/)
