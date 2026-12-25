@@ -1535,7 +1535,7 @@ impl SessionView {
         let problem = delivery_problem(&message);
         let claude_running = self.last_session.as_ref().is_some_and(|s| s.running);
         let send_now = pending && !message.interrupts() && !held && claude_running && !self.asking_before_start();
-        let answered = self.banner.answered();
+        let answered = self.banner.answered() || self.question.submitting;
         let asking = self.claude_asks() && !answered;
         let detail = queue_detail(&message, self.asking_before_start(), asking, answered);
         let send_now_label = send_now_label(&message, asking);

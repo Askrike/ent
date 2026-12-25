@@ -14,7 +14,7 @@ pub struct QuestionState {
     questions: Vec<Question>,
     answers: Vec<Answer>,
     others: Vec<Option<Entity<TextInput>>>,
-    submitting: bool,
+    pub(super) submitting: bool,
     stalled: bool,
     _retry: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
