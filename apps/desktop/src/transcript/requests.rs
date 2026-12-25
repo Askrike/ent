@@ -681,7 +681,7 @@ impl SessionView {
 
     fn decline_secret(&mut self, request: SecretRequest, cx: &mut Context<Self>) {
         let path = format!("/api/v1/secret-requests/{}/decline", api::escape(&request.id));
-        self.act_request(request.id.clone(), format!("Could not decline {}", request.name), move |c| c.post::<SecretRequest>(&path, json!({})), |this, updated, cx| this.settle_secret(updated, cx), cx);
+        self.act_request(request.id.clone(), String::new(), move |c| c.post::<SecretRequest>(&path, json!({})), |this, updated, cx| this.settle_secret(updated, cx), cx);
     }
 
     fn connect_card(&mut self, event: &SessionEvent, result: Option<&SessionEvent>, cx: &mut Context<Self>) -> AnyElement {
@@ -772,7 +772,7 @@ impl SessionView {
 
     fn answer_app(&mut self, request: AppRequest, action: &'static str, cx: &mut Context<Self>) {
         let path = format!("/api/v1/apps/requests/{}/{action}", api::escape(&request.id));
-        let failure = if action == "paid" { "Could not tell Claude".to_string() } else { format!("Could not decline {}", request.app_name) };
+        let failure = if action == "paid" { "Could not tell Claude".to_string() } else if request.pay() { format!("Could not decline {}", request.app_name) } else { String::new() };
         self.act_request(
             request.id.clone(),
             failure,
