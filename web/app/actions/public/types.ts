@@ -398,6 +398,7 @@ export interface AdminSandbox {
   memoryMB: number
   diskGB: number
   nodeName: string
+  workerOffline?: boolean
   createdAt: string
   lastActiveAt?: string
   sentBytes24h: number

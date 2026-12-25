@@ -290,7 +290,7 @@ func printAdminUser(u api.AdminUserDetail, panels []api.AdminPanel, extra ...fun
 		if sb.LastActiveAt != nil {
 			active = ago(*sb.LastActiveAt)
 		}
-		rows = append(rows, []string{bold(sb.Name), stateColor(string(sb.State)), sb.Size, sb.NodeName, ago(sb.CreatedAt), active})
+		rows = append(rows, []string{bold(sb.Name), sandboxState(api.Sandbox{State: sb.State, WorkerOffline: sb.WorkerOffline}), sb.Size, sb.NodeName, ago(sb.CreatedAt), active})
 	}
 	if len(rows) > 0 {
 		table([]string{"sandbox", "state", "size", "worker", "created", "last active"}, rows)

@@ -11,7 +11,7 @@ import { toast } from './toast.ts'
 import { pageApiPath, pagesAt } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
 import type { AdminPanel, AdminUser, AdminUserDetail, ExtensionPage, PageRef } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, SandboxStatusPill, Spinner, prefersAutofocus } from './ui.tsx'
 import { QuotaFields, quotaSummary, readQuota } from './users-view.tsx'
 import { leaveDocument } from './quiet-back.ts'
 
@@ -427,7 +427,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
                       </a>
                     </td>
                     <td>
-                      <StatusPill state={sb.state} />
+                      <SandboxStatusPill sandbox={sb} />
                     </td>
                     <td class="hide-sm muted small nowrap">
                       {sb.size} · {sb.cpus} vCPU · {formatMemory(sb.memoryMB)}

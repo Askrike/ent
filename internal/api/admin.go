@@ -50,18 +50,19 @@ type SignIn struct {
 }
 
 type AdminSandbox struct {
-	ID           string       `json:"id"`
-	Name         string       `json:"name"`
-	State        SandboxState `json:"state"`
-	Size         string       `json:"size"`
-	CPUs         int          `json:"cpus"`
-	MemoryMB     int          `json:"memoryMB"`
-	DiskGB       int          `json:"diskGB"`
-	NodeName     string       `json:"nodeName"`
-	CreatedAt    time.Time    `json:"createdAt"`
-	LastActiveAt *time.Time   `json:"lastActiveAt,omitempty"`
-	SentBytes24h int64        `json:"sentBytes24h"`
-	Template     bool         `json:"template,omitempty"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	State         SandboxState `json:"state"`
+	Size          string       `json:"size"`
+	CPUs          int          `json:"cpus"`
+	MemoryMB      int          `json:"memoryMB"`
+	DiskGB        int          `json:"diskGB"`
+	NodeName      string       `json:"nodeName"`
+	WorkerOffline bool         `json:"workerOffline,omitempty"`
+	CreatedAt     time.Time    `json:"createdAt"`
+	LastActiveAt  *time.Time   `json:"lastActiveAt,omitempty"`
+	SentBytes24h  int64        `json:"sentBytes24h"`
+	Template      bool         `json:"template,omitempty"`
 }
 
 type AdminUserDetail struct {

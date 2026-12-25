@@ -214,7 +214,7 @@ func (s *Server) handleAdminUserDetail(w http.ResponseWriter, r *http.Request) {
 	for _, rec := range recs {
 		out.SandboxList = append(out.SandboxList, api.AdminSandbox{
 			ID: rec.ID, Name: rec.Name, State: rec.State, Size: rec.Size, CPUs: rec.CPUs, MemoryMB: rec.MemoryMB, DiskGB: rec.DiskGB,
-			NodeName: rec.NodeName, CreatedAt: rec.CreatedAt, LastActiveAt: lastActive(rec, now), SentBytes24h: sent[rec.ID], Template: rec.TemplateCopy(),
+			NodeName: rec.NodeName, WorkerOffline: !s.hub.Connected(rec.NodeID), CreatedAt: rec.CreatedAt, LastActiveAt: lastActive(rec, now), SentBytes24h: sent[rec.ID], Template: rec.TemplateCopy(),
 		})
 	}
 	if out.HoursByDay, err = s.store.UserRunningHoursByDay(ctx, row.ID, usageDays, now); err != nil {

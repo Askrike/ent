@@ -310,6 +310,12 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 	if overview.Users != 5 || overview.RunningCPUs != 1 || overview.RunningMemoryMB != 1024 || overview.Running != 2 || overview.WorkersOnline != 1 || overview.CapacityCPUs != 8 || len(overview.Signups) != usageDays || overview.Signups[usageDays-1].Value != 5 {
 		t.Fatalf("overview %+v", overview)
 	}
+	if offline := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+frank.ID, token)); len(offline.SandboxList) != 1 || !offline.SandboxList[0].WorkerOffline {
+		t.Fatalf("sandbox on an offline worker %+v", offline.SandboxList)
+	}
+	if detail.SandboxList[0].WorkerOffline {
+		t.Fatalf("sandbox on a connected worker reads offline")
+	}
 	if panels := decode[[]api.AdminPanel](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID+"/panels", token)); len(panels) != 0 {
 		t.Fatalf("panels without extensions: %+v", panels)
 	}
