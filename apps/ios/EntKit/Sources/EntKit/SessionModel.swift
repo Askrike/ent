@@ -253,7 +253,19 @@ public final class SessionModel {
 
     public var workingSince: Date? {
         guard working else { return nil }
-        return log.events.last(where: { $0.kind == .user })?.time
+        return SessionModel.resumedAt(log.events)
+    }
+
+    static let toolsThatWaitForYou: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+
+    static func resumedAt(_ events: [SessionEvent]) -> Date? {
+        var answers: [String: Date] = [:]
+        for event in events.reversed() {
+            if event.kind == .user { return event.time }
+            if event.kind == .toolResult, !event.toolUseId.isEmpty, answers[event.toolUseId] == nil { answers[event.toolUseId] = event.time }
+            if event.kind == .toolUse, toolsThatWaitForYou.contains(event.tool), let answered = answers[event.toolUseId] { return answered }
+        }
+        return nil
     }
 
     public var upNext: [QueueItem] {

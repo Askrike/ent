@@ -28,6 +28,7 @@ import {
   sessionState,
   sessionTitle,
   titledByPrompt,
+  workingSince,
   splitAttachments,
   toolLabel,
   toolPhrase,
@@ -67,6 +68,16 @@ describe('session formatting', () => {
     assert.equal(timeBucket('2026-12-16T23:30:00Z', now, 'Europe/Stockholm'), 'week')
     assert.equal(timeBucket('2026-12-16T22:30:00Z', now, 'Europe/Stockholm'), 'older')
     assert.equal(timeBucket('2026-12-23T03:00:00Z', Date.parse('2026-12-23T06:00:00Z'), 'America/New_York'), 'yesterday')
+  })
+
+  it('times the working indicator from your answer to a question, not from the prompt before it', () => {
+    let at = (second: number) => `2026-12-25T01:00:${String(second).padStart(2, '0')}Z`
+    let asked = [event('u', 'user', { time: at(0) }), event('q', 'tool_use', { time: at(5), tool: 'AskUserQuestion', toolUseId: 't1' })]
+    assert.equal(workingSince(asked), Date.parse(at(0)))
+    let answered = [...asked, event('a', 'tool_result', { time: at(50), toolUseId: 't1' }), event('b', 'tool_use', { time: at(52), tool: 'Bash', toolUseId: 't2' }), event('c', 'tool_result', { time: at(55), toolUseId: 't2' })]
+    assert.equal(workingSince(answered), Date.parse(at(50)))
+    let ran = [event('u', 'user', { time: at(0) }), event('b', 'tool_use', { time: at(2), tool: 'Bash', toolUseId: 't2' }), event('c', 'tool_result', { time: at(40), toolUseId: 't2' })]
+    assert.equal(workingSince(ran), Date.parse(at(0)))
   })
 
   it('falls back to the first prompt for the title', () => {

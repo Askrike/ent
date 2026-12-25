@@ -654,9 +654,18 @@ export function turnStartedAt(events: SessionEvent[], sentAt: number) {
   return Math.max(prompted, sentAt) || undefined
 }
 
+const toolsThatWaitForYou = new Set(['AskUserQuestion', 'ExitPlanMode'])
+
 export function workingSince(events: SessionEvent[]) {
+  let answered = new Set<string>()
   for (let index = events.length - 1; index >= 0; index--) {
-    if (events[index].kind === 'user') return Date.parse(events[index].time)
+    let event = events[index]
+    if (event.kind === 'user') return Date.parse(event.time)
+    if (event.kind === 'tool_result' && event.toolUseId) answered.add(event.toolUseId)
+    if (event.kind === 'tool_use' && event.toolUseId && answered.has(event.toolUseId) && toolsThatWaitForYou.has(event.tool ?? '')) {
+      let result = events.slice(index + 1).find((later) => later.kind === 'tool_result' && later.toolUseId === event.toolUseId)
+      if (result) return Date.parse(result.time)
+    }
   }
   return undefined
 }

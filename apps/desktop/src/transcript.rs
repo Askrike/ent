@@ -1092,7 +1092,7 @@ impl SessionView {
         let question = kind == Some(ToolKind::Question);
         let signing_in = (running && session.is_some_and(|s| !s.sign_in.is_empty())) || matches!(kind, Some(ToolKind::Login | ToolKind::Connect | ToolKind::Secret));
         let phrase = activity.map(|e| SharedString::from(tf::tool_phrase(&e.tool, &e.input, Status::Running)));
-        let since = self.events.iter().rev().find(|e| e.kind == "user").and_then(|e| crate::time::parse_rfc3339(&e.time));
+        let since = resumed_at(&self.events);
         let sent = self.sending.iter().map(|(_, at)| crate::time::now() - at.elapsed().as_secs() as i64).max();
         let since = match (since, sent) {
             (Some(prompted), Some(sent)) if prompted >= sent && prompted - sent < 10 => Some(sent),
@@ -1692,6 +1692,27 @@ fn reached_transcript(message: &api::QueuedMessage, events: &[SessionEvent]) -> 
         .any(|e| e.text.trim() == text || e.text.split("\n\n").any(|part| part.trim() == text))
 }
 
+const TOOLS_THAT_WAIT_FOR_YOU: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
+
+fn resumed_at(events: &[SessionEvent]) -> Option<i64> {
+    let mut answers: HashMap<&str, &str> = HashMap::new();
+    for event in events.iter().rev() {
+        match event.kind.as_str() {
+            "user" => return crate::time::parse_rfc3339(&event.time),
+            "tool_result" if !event.tool_use_id.is_empty() => {
+                answers.entry(event.tool_use_id.as_str()).or_insert(event.time.as_str());
+            }
+            "tool_use" if TOOLS_THAT_WAIT_FOR_YOU.contains(&event.tool.as_str()) => {
+                if let Some(answered) = answers.get(event.tool_use_id.as_str()) {
+                    return crate::time::parse_rfc3339(answered);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn ends_unfinished(events: &[SessionEvent]) -> bool {
     for event in events.iter().rev() {
         match event.kind.as_str() {
@@ -1954,6 +1975,20 @@ mod tests {
 
     fn queued(text: &str, created_at: &str) -> api::QueuedMessage {
         api::QueuedMessage { text: text.into(), created_at: created_at.into(), status: "pending".into(), kind: "person".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn working_time_counts_from_the_answer_to_a_question() {
+        let tool = |kind: &str, time: &str, name: &str, id: &str| SessionEvent { kind: kind.into(), time: time.into(), tool: name.into(), tool_use_id: id.into(), ..Default::default() };
+        let prompt = SessionEvent { kind: "user".into(), time: "2026-12-25T01:00:00Z".into(), ..Default::default() };
+        let asked = vec![prompt.clone(), tool("tool_use", "2026-12-25T01:00:05Z", "AskUserQuestion", "t1")];
+        assert_eq!(resumed_at(&asked), crate::time::parse_rfc3339("2026-12-25T01:00:00Z"));
+        let mut answered = asked.clone();
+        answered.push(tool("tool_result", "2026-12-25T01:00:50Z", "", "t1"));
+        answered.push(tool("tool_use", "2026-12-25T01:00:52Z", "Bash", "t2"));
+        assert_eq!(resumed_at(&answered), crate::time::parse_rfc3339("2026-12-25T01:00:50Z"));
+        let ran = vec![prompt, tool("tool_use", "2026-12-25T01:00:02Z", "Bash", "t2"), tool("tool_result", "2026-12-25T01:00:40Z", "", "t2")];
+        assert_eq!(resumed_at(&ran), crate::time::parse_rfc3339("2026-12-25T01:00:00Z"));
     }
 
     #[test]
