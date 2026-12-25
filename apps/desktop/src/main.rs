@@ -84,6 +84,7 @@ fn main() {
     gpui_platform::application().with_assets(ui::Assets).run(move |cx: &mut App| {
         load_fonts(cx);
         input::bind_keys(cx);
+        input::watch_enter_presses(cx);
         transcript::bind_keys(cx);
         selectable::bind_keys(cx);
         dialogs::bind_keys(cx);

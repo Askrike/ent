@@ -223,6 +223,7 @@ impl Workspace {
             }),
             cx.subscribe_in(&store, window, Self::on_store_event),
             cx.observe_window_activation(window, |this, window, cx| {
+                crate::input::enter_released();
                 if !window.is_window_active() {
                     this.finish_quick_switch(false, window, cx);
                 }
@@ -2090,6 +2091,11 @@ impl Render for Workspace {
             .text_color(theme.text)
             .font_family(crate::theme::UI_FONT)
             .text_size(px(13.))
+            .capture_key_up(|event, _, _| {
+                if event.keystroke.key == "enter" {
+                    crate::input::enter_released();
+                }
+            })
             .on_action(cx.listener(|_, _: &Quit, _, cx| cx.quit()));
         if let Some(signin) = self.signin.clone() {
             return root.child(signin).into_any_element();

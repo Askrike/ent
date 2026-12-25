@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler,
@@ -12,6 +13,27 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::theme::ActiveTheme;
 
 type Lines = std::rc::Rc<Vec<WrappedLine>>;
+
+static ENTER_DOWN: AtomicBool = AtomicBool::new(false);
+static ENTER_PRESS_IS_FRESH: AtomicBool = AtomicBool::new(true);
+
+pub fn watch_enter_presses(cx: &mut App) {
+    cx.intercept_keystrokes(|event, _, _| {
+        if event.keystroke.key == "enter" {
+            let was_down = ENTER_DOWN.swap(true, Ordering::Relaxed);
+            ENTER_PRESS_IS_FRESH.store(!was_down, Ordering::Relaxed);
+        }
+    })
+    .detach();
+}
+
+pub fn enter_released() {
+    ENTER_DOWN.store(false, Ordering::Relaxed);
+}
+
+fn enter_press_is_fresh() -> bool {
+    ENTER_PRESS_IS_FRESH.load(Ordering::Relaxed)
+}
 
 actions!(
     text_input,
@@ -372,6 +394,9 @@ impl TextInput {
     }
 
     fn submit(&mut self, _: &Submit, _: &mut Window, cx: &mut Context<Self>) {
+        if !enter_press_is_fresh() {
+            return;
+        }
         cx.emit(InputEvent::Submit);
     }
 
@@ -380,6 +405,9 @@ impl TextInput {
     }
 
     fn submit_interrupt(&mut self, _: &SubmitInterrupt, _: &mut Window, cx: &mut Context<Self>) {
+        if !enter_press_is_fresh() {
+            return;
+        }
         cx.emit(if self.multiline { InputEvent::SubmitInterrupt } else { InputEvent::Submit });
     }
 
