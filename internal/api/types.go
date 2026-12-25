@@ -475,12 +475,12 @@ func (n Node) DiskShortfall(wantGB int) string {
 		return ""
 	}
 	usable := n.Stats.DiskFreeGB - reserve
-	if wantGB > usable {
-		return fmt.Sprintf("%s has %d GB disk free after the %d GB it keeps for itself, too little for a %d GB disk", n.Name, usable, reserve, wantGB)
-	}
 	room := usable*1024*DiskOvercommit - n.DiskGrowthMB
-	if room >= wantGB*1024 {
+	if wantGB <= usable && room >= wantGB*1024 {
 		return ""
+	}
+	if room >= usable*1024 {
+		return fmt.Sprintf("%s has %d GB disk free after the %d GB it keeps for itself, too little for a %d GB disk", n.Name, usable, reserve, wantGB)
 	}
 	if n.DiskGrowthMB == 0 {
 		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)

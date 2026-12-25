@@ -187,3 +187,11 @@ func TestTheDiskShortfallSaysHowLargeADiskStillFits(t *testing.T) {
 		t.Fatalf("shortfall = %q", got)
 	}
 }
+
+func TestADiskLargerThanTheFreeSpaceNamesTheGrowthWhenThatLeavesLessRoom(t *testing.T) {
+	n := readyNode(65536, 0, 53)
+	n.DiskGrowthMB = 92 * 1024
+	if got := n.DiskShortfall(50); got != "home has 53 GB disk free, and its running sandboxes can still grow by 92 GB, which leaves room for a disk of 4 GB at most" {
+		t.Fatalf("shortfall = %q", got)
+	}
+}
