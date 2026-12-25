@@ -3416,6 +3416,18 @@ html[data-console-maximized] body {
   }
 }
 
+.access-label {
+  display: inline-grid;
+}
+
+.access-label > span {
+  grid-area: 1 / 1;
+}
+
+.access-label > [aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .table tbody tr.port-warn-row {
   display: none;
 }

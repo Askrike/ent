@@ -289,7 +289,10 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                           />
                           <span class={shownPublic ? 'badge accent' : 'badge'} title={shownPublic ? 'Public' : 'Private'}>
                             <Icon name={shownPublic ? 'globe' : 'lock'} size={11} />
-                            <span class="hide-sm">{shownPublic ? 'Public' : 'Private'}</span>
+                            <span class="access-label hide-sm">
+                              <span aria-hidden={shownPublic ? undefined : 'true'}>Public</span>
+                              <span aria-hidden={shownPublic ? 'true' : undefined}>Private</span>
+                            </span>
                           </span>
                         </div>
                       </td>
