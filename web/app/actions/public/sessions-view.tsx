@@ -13,7 +13,7 @@ import { SessionGlyph, SessionList, applySessionAction } from './session-parts.t
 import { sessionFamilies, sessionKey, type Family } from './session-family.ts'
 import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './unread-rows.ts'
 import type { ClaudeSession } from './types.ts'
-import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
+import { CodeBlock, Spinner, moveRovingFocus, holdInPlace, revealSelectedTab } from './ui.tsx'
 import { historyEntryKey, loadedByReloadOrHistory, readingPosition, rememberReadingPosition, traversedWithinPage } from './reading-position.ts'
 import { toast } from './toast.ts'
 
@@ -265,10 +265,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
   function selectFilter(next: Filter) {
     if (next === filter) return
+    let tabsTop = filterList?.getBoundingClientRect().top
     filter = next
     paintFewRowsFirst()
     handle.update()
-    handle.queueTask(() => revealSelectedTab(filterList))
+    handle.queueTask(() => {
+      revealSelectedTab(filterList)
+      holdInPlace(filterList, tabsTop)
+    })
   }
 
   function isOpen(group: Group) {

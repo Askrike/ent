@@ -19,7 +19,7 @@ import { permissionRowsFor, permissionsFor, tokenAccessHint, tokenAccessLabel, t
 import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice, stopTalkingToTheServer, tellOtherTabsSignedOut } from './signed-in-account.ts'
-import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, Spinner, Switch, ToggleCard } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, prefersAutofocus, scrollParent, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 import { leaveDocument } from './quiet-back.ts'
@@ -163,14 +163,6 @@ export const SettingsView = clientEntry(
         currentSection = linked.id
         handle.update()
       } else pick()
-    }
-
-    function scrollParent(element: HTMLElement) {
-      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-        let overflow = getComputedStyle(parent).overflowY
-        if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) return parent
-      }
-      return document.scrollingElement as HTMLElement | null
     }
 
     handle.queueTask(() => {

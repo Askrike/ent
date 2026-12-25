@@ -420,6 +420,20 @@ export function focusOutOf(container: HTMLElement) {
   else (document.activeElement as HTMLElement | null)?.blur()
 }
 
+export function scrollParent(element: HTMLElement) {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    let overflow = getComputedStyle(parent).overflowY
+    if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) return parent
+  }
+  return document.scrollingElement as HTMLElement | null
+}
+
+export function holdInPlace(element: HTMLElement | null, top: number | undefined) {
+  if (!element || top === undefined) return
+  let shift = element.getBoundingClientRect().top - top
+  if (Math.abs(shift) >= 1) scrollParent(element)?.scrollBy(0, shift)
+}
+
 export function revealSelectedTab(list: HTMLElement | null) {
   let selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], a[aria-current="page"]')
   if (!list || !selected) return
