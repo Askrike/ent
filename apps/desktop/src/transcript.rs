@@ -1122,7 +1122,7 @@ impl SessionView {
     }
 
     fn shown_mailbox(&self, store: &Store) -> Vec<api::QueuedMessage> {
-        store.waiting_messages(&self.session_id).into_iter().filter(|m| !reached_transcript(m, &self.events)).collect()
+        untaken_messages(store.waiting_messages(&self.session_id), &self.events)
     }
 
     fn outgoing_rows(&self) -> Vec<(SharedString, Option<(crate::ui::Icon, SharedString)>, Option<Outgoing>)> {
@@ -1680,6 +1680,14 @@ struct Turn {
     since: Option<i64>,
 }
 
+fn untaken_messages(messages: Vec<api::QueuedMessage>, events: &[SessionEvent]) -> Vec<api::QueuedMessage> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for message in &messages {
+        *counts.entry(message.text.trim().to_string()).or_default() += 1;
+    }
+    messages.into_iter().filter(|m| counts.get(m.text.trim()).is_some_and(|n| *n > 1) || !reached_transcript(m, events)).collect()
+}
+
 fn reached_transcript(message: &api::QueuedMessage, events: &[SessionEvent]) -> bool {
     let text = message.text.trim();
     let Some(created) = crate::time::parse_rfc3339(&message.created_at) else { return false };
@@ -2021,6 +2029,15 @@ mod tests {
         assert!(reached_transcript(&queued("D4", "2026-12-18T02:21:05Z"), &events));
         assert!(reached_transcript(&queued("D3", "2026-12-18T02:21:04Z"), &events));
         assert!(!reached_transcript(&queued("D5", "2026-12-18T02:21:06Z"), &events));
+    }
+
+    #[test]
+    fn two_messages_with_one_text_stay_in_up_next_until_the_server_takes_them() {
+        let events = vec![user("go", "2026-12-17T01:00:00Z"), user("run the tests", "2026-12-17T01:00:01Z")];
+        assert!(untaken_messages(vec![queued("run the tests", "2026-12-17T01:00:00Z")], &events).is_empty());
+        let mut second = queued("run the tests", "2026-12-17T01:00:00Z");
+        second.id = "b".into();
+        assert_eq!(untaken_messages(vec![queued("run the tests", "2026-12-17T01:00:00Z"), second], &events).len(), 2);
     }
 
     fn event(kind: &str, time: &str) -> SessionEvent {
