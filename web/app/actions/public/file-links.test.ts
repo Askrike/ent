@@ -5,6 +5,7 @@ import {
   curlCommand,
   fileKind,
   fileLinkTarget,
+  fileNameParts,
   filePreview,
 } from "./file-links.ts";
 
@@ -76,6 +77,26 @@ describe("curlCommand", () => {
     assert.equal(
       curlCommand(`${origin}/files/${token}/a.txt`),
       `curl -fLOJ ${origin}/files/${token}/a.txt`,
+    );
+  });
+});
+
+describe("fileNameParts", () => {
+  it("keeps short names whole", () => {
+    assert.deepEqual(fileNameParts("report.pdf"), ["report.pdf", ""]);
+  });
+
+  it("keeps the end of a long name, extension included, apart from the part that may be cut", () => {
+    assert.deepEqual(
+      fileNameParts("quarterly-report-for-the-board-2026-q4-final-v2.csv"),
+      ["quarterly-report-for-the-board-2026-q4-", "final-v2.csv"],
+    );
+  });
+
+  it("keeps a long extension whole", () => {
+    assert.deepEqual(
+      fileNameParts("a-very-long-backup-name-from-last-night.backup-archive"),
+      ["a-very-long-backup-name-from-last-night", ".backup-archive"],
     );
   });
 });

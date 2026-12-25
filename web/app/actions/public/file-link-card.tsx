@@ -5,6 +5,7 @@ import {
   downloadHref,
   fileExtension,
   fileKind,
+  fileNameParts,
   filePreview,
   lookUpFile,
   type FileLinkTarget,
@@ -60,6 +61,7 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
       !imageFailed;
     let awaitingImage = file === undefined && imageName.test(name);
     let extension = fileExtension(name);
+    let [nameStart, nameEnd] = fileNameParts(name);
     return (
       <span
         class="file-card"
@@ -98,7 +100,10 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
               {extension && <span class="file-card-ext">{extension}</span>}
             </span>
             <span class="file-card-text">
-              <span class="file-card-name">{name}</span>
+              <span class="file-card-name" title={nameEnd ? name : undefined}>
+                <span class="file-card-name-start">{nameStart}</span>
+                {nameEnd && <span class="file-card-name-end">{nameEnd}</span>}
+              </span>
               <span class="file-card-meta">{fileStatus(file, slow)}</span>
             </span>
           </a>

@@ -582,6 +582,21 @@ pub fn file_extension(name: &str) -> String {
     }
 }
 
+const FILE_NAME_END_LENGTH: usize = 12;
+
+pub fn file_name_parts(name: &str) -> (String, String) {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= FILE_NAME_END_LENGTH * 2 {
+        return (name.to_string(), String::new());
+    }
+    let extension_length = match name.rfind('.') {
+        Some(dot) if dot > 0 => name[dot..].chars().count(),
+        _ => 0,
+    };
+    let split = chars.len() - FILE_NAME_END_LENGTH.max(extension_length.min(24));
+    (chars[..split].iter().collect(), chars[split..].iter().collect())
+}
+
 pub fn human_name(name: &str) -> String {
     let words = name.replace(['-', '_'], " ");
     let words = words.trim();
@@ -652,6 +667,19 @@ pub fn local_timestamp(time: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_end_of_a_long_file_name_apart_from_the_part_that_may_be_cut() {
+        assert_eq!(file_name_parts("report.pdf"), ("report.pdf".to_string(), String::new()));
+        assert_eq!(
+            file_name_parts("quarterly-report-for-the-board-2026-q4-final-v2.csv"),
+            ("quarterly-report-for-the-board-2026-q4-".to_string(), "final-v2.csv".to_string())
+        );
+        assert_eq!(
+            file_name_parts("a-very-long-backup-name-from-last-night.backup-archive"),
+            ("a-very-long-backup-name-from-last-night".to_string(), ".backup-archive".to_string())
+        );
+    }
 
     #[test]
     fn reads_saved_large_output_as_preview_and_path() {

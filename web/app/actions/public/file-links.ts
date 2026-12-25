@@ -86,6 +86,20 @@ export function fileExtension(name: string) {
     : "";
 }
 
+const fileNameEndLength = 12;
+
+export function fileNameParts(name: string): [string, string] {
+  let chars = [...name];
+  if (chars.length <= fileNameEndLength * 2) return [name, ""];
+  let dot = name.lastIndexOf(".");
+  let extensionLength = dot > 0 ? [...name.slice(dot)].length : 0;
+  let endLength = Math.max(fileNameEndLength, Math.min(extensionLength, 24));
+  return [
+    chars.slice(0, -endLength).join(""),
+    chars.slice(-endLength).join(""),
+  ];
+}
+
 export function fileKind(file: Pick<FileLink, "name" | "contentType">) {
   let extension = fileExtension(file.name);
   let preview = filePreview(file.contentType);

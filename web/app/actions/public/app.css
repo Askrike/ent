@@ -10803,11 +10803,20 @@ span.attachment.sent {
 }
 
 .file-card-name {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.file-card-name-start {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.file-card-name-end {
+  flex: none;
 }
 
 .file-card-meta {

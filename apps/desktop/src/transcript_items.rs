@@ -1272,7 +1272,17 @@ fn file_card(row: &Row, id: &str, token: &str, name: &SharedString, href: &str) 
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .child(div().truncate().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(shown_name.clone()))
+                                .child({
+                                    let (name_start, name_end) = tf::file_name_parts(&shown_name);
+                                    div()
+                                        .flex()
+                                        .min_w_0()
+                                        .text_size(px(13.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme.text)
+                                        .child(div().min_w_0().truncate().child(SharedString::from(name_start)))
+                                        .when(!name_end.is_empty(), |d| d.child(div().flex_none().whitespace_nowrap().child(SharedString::from(name_end))))
+                                })
                                 .child(div().truncate().text_size(px(12.)).text_color(theme.faint).child(status)),
                         ),
                 )
