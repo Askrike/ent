@@ -5,9 +5,10 @@ import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
+import { announceRunStart, noticeRunUpdate } from './run-start.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { NewRoutineDialog, RunPill, When, rememberWebhookUrls } from './routine-parts.tsx'
-import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, upperFirst, zoneLabel } from './routine-format.ts'
+import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, zoneLabel } from './routine-format.ts'
 import { dismissErrorToasts, toast } from './toast.ts'
 import type { Routine, RoutinesHealth, Run } from './types.ts'
 import { ConfirmDialog, MoreMenu, Spinner, Switch, slowAfterMs } from './ui.tsx'
@@ -163,6 +164,7 @@ export const RoutinesView = clientEntry(
         else if (event.type === 'routine.deleted') routines = routines.filter((routine) => routine.id !== event.deleted)
         else if (event.type === 'run') {
           let run = event.run
+          noticeRunUpdate(run)
           routines = routines.map((routine) =>
             routine.id === run.routineId && (!routine.lastRun || routine.lastRun.id === run.id || (Date.parse(run.createdAt) >= Date.parse(routine.lastRun.createdAt) && (run.status !== 'skipped' || routine.lastRun.status === 'skipped')))
               ? { ...routine, lastRun: run }
@@ -240,8 +242,7 @@ export const RoutinesView = clientEntry(
         let run = await api<Run>(`/api/v1/routines/${encodeURIComponent(routine.id)}/run`, { method: 'POST' })
         let seen = routines.find((known) => known.id === routine.id)?.lastRun
         if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
-        else if (seen?.id === run.id && seen.status === 'failed') toast.error(`Could not run ${routineLabel(routine)}`, upperFirst(seen.reason ?? ''), { href: routineHref(routine), label: 'View runs' })
-        else toast.success(`Started ${routineLabel(routine)}`, undefined, { href: routineHref(routine), label: 'View runs' })
+        else announceRunStart(seen?.id === run.id ? seen : run, routineLabel(routine), undefined, { href: routineHref(routine), label: 'View runs' })
       })
     }
 

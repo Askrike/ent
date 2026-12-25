@@ -6,6 +6,7 @@ import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { guardUnsavedChanges } from './leave-guard.ts'
 import { subscribe, upsert } from './live.ts'
+import { announceRunStart, noticeRunUpdate } from './run-start.ts'
 import { every, pollWhileVisible } from './poll.ts'
 import { copyDraft, draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
 import {
@@ -343,7 +344,10 @@ export const RoutineView = clientEntry(
       handle.update()
       guardUnsavedChanges(() => !leaving && dirty(), 'Leave without saving? Your changes to this routine will be lost.', handle.signal)
       subscribe((event) => {
-        if (event.type === 'run' && event.run.routineId === routine.id) runs = upsert(runs, event.run, newestFirst)
+        if (event.type === 'run' && event.run.routineId === routine.id) {
+          runs = upsert(runs, event.run, newestFirst)
+          noticeRunUpdate(event.run)
+        }
         else if (event.type === 'routine' && event.routine.id === routine.id) adopt(event.routine)
         else if (event.type === 'routine.deleted' && event.deleted === routine.id) {
           leaveDeleted()
@@ -448,8 +452,7 @@ export const RoutineView = clientEntry(
             ? 'Runs with the last payload the link received.'
             : 'Runs without a payload, since the link has not received one yet.'
         if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
-        else if (seen?.status === 'failed') toast.error(`Could not run ${routineLabel(routine)}`, upperFirst(seen.reason ?? ''))
-        else toast.success(`Started ${routineLabel(routine)}`, linked ? payloadNote : undefined)
+        else announceRunStart(seen ?? run, routineLabel(routine), linked ? payloadNote : undefined)
       } catch (caught) {
         toast.error(`Could not run ${routineLabel(routine)}`, errorMessage(caught))
       }
