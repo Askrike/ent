@@ -713,7 +713,7 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 					return err
 				}
 			}
-			if err := confirm(!deleting || yes, fmt.Sprintf("Delete %d session(s) and their transcripts? This can't be undone.", len(targets))); err != nil {
+			if err := confirm(!deleting || yes, deleteSessionsQuestion(targets)); err != nil {
 				return err
 			}
 			var ids []string
@@ -738,6 +738,17 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 		cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation")
 	}
 	return cmd
+}
+
+func deleteSessionsQuestion(targets []api.ClaudeSession) string {
+	names := make([]string, len(targets))
+	for i, s := range targets {
+		names[i] = fmt.Sprintf("%q (%s in %s)", clipLine(firstNonEmpty(s.Title, s.LastPrompt, s.FirstPrompt, "no prompt"), 40), s.ID[:min(8, len(s.ID))], firstNonEmpty(s.SandboxName, s.SandboxID))
+	}
+	if len(targets) == 1 {
+		return "Delete " + names[0] + " and its transcript? This can't be undone."
+	}
+	return fmt.Sprintf("Delete %d sessions and their transcripts: %s? This can't be undone.", len(targets), strings.Join(names, ", "))
 }
 
 func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error) {

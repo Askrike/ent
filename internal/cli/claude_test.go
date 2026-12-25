@@ -340,3 +340,14 @@ func TestASessionInAnotherSandboxIsNamedInsteadOfNotFound(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestDeletingSessionsNamesThemSinceAShortPrefixCanMatch(t *testing.T) {
+	one := api.ClaudeSession{ID: "2e97987e-0000", Title: "Fix the login page", SandboxName: "web"}
+	if got := deleteSessionsQuestion([]api.ClaudeSession{one}); got != `Delete "Fix the login page" (2e97987e in web) and its transcript? This can't be undone.` {
+		t.Errorf("one session: %q", got)
+	}
+	two := api.ClaudeSession{ID: "5e7444cb-0000", FirstPrompt: "write\nthe changelog", SandboxName: "web"}
+	if got := deleteSessionsQuestion([]api.ClaudeSession{one, two}); got != `Delete 2 sessions and their transcripts: "Fix the login page" (2e97987e in web), "write the changelog" (5e7444cb in web)? This can't be undone.` {
+		t.Errorf("two sessions: %q", got)
+	}
+}
