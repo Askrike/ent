@@ -225,10 +225,19 @@ func argProblem(cmd *cobra.Command, args []string, validate cobra.PositionalArgs
 			return "missing " + name
 		}
 		return "missing an argument"
-	case len(args) > 0 && validate(cmd, args[:len(args)-1]) == nil:
+	case acceptsFewer(cmd, args, validate):
 		return "too many arguments"
 	}
 	return err.Error()
+}
+
+func acceptsFewer(cmd *cobra.Command, args []string, validate cobra.PositionalArgs) bool {
+	for n := len(args) - 1; n >= 0; n-- {
+		if validate(cmd, args[:n]) == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func missingArgName(cmd *cobra.Command, position int) string {

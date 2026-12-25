@@ -34,6 +34,14 @@ func TestSandboxArgumentMayBeLeftOut(t *testing.T) {
 	}
 }
 
+func TestSeveralExtraArgumentsAreTooManyArgumentsToo(t *testing.T) {
+	login := commandTree(&cobra.Command{Use: "login [url]", Args: cobra.MaximumNArgs(1), RunE: noop})
+	err := login.Args(login, []string{"not", "a", "url"})
+	if err == nil || !strings.HasPrefix(err.Error(), "too many arguments\nusage: ent login [url]") {
+		t.Fatalf("login with three arguments: %v", err)
+	}
+}
+
 func TestExplicitSandboxCommandsNeedTheName(t *testing.T) {
 	rm := commandTree(&cobra.Command{Use: "rm <sandbox>...", Args: cobra.MinimumNArgs(1), RunE: noop, Annotations: map[string]string{explicitSandbox: "true"}})
 	err := rm.Args(rm, nil)
