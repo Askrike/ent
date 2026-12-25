@@ -1309,7 +1309,9 @@ impl Workspace {
         let mut sub = format!("{} · {}", describe_when(&routine, &zone), describe_where(&routine));
         if routine.status == "active" {
             if let Some(next) = &routine.next_fire_at {
-                sub.push_str(&format!(" · next {}", parts::time_until(next)));
+                let far = crate::time::parse_rfc3339(next).is_some_and(|at| at - crate::time::now() > 7 * 86_400);
+                let when = if far { parts::format_when(next, &zone) } else { parts::time_until(next) };
+                sub.push_str(&format!(" · next {when}"));
             }
         }
         let more_open = self.routine_ui.more_open;

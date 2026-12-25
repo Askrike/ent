@@ -14,6 +14,7 @@ import {
   describeWhen,
   describeWhere,
   formatInstant,
+  formatWhen,
   githubWorkflow,
   routineHref,
   routineLabel,
@@ -587,7 +588,7 @@ export const RoutineView = clientEntry(
                     <>
                       {' · next '}
                       <time dateTime={routine.nextFireAt} title={formatInstant(routine.nextFireAt, zone)}>
-                        {timeUntil(routine.nextFireAt, now)}
+                        {Date.parse(routine.nextFireAt) - now > 7 * 86_400_000 ? formatWhen(routine.nextFireAt, zone, now) : timeUntil(routine.nextFireAt, now)}
                       </time>
                     </>
                   )}
