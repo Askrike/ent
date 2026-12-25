@@ -555,6 +555,15 @@ describe('model choices', () => {
   })
 })
 
+describe('routine tool phrases', () => {
+  it('says what a reminder or routine tool does instead of naming the tool', () => {
+    let routine = { kind: 'tool_use', tool: 'mcp__plugin_ent_ent__create_routine', input: '{}' } as SessionEvent
+    let reminder = { kind: 'tool_use', tool: 'mcp__plugin_ent_ent__schedule', input: '{}' } as SessionEvent
+    assert.equal(toolPhrase(routine, 'running'), 'Making a routine')
+    assert.equal(toolPhrase(reminder, 'done'), 'Set a reminder')
+  })
+})
+
 describe('proposedPlan', () => {
   it('reads the plan Claude asks the user to approve', () => {
     let plan = { kind: 'tool_use', tool: 'ExitPlanMode', input: JSON.stringify({ plan: '# Plan\n\n1. Edit weather.py\n' }) } as SessionEvent

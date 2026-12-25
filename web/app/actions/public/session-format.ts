@@ -511,6 +511,9 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
   if (event.tool === 'ExitPlanMode') return active ? 'Waiting for you to approve the plan' : 'Proposed a plan'
   let ownLogin = ownLoginPhrase(event, active)
   if (ownLogin) return ownLogin
+  let routineKind = routineToolKind(event.tool)
+  if (routineKind === 'schedule') return active ? 'Setting a reminder' : 'Set a reminder'
+  if (routineKind === 'suggest') return active ? 'Making a routine' : 'Made a routine'
   switch (toolKind(event.tool)) {
     case 'screenshot':
       return active ? 'Taking screenshot' : 'Took screenshot'
