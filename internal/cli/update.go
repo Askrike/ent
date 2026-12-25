@@ -24,9 +24,10 @@ import (
 func updateCmd() *cobra.Command {
 	var background bool
 	cmd := &cobra.Command{
-		Use:     "update",
-		GroupID: "admin",
-		Short:   "Update this ent binary to the version your server runs",
+		Use:        "update",
+		SuggestFor: []string{"upgrade", "self-update"},
+		GroupID:    "admin",
+		Short:      "Update this ent binary to the version your server runs",
 		Long: "Update this ent binary to the version your server runs.\n" +
 			"ent also does this by itself in the background when it notices the server runs a newer version, " +
 			"except as root and on worker servers, where only this command updates it. " +

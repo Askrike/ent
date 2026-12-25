@@ -564,10 +564,11 @@ func sessionsCmd() *cobra.Command {
 	var all, listOnly, archived bool
 	var sandboxFlag string
 	cmd := &cobra.Command{
-		Use:     "sessions [session-id]",
-		Aliases: []string{"session"},
-		GroupID: "access",
-		Short:   "Pick a Claude Code session to open, or archive and delete them",
+		Use:        "sessions [session-id]",
+		Aliases:    []string{"session"},
+		SuggestFor: []string{"attach", "resume"},
+		GroupID:    "access",
+		Short:      "Pick a Claude Code session to open, or archive and delete them",
 		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
 			"In a terminal you pick one with the arrow keys and land in it: ent attaches to Claude if it is still running and resumes it in tmux if not.\n" +
 			"Archiving stops a session's Claude, cancels the messages still waiting for it and hides it from the list; opening it again restores it. --archived lists the archived ones.\n" +

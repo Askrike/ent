@@ -129,6 +129,7 @@ func sshCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "ssh [sandbox] [command...]",
 		Aliases:           []string{"shell"},
+		SuggestFor:        []string{"sh", "console"},
 		GroupID:           "access",
 		Short:             "Open a shell in a sandbox",
 		Example:           "  ent ssh\n  ent ssh mossy-oak\n  ent ssh mossy-oak htop\n  ent ssh-config mossy-oak >> ~/.ssh/config   # once, installs your key\n  ssh ent-mossy-oak",
@@ -192,11 +193,12 @@ func execCmd() *cobra.Command {
 	var env []string
 	var tty, root bool
 	cmd := &cobra.Command{
-		Use:     "exec [sandbox] -- <command...>",
-		Aliases: []string{"x"},
-		GroupID: "access",
-		Short:   "Run a command in a sandbox and stream its output",
-		Example: "  ent exec -- npm test\n  ent exec mossy-oak -- npm test\n  ent exec mossy-oak -- 'npm test && npm run build'\n  ent exec mossy-oak -- bash -lc 'echo $HOME'\n  ent exec mossy-oak --cwd web -- git status\n  ent exec mossy-oak -- sh -c 'nohup npm start >log 2>&1 &'   # returns at once\n  echo hi | ent exec mossy-oak -- cat",
+		Use:        "exec [sandbox] -- <command...>",
+		Aliases:    []string{"x"},
+		SuggestFor: []string{"run", "cmd"},
+		GroupID:    "access",
+		Short:      "Run a command in a sandbox and stream its output",
+		Example:    "  ent exec -- npm test\n  ent exec mossy-oak -- npm test\n  ent exec mossy-oak -- 'npm test && npm run build'\n  ent exec mossy-oak -- bash -lc 'echo $HOME'\n  ent exec mossy-oak --cwd web -- git status\n  ent exec mossy-oak -- sh -c 'nohup npm start >log 2>&1 &'   # returns at once\n  echo hi | ent exec mossy-oak -- cat",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() == 0 {
 				return cobra.MinimumNArgs(1)(cmd, args)

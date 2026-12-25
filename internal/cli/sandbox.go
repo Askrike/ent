@@ -122,11 +122,12 @@ func output(v any, human func()) error {
 
 func listCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "ls",
-		Aliases: []string{"list"},
-		GroupID: "sandbox",
-		Short:   "List sandboxes",
-		Args:    cobra.NoArgs,
+		Use:        "ls",
+		Aliases:    []string{"list"},
+		SuggestFor: []string{"sandboxes", "ps"},
+		GroupID:    "sandbox",
+		Short:      "List sandboxes",
+		Args:       cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {

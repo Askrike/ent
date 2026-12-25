@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -209,5 +210,15 @@ func TestAnUnknownShortFlagIsExplainedInPlainWords(t *testing.T) {
 	got = suggestFlag(cmd, errors.New("unknown shorthand flag: 'x' in -x"))
 	if got.Error() != "unknown flag -x: new --help lists the flags" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCommonWordsForACommandSuggestThatCommandAndNeverADestructiveOne(t *testing.T) {
+	root := &cobra.Command{Use: "ent"}
+	addCommands(root)
+	for typed, want := range map[string]string{"run": "exec", "upgrade": "update", "attach": "sessions", "sandboxes": "ls", "sh": "ssh"} {
+		if got := commandsSuggestedFor(root, typed); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s suggests %v, want %s", typed, got, want)
+		}
 	}
 }
