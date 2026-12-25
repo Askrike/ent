@@ -499,6 +499,7 @@ export function Composer(
                 if (event.key !== 'Enter' || event.shiftKey) return
                 if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
                 event.preventDefault()
+                if (event.repeat) return
                 send((event.metaKey || event.ctrlKey) && handle.props.stoppable ? 'interrupt' : 'queue')
               }),
             ]}

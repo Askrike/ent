@@ -671,6 +671,7 @@ export function NewSessionComposer(
                 if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
                 if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
                 event.preventDefault()
+                if (event.repeat) return
                 submit()
               }),
             ]}
