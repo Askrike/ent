@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func TestCtrlCWhileWaitingForAReplySaysClaudeStillAnswers(t *testing.T) {
@@ -160,6 +161,40 @@ func TestAMessageIsOnlyCalledQueuedWhenClaudeIsMidTurn(t *testing.T) {
 	for _, c := range cases {
 		if got := sentMessageStatus(api.MessagePending, c.session); got != c.want {
 			t.Errorf("running %v working %v: %q, want %q", c.session.Running, c.session.Working, got, c.want)
+		}
+	}
+}
+
+func TestInterruptingAnIdleSessionSaysThereWasNothingToInterrupt(t *testing.T) {
+	loggedOut(t)
+	const sid = "15a38328-e914-4952-894d-5a70414db7a5"
+	for _, working := range []bool{false, true} {
+		posted := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/api/v1/sandboxes/mossy-oak":
+				json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "mossy-oak", State: api.SandboxRunning})
+			case strings.HasSuffix(r.URL.Path, "/sessions") && r.Method == http.MethodGet:
+				json.NewEncoder(w).Encode([]api.ClaudeSession{{ID: sid, SandboxID: "sb1", SandboxName: "mossy-oak", Running: true, Working: working}})
+			case r.Method == http.MethodPost:
+				posted++
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Setenv("ENT_URL", srv.URL)
+		t.Setenv("ENT_SANDBOX_ID", "")
+		t.Setenv("ENT_TOKEN", "ent_test")
+		cmd := sessionActionCmd("interrupt <session-id>...", nil, "", "interrupted %s", (*client.Client).InterruptSession)
+		cmd.SetArgs([]string{"-s", "mossy-oak", "15a3"})
+		cmd.SetContext(context.Background())
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		if want := map[bool]int{false: 0, true: 1}[working]; posted != want {
+			t.Errorf("working %v: %d interrupts sent, want %d", working, posted, want)
 		}
 	}
 }

@@ -689,6 +689,7 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 	var sandboxFlag string
 	var yes bool
 	deleting := strings.HasPrefix(use, "rm ")
+	interrupting := strings.HasPrefix(use, "interrupt ")
 	cmd := &cobra.Command{
 		Use:     use,
 		Aliases: aliases,
@@ -718,6 +719,12 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 			}
 			var ids []string
 			for _, s := range targets {
+				if interrupting && !s.Working && !s.Waiting && !s.Starting {
+					if !wantJSON() {
+						info("%s was not working on a turn, so there was nothing to interrupt", bold(s.ID[:8]))
+					}
+					continue
+				}
 				if err := act(c, ctx, firstNonEmpty(s.SandboxName, s.SandboxID), s.ID); err != nil {
 					return err
 				}

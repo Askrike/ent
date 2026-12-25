@@ -850,7 +850,7 @@ func noReplyInTime(session string) error {
 
 func sentMessageStatus(status api.MessageStatus, to api.ClaudeSession) string {
 	switch {
-	case status == api.MessagePending && to.Working:
+	case status == api.MessagePending && (to.Working || to.Waiting || to.Starting):
 		return "queued: Claude gets it, with anything else queued, when its turn ends"
 	case status == api.MessagePending && !to.Running:
 		return "sent: Claude resumes the session to answer it"
