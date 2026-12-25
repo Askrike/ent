@@ -885,6 +885,73 @@ export function PromptBanner(
     )
   }
 
+  function renderAsk(current: SessionPrompt, options: SessionPromptOption[]) {
+    let header = (current.title ?? '').replace(/^Ask · /, '')
+    let choices = options.filter((option) => !isTypedOption(option) && !optionKeys(option).includes('Escape'))
+    let typedChoice = options.some(isTypedOption)
+    return (
+      <div class="ask" role="group" aria-label="Claude has a question">
+        <div class="ask-head">
+          <Icon name="help" size={15} />
+          <span>Claude needs your input</span>
+        </div>
+        <fieldset class="ask-question" disabled={sending}>
+          <legend class="ask-legend">
+            {header && <span class="ask-chip">{header}</span>}
+            <span class="ask-text">{current.question}</span>
+          </legend>
+          <div class="ask-options">
+            {choices.map((option, index) => (
+              <button
+                key={`${index}:${option.label}`}
+                type="button"
+                class="ask-option"
+                role="radio"
+                aria-checked="false"
+                mix={on('click', () => press(optionKeys(option), option.label))}
+              >
+                <span class="ask-radio" aria-hidden="true" />
+                <span class="ask-option-body">
+                  <span class="ask-option-label">{option.label}</span>
+                  {option.detail && <span class="ask-option-description">{option.detail}</span>}
+                </span>
+                {option.key && <kbd class="ask-key">{option.key}</kbd>}
+              </button>
+            ))}
+            {typedChoice && (
+              <input
+                class={typed.trim() ? 'ask-other filled' : 'ask-other'}
+                type="text"
+                placeholder="Something else…"
+                aria-label={`Other answer for ${current.question}`}
+                enterkeyhint="send"
+                value={typed}
+                mix={[
+                  on('input', (event) => {
+                    typed = event.currentTarget.value
+                    handle.update()
+                  }),
+                  on('keydown', (event) => {
+                    if (event.key !== 'Enter' || event.isComposing) return
+                    event.preventDefault()
+                    sendTyped()
+                  }),
+                ]}
+              />
+            )}
+          </div>
+        </fieldset>
+        <div class="ask-footer">
+          <span class="ask-footnote">Pick one, or type your own answer</span>
+          <button type="button" class="btn btn-primary btn-sm" disabled={sending || !typed.trim()} mix={on('click', sendTyped)}>
+            <Icon name="cornerDownLeft" size={13} />
+            Send
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   function renderBanner() {
     let { tool, detail } = handle.props
     if (answered || closed) {
@@ -925,6 +992,7 @@ export function PromptBanner(
     if (!tool && prompt?.input) return renderInput(prompt)
     if (!tool && prompt && prompt.options.length === 0 && prompt.screen?.length) return renderScreen(prompt.screen)
     let options = (prompt?.options ?? []).filter((option) => optionKeys(option).length > 0)
+    if (prompt && asksQuestion(prompt) && (!tool || toolKind(tool.tool) === 'question') && !options.some((option) => /^\[.?\]/.test(option.label))) return renderAsk(prompt, options)
     let plan = (tool?.tool === 'ExitPlanMode' ? handle.props.plan : '') || prompt?.plan || ''
     let planTool = tool?.tool === 'ExitPlanMode' || !!plan
     let permission = planTool ? undefined : tool
