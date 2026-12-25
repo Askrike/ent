@@ -294,9 +294,11 @@ func declinedMessage(name, connectURL string) string {
 		return msg
 	}
 	page := url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}
-	if id := u.Query().Get("connect"); id != "" {
-		page.RawQuery = url.Values{"connect": {id}}.Encode()
+	id := u.Query().Get("connect")
+	if id == "" {
+		return msg + " ent has no app called " + name + " yet, so connecting it later starts with an admin adding it as a custom app with its MCP server URL in Admin → Apps (" + page.String() + ")."
 	}
+	page.RawQuery = url.Values{"connect": {id}}.Encode()
 	return msg + " " + name + " is turned off or not set up on this ent server, so connecting it later starts with an admin turning it on in Admin → Apps (" + page.String() + "), not in Settings → Apps."
 }
 
