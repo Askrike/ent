@@ -43,7 +43,7 @@ func Execute() int {
 			warnIfOutdated(cmd)
 		},
 	}
-	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON")
+	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON, the default when output is piped")
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error { return suggestFlag(cmd, plainFlagError(err)) })
 	root.SetHelpCommand(helpCmd(root))
 	root.AddGroup(
