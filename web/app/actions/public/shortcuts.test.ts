@@ -19,6 +19,10 @@ describe('optionKeyWrites', () => {
     ]) assert.equal(optionKeyWrites(key, code), true, `${code} ${key}`)
   })
 
+  it('lets Option+Shift+K type the Apple logo', () => {
+    assert.equal(optionKeyWrites('\uF8FF', 'KeyK'), true)
+  })
+
   it('lets Option start an accent such as é', () => {
     assert.equal(optionKeyWrites('Dead', 'KeyE'), true)
     assert.equal(optionKeyWrites('Dead', 'KeyU'), true)

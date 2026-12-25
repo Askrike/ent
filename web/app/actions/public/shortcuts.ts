@@ -24,7 +24,7 @@ export function optionWritesInto(target: EventTarget | null) {
 
 export function optionKeyWrites(key: string, code: string) {
   if (key === 'Dead') return true
-  if (!/^[^\p{C}\s]$/u.test(key) || /^[a-z0-9]$/i.test(key)) return false
+  if (!/^[^\p{Cc}\p{Cf}\s]$/u.test(key) || /^[a-z0-9]$/i.test(key)) return false
   let quickSwitchKey = [quickSwitchShortcut, quickSwitchUpShortcut, quickSearchShortcut].some((shortcut) => shortcut.code === code)
   return !(quickSwitchKey && /^\p{S}$/u.test(key))
 }
