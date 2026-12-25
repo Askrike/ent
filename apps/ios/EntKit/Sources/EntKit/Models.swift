@@ -566,6 +566,18 @@ public struct SessionPrompt: Codable, Sendable, Equatable {
         options.first { $0.isTyped && !$0.keysToPress.isEmpty }
     }
 
+    public var showsAsQuestionCard: Bool {
+        asksQuestion && !options.contains { $0.label.range(of: #"^\[.?\]"#, options: .regularExpression) != nil }
+    }
+
+    public var questionHeader: String {
+        title.hasPrefix("Ask · ") ? String(title.dropFirst("Ask · ".count)) : ""
+    }
+
+    public var questionChoices: [SessionPromptOption] {
+        options.filter { !$0.isTyped && !$0.keysToPress.contains("Escape") }
+    }
+
     public var onScreen: PromptOnScreen? {
         options.isEmpty ? nil : PromptOnScreen(title: title, question: question, options: options.map(\.label))
     }

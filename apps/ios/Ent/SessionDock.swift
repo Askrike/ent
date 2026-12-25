@@ -445,7 +445,8 @@ struct PromptCard: View {
 
     var body: some View {
         let plan = model.planToApprove
-        CardContainer(title: plan != nil ? "Approve Claude’s plan?" : prompt.title.isEmpty ? "Claude is waiting for you" : prompt.title, systemImage: "hand.raised.fill") {
+        let asks = plan == nil && prompt.showsAsQuestionCard
+        CardContainer(title: plan != nil ? "Approve Claude’s plan?" : asks ? "Claude needs your input" : prompt.title.isEmpty ? "Claude is waiting for you" : prompt.title, systemImage: asks ? "questionmark.bubble.fill" : "hand.raised.fill") {
             if let plan, !plan.isEmpty {
                 ScrollView {
                     PageMarkdown(source: plan)
@@ -469,6 +470,11 @@ struct PromptCard: View {
                 .frame(maxHeight: 150)
                 .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            if asks, !prompt.questionHeader.isEmpty {
+                Text(prompt.questionHeader.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
             if plan == nil, !prompt.question.isEmpty {
                 Text(prompt.question).font(.body.weight(.medium))
             }
@@ -484,7 +490,7 @@ struct PromptCard: View {
                 }
                 .buttonStyle(.bordered)
             }
-            ForEach(Array(prompt.options.enumerated()), id: \.offset) { index, option in
+            ForEach(Array((asks ? prompt.questionChoices : prompt.options).enumerated()), id: \.offset) { index, option in
                 Button {
                     if option.isTyped {
                         typing = true
@@ -499,13 +505,13 @@ struct PromptCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 2)
                 }
-                .buttonStyle(PromptOptionStyle(prominent: index == 0))
+                .buttonStyle(PromptOptionStyle(prominent: !asks && index == 0))
                 .disabled(model.answering)
                 .accessibilityIdentifier("promptOption\(index)")
             }
-            if prompt.input || typing {
+            if prompt.input || typing || (asks && prompt.typedOption != nil) {
                 HStack {
-                    TextField(typing ? (prompt.typedOption?.label ?? "Type your answer") : "Type your answer", text: $reply, axis: .vertical)
+                    TextField(asks ? "Something else…" : typing ? (prompt.typedOption?.label ?? "Type your answer") : "Type your answer", text: $reply, axis: .vertical)
                         .lineLimit(1...4)
                         .focused($replyFocused)
                         .padding(.horizontal, 12)

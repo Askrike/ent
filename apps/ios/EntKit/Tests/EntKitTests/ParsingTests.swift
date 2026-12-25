@@ -342,4 +342,17 @@ import Testing
         #expect(stopped.statusLabel == "Worker offline")
         #expect(fine.statusLabel == "Running")
     }
+
+    @Test func showsAQuestionOnTheTerminalAsTheQuestionCard() throws {
+        let ask = try JSON.decoder().decode(SessionPrompt.self, from: Data(#"{"title":"Ask · Database","question":"Which database?","options":[{"key":"1","label":"Postgres","detail":"Relational"},{"key":"2","label":"SQLite"},{"key":"3","label":"Type something."},{"label":"Cancel","keys":["Escape"]}]}"#.utf8))
+        #expect(ask.showsAsQuestionCard)
+        #expect(ask.questionHeader == "Database")
+        #expect(ask.questionChoices.map(\.label) == ["Postgres", "SQLite"])
+        #expect(ask.typedOption?.label == "Type something.")
+        let many = try JSON.decoder().decode(SessionPrompt.self, from: Data(#"{"title":"Ask · Tools","question":"Which ones?","options":[{"key":"1","label":"[ ] Lint"},{"key":"2","label":"[ ] Test"}]}"#.utf8))
+        #expect(!many.showsAsQuestionCard)
+        let bash = try JSON.decoder().decode(SessionPrompt.self, from: Data(#"{"title":"Bash command","question":"Do you want to proceed?","options":[{"key":"1","label":"Yes"}]}"#.utf8))
+        #expect(!bash.showsAsQuestionCard)
+        #expect(bash.questionHeader == "")
+    }
 }
