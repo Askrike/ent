@@ -265,6 +265,9 @@ pub fn tool_phrase(tool: &str, input: &str, status: Status) -> String {
     if let Some(phrase) = own_login_phrase(tool, input, active) {
         return phrase;
     }
+    if is_routine_tool(tool) {
+        return if tool.ends_with("__schedule") { pick("Setting a reminder", "Set a reminder") } else { pick("Making a routine", "Made a routine") };
+    }
     match tool_kind(tool) {
         ToolKind::Screenshot => pick("Taking screenshot", "Took screenshot"),
         ToolKind::Bash => {
@@ -734,6 +737,8 @@ mod tests {
         assert!(!groupable("mcp__apps__connect_app"));
         assert!(!groupable("mcp__plugin_ent_ent__request_secret"));
         assert!(!groupable("mcp__plugin_ent_ent__create_routine"));
+        assert_eq!(tool_phrase("mcp__plugin_ent_ent__create_routine", "{}", Status::Running), "Making a routine");
+        assert_eq!(tool_phrase("mcp__plugin_ent_ent__schedule", "{}", Status::Done), "Set a reminder");
         assert!(groupable("mcp__plugin_ent_ent__list_routines"));
     }
 
