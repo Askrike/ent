@@ -818,10 +818,21 @@ func adminCmd() *cobra.Command {
 }
 
 func sandboxState(s api.Sandbox) string {
-	if s.WorkerOffline && s.State != api.SandboxStopped && s.State != api.SandboxError {
-		return red(string(s.State) + " (worker offline)")
+	if workerOfflineState(s) {
+		return red(sandboxStateText(s))
 	}
 	return stateColor(string(s.State))
+}
+
+func sandboxStateText(s api.Sandbox) string {
+	if workerOfflineState(s) {
+		return "worker offline"
+	}
+	return string(s.State)
+}
+
+func workerOfflineState(s api.Sandbox) bool {
+	return s.WorkerOffline && s.State != api.SandboxStopped && s.State != api.SandboxError
 }
 
 func nextSteps(steps [][2]string) {

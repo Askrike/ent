@@ -90,7 +90,7 @@ func chooseSandbox(ctx context.Context, c *client.Client, current string) (api.S
 			mark = "*"
 			selected = i
 		}
-		items[i] = fmt.Sprintf("%s %-24s %s", mark, sb.Name, sb.State)
+		items[i] = fmt.Sprintf("%s %-24s %s", mark, sb.Name, sandboxStateText(sb))
 	}
 	i, err := pick("Sandbox", items, selected)
 	if err != nil {
