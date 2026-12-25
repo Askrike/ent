@@ -202,8 +202,9 @@ public final class NewSessionModel {
         guard canStart else { return nil }
         starting = true
         failure = nil
+        var started = false
         defer {
-            starting = false
+            if !started { starting = false }
             progress = nil
         }
         do {
@@ -217,7 +218,7 @@ public final class NewSessionModel {
             shown.starting = shown.starting || !shown.running
             account.insert(shown)
             account.refreshSessions(sandboxId: target.id, delay: .seconds(2))
-            prompt = ""
+            started = true
             return shown
         } catch {
             failure = ShownError("Could not start the session", error)

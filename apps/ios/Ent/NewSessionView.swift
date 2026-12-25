@@ -23,7 +23,9 @@ struct NewSessionView: View {
                             .lineLimit(4...12)
                             .focused($promptFocused)
                             .accessibilityIdentifier("newSessionPrompt")
+                            .disabled(model.starting)
                         DictationButton(dictation: dictation, text: $model.prompt)
+                            .disabled(model.starting)
                     }
                 }
                 if model.claudeMissing, model.progress == nil {

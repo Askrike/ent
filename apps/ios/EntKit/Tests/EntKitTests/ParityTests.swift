@@ -281,6 +281,9 @@ import FoundationNetworking
         model.model = "claude-fable-5-2"
         model.prompt = "Plan it"
         #expect(await model.start() != nil)
+        #expect(model.prompt == "Plan it")
+        #expect(model.starting)
+        #expect(!model.canStart)
         let body = try JSONSerialization.jsonObject(with: transport.requests("POST", "/api/v1/sandboxes/sb1/sessions").first?.httpBody ?? Data()) as? [String: Any]
         #expect(body?["model"] as? String == "claude-fable-5-2")
         #expect(body?["subagentModel"] == nil)
