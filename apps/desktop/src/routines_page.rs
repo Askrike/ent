@@ -1180,7 +1180,6 @@ impl Workspace {
         if self.routine_ui.signing_pending {
             return;
         }
-        // The buttons go disabled only when the request is slow, so they do not blink for a quick answer.
         self.routine_ui.signing_pending = true;
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(300)).await;
