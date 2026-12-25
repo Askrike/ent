@@ -2494,8 +2494,13 @@ a.tab {
 }
 
 .picker-item .repo-name {
+  flex: none;
+  max-width: 75%;
+  overflow: hidden;
   font-family: var(--mono);
   font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .picker-empty {
