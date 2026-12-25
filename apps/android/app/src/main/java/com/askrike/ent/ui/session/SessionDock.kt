@@ -267,7 +267,7 @@ private fun AppRequestCard(model: SessionModel, request: AppRequest) {
                 SoftButton("I've Paid", onClick = { scope.launch { model.markPaid(request) } }, enabled = !model.answering)
             }
             Spacer(Modifier.weight(1f))
-            TextAction("Decline", colors.danger, enabled = !model.answering) { scope.launch { model.decline(request) } }
+            TextAction(if (request.isPayment) "Decline" else "Not Now", if (request.isPayment) colors.danger else colors.secondary, enabled = !model.answering) { scope.launch { model.decline(request) } }
         }
     }
 }
@@ -530,7 +530,7 @@ private fun LoginCard(model: SessionModel) {
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) {
-            TextAction("Decline", colors.danger, enabled = !model.answering) { scope.launch { model.answer(request, SiteLoginAnswer.decline) } }
+            TextAction("Not Now", colors.secondary, enabled = !model.answering) { scope.launch { model.answer(request, SiteLoginAnswer.decline) } }
         }
         Text("Logins are saved encrypted in your ent password manager. Claude never sees them.", style = MaterialTheme.typography.labelMedium, color = colors.secondary)
     }

@@ -161,7 +161,7 @@ impl Workspace {
                                 }
                             });
                         }))
-                        .child(button(("sb-login-decline", i), "Decline").ghost().small().on_click(move |_, _, cx| {
+                        .child(button(("sb-login-decline", i), "Not now").ghost().small().on_click(move |_, _, cx| {
                             s2.update(cx, |store, cx| store.answer_login(l2.clone(), "decline", cx));
                         })),
                 );

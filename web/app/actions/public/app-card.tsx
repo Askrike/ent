@@ -137,7 +137,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
             <div class="login-actions">
               <button type="button" class="btn btn-ghost" disabled={declining} mix={on('click', () => decline(request!))}>
                 {declining && <Spinner />}
-                Decline
+                Not now
               </button>
 
             </div>

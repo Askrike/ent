@@ -759,7 +759,7 @@ impl SessionView {
                     .gap_3()
                     .child(div().flex_1().min_w_0().text_size(px(12.)).text_color(theme.faint).child(connect_hint(&request.auth_kind, &request.app_name, claude_waiting)))
                     .child(
-                        kit::pill_button(SharedString::from(format!("app-decline-{}", request.id)), None, "Decline", false, &theme)
+                        kit::pill_button(SharedString::from(format!("app-decline-{}", request.id)), None, "Not now", false, &theme)
                             .when(busy, |d| d.opacity(0.45))
                             .on_click(cx.listener(move |this, _, _, cx| this.answer_app(declined.clone(), "decline", cx))),
                     )

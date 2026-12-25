@@ -145,7 +145,7 @@ struct AppRequestCard: View {
                     .disabled(model.answering)
                 }
                 Spacer()
-                Button("Decline", role: .destructive) {
+                Button(request.isPayment ? "Decline" : "Not Now", role: request.isPayment ? .destructive : nil) {
                     Task { await model.decline(request) }
                 }
                 .disabled(model.answering)
@@ -639,10 +639,10 @@ struct LoginCard: View {
             .buttonStyle(PromptOptionStyle(prominent: false))
             .disabled(model.answering)
         }
-        Button(role: .destructive) {
+        Button {
             Task { await model.answer(request, .decline) }
         } label: {
-            Text("Decline").frame(maxWidth: .infinity)
+            Text("Not Now").frame(maxWidth: .infinity)
         }
         .padding(.top, 2)
         .disabled(model.answering)
