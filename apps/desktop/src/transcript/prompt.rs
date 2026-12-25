@@ -55,6 +55,28 @@ impl BannerState {
     }
 }
 
+fn shows_as_question_card(prompt: &SessionPrompt) -> bool {
+    super::asks_question(prompt) && prompt.plan.trim().is_empty() && !prompt.options.iter().any(|option| is_checkbox_label(&option.label))
+}
+
+fn is_checkbox_label(label: &str) -> bool {
+    let Some(rest) = label.strip_prefix('[') else { return false };
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(']') => true,
+        Some(_) => chars.next() == Some(']'),
+        None => false,
+    }
+}
+
+fn question_header(prompt: &SessionPrompt) -> String {
+    prompt.title.strip_prefix("Ask · ").unwrap_or_default().to_string()
+}
+
+fn question_choices(options: Vec<PromptOption>) -> Vec<PromptOption> {
+    options.into_iter().filter(|option| !option.typed() && !option.keys().iter().any(|key| key == "Escape")).collect()
+}
+
 fn rereads_an_empty_prompt(read_is_empty: bool, shown_is_empty: bool, has_tool: bool, empty_reads: u32) -> bool {
     read_is_empty && shown_is_empty && !has_tool && empty_reads < EMPTY_PROMPT_REREADS
 }
@@ -352,6 +374,11 @@ impl SessionView {
         }
         let activity = self.current_activity().filter(|a| format::card_kind(&a.tool).is_none()).cloned();
         let prompt = self.banner.prompt.clone().unwrap_or_default();
+        let asks = activity.is_none() && !prompt.input && shows_as_question_card(&prompt);
+        self.banner.typed.update(cx, |input, cx| input.set_placeholder(if asks { "Something else…" } else { "Type your answer…" }, cx));
+        if asks {
+            return Some(self.render_ask(&prompt, &theme, cx));
+        }
         let mode = if activity.is_none() && prompt.input {
             Mode::Input
         } else if activity.is_none() && prompt.options.is_empty() && !prompt.screen.is_empty() {
@@ -379,6 +406,105 @@ impl SessionView {
                     .when(disabled, |d| d.opacity(0.45))
                     .on_click(cx.listener(|this, _, _, cx| this.send_typed(cx))),
             )
+    }
+
+    fn render_ask(&mut self, prompt: &SessionPrompt, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let options = self.banner_options();
+        let typed_choice = options.iter().any(|option| option.typed());
+        let header = question_header(prompt);
+        let sending = self.banner.sending;
+        let mut block = div().flex().flex_col().gap_1p5().child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .when(!header.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .px_1p5()
+                            .py_0p5()
+                            .rounded(px(5.))
+                            .bg(theme.accent_soft)
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.link)
+                            .child(header),
+                    )
+                })
+                .child(div().text_size(px(13.5)).text_color(theme.text).child(prompt.question.clone())),
+        );
+        for (i, option) in question_choices(options).into_iter().enumerate() {
+            let hover = theme.hover;
+            let radio = div().flex_none().size(px(16.)).rounded_full().border_1().border_color(theme.border_strong);
+            block = block.child(
+                div()
+                    .id(("prompt-ask-option", i))
+                    .flex()
+                    .items_center()
+                    .gap_2p5()
+                    .px_3()
+                    .py_2()
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(theme.border)
+                    .when(!sending, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+                    .child(radio)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_size(px(13.)).text_color(theme.text).child(option.label.clone()))
+                            .when(!option.detail.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.muted).child(option.detail.clone()))),
+                    )
+                    .when(!option.key.is_empty(), |d| d.child(kit::key_cap(option.key.clone(), theme)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.press(option_keys(&option), option.label.clone(), cx))),
+            );
+        }
+        let filled = !self.banner.typed.read(cx).text().trim().is_empty();
+        if typed_choice {
+            block = block.child(
+                div()
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(if filled { theme.link } else { theme.border })
+                    .when(filled, |d| d.bg(theme.accent_soft))
+                    .px_3()
+                    .py_1p5()
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(theme.text)
+                    .child(self.banner.typed.clone()),
+            );
+        }
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().flex_1().min_w_0().text_size(px(12.)).text_color(theme.faint).child("Pick one, or type your own answer"))
+            .child(
+                kit::pill_button("prompt-ask-send", Some("cornerDownLeft"), "Send", true, theme)
+                    .when(sending || !filled, |d| d.opacity(0.45))
+                    .on_click(cx.listener(|this, _, _, cx| this.send_typed(cx))),
+            );
+        banner_card(theme)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(13.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text)
+                    .child(kit::glyph("help", 15., theme.link))
+                    .child("Claude needs your input"),
+            )
+            .child(block)
+            .child(footer)
+            .into_any_element()
     }
 
     fn render_input(&mut self, prompt: &SessionPrompt, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -672,7 +798,28 @@ impl SessionView {
 
 #[cfg(test)]
 mod tests {
-    use super::rereads_an_empty_prompt;
+    use super::{question_choices, question_header, rereads_an_empty_prompt, shows_as_question_card};
+    use crate::api::{PromptOption, SessionPrompt};
+
+    #[test]
+    fn shows_a_question_on_the_terminal_as_the_question_card() {
+        let option = |key: &str, label: &str| PromptOption { key: key.into(), label: label.into(), ..Default::default() };
+        let cancel = PromptOption { label: "Cancel".into(), keys: Some(vec!["Escape".into()]), ..Default::default() };
+        let ask = SessionPrompt {
+            title: "Ask · Database".into(),
+            question: "Which database?".into(),
+            options: vec![option("1", "Postgres"), option("2", "SQLite"), option("3", "Type something."), cancel],
+            ..Default::default()
+        };
+        assert!(shows_as_question_card(&ask));
+        assert_eq!(question_header(&ask), "Database");
+        assert_eq!(question_choices(ask.options.clone()).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Postgres", "SQLite"]);
+        let many = SessionPrompt { options: vec![option("1", "[ ] Lint"), option("2", "[ ] Test")], ..ask.clone() };
+        assert!(!shows_as_question_card(&many));
+        let bash = SessionPrompt { title: "Bash command".into(), ..ask.clone() };
+        assert!(!shows_as_question_card(&bash));
+        assert_eq!(question_header(&bash), "");
+    }
 
     #[test]
     fn reads_claudes_dialog_again_a_few_times_before_showing_a_generic_card() {
