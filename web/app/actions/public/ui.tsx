@@ -66,6 +66,25 @@ function focusedOrPressedElement() {
   return null
 }
 
+const heldEnterWatchMs = 3000
+
+function ignoreHeldEnterOn(target: HTMLElement) {
+  let watch = new AbortController()
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Enter') return
+      if (!event.repeat) return watch.abort()
+      if (event.target !== target) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    { capture: true, signal: watch.signal },
+  )
+  window.addEventListener('keyup', (event) => event.key === 'Enter' && watch.abort(), { capture: true, signal: watch.signal })
+  setTimeout(() => watch.abort(), heldEnterWatchMs)
+}
+
 export function Dialog(
   handle: Handle<{
     open: boolean
@@ -113,7 +132,11 @@ export function Dialog(
     if (document.activeElement !== document.body && document.activeElement !== null) return
     let closedMenu = target?.closest('details:not([open])')
     if (closedMenu) target = closedMenu.querySelector<HTMLElement>(':scope > summary')
-    if (target?.isConnected) return target.focus({ preventScroll: true })
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true })
+      ignoreHeldEnterOn(target)
+      return
+    }
     if (!section?.isConnected || !prefersAutofocus()) return
     let candidates = Array.from(section.querySelectorAll<HTMLElement>(tabbableSelector)).filter(isTabbable)
     let fallback = candidates.find((element) => element.matches('input, textarea')) ?? candidates[0]
@@ -138,7 +161,10 @@ export function Dialog(
       }
       return
     }
-    if (element.open) element.close()
+    if (element.open) {
+      element.close()
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) ignoreHeldEnterOn(document.activeElement)
+    }
     if (pushedHistoryEntry) {
       pushedHistoryEntry = false
       if (ownsHistoryEntry()) {
