@@ -548,6 +548,7 @@ struct AppsSettingsView: View {
     let account: Account
     @State private var model: AppsModel
     @State private var asking: ConnectedApp?
+    @State private var signingIn: String?
 
     init(account: Account) {
         self.account = account
@@ -569,11 +570,23 @@ struct AppsSettingsView: View {
                             .font(.caption)
                             .foregroundStyle(row.connection.needsSignIn ? Color.entWarning : .secondary)
                         if row.signsInAgainHere {
-                            SignedInLink(account: account, url: model.signInAgainURL(row)) {
-                                Text("Sign In Again")
+                            Button {
+                                guard signingIn == nil else { return }
+                                signingIn = row.id
+                                Task {
+                                    let target = await account.signedInURL(model.signInAgainURL(row))
+                                    _ = await UIApplication.shared.open(target)
+                                    signingIn = nil
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if signingIn == row.id { ProgressView().controlSize(.small) }
+                                    Text("Sign In Again")
+                                }
                             }
                             .font(.footnote)
                             .buttonStyle(.borderless)
+                            .disabled(signingIn != nil && signingIn != row.id)
                         }
                     }
                     .opacity(model.disconnecting.contains(row.id) ? 0.5 : 1)
