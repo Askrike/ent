@@ -186,6 +186,8 @@ impl SessionView {
             input
         });
         let mut subscriptions = vec![cx.subscribe_in(&composer, window, Self::on_composer_event)];
+        let composer_focus = composer.read(cx).focus_handle(cx);
+        subscriptions.push(cx.on_focus(&composer_focus, window, |this, _, _| this.compose.focus_arrived_at = Some(Instant::now())));
         let mut view_inputs = Self::secret_inputs(cx);
         subscriptions.push(cx.subscribe_in(&view_inputs.1, window, |this, _, event: &InputEvent, window, cx| match event {
             InputEvent::Submit => {

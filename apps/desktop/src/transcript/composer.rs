@@ -14,6 +14,7 @@ use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 
 const MAX_ATTACHMENT_BYTES: u64 = 50 << 20;
 const MESSAGE_LIMIT_BYTES: usize = 100 << 10;
+const ESCAPE_AFTER_FOCUS_GRACE: Duration = Duration::from_millis(600);
 
 static DRAFTS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
@@ -71,6 +72,7 @@ pub struct ComposeState {
     stopping_slow: bool,
     send_when_ready: Option<&'static str>,
     pub dragging: bool,
+    pub focus_arrived_at: Option<Instant>,
 }
 
 impl ComposeState {
@@ -89,6 +91,7 @@ impl ComposeState {
             stopping_slow: false,
             send_when_ready: None,
             dragging: false,
+            focus_arrived_at: None,
         }
     }
 }
@@ -302,7 +305,9 @@ impl SessionView {
                     return;
                 }
                 if text.is_empty() && self.busy_for_composer() && self.stoppable() {
-                    self.stop(cx);
+                    if self.compose.focus_arrived_at.is_none_or(|at| at.elapsed() >= ESCAPE_AFTER_FOCUS_GRACE) {
+                        self.stop(cx);
+                    }
                     return;
                 }
                 if text.is_empty() {
