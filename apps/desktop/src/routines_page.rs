@@ -603,13 +603,19 @@ impl Workspace {
                     Ok(run) => {
                         let skipped = run.status == "skipped";
                         let reason = if run.reason.is_empty() { "a run is still going".to_string() } else { run.reason.clone() };
-                        if this.routine_ui.id == run.routine_id && !this.routine_ui.runs.iter().any(|r| r.id == run.id) {
+                        let seen_in_runs = if this.routine_ui.id == run.routine_id { this.routine_ui.runs.iter().find(|r| r.id == run.id).cloned() } else { None };
+                        let seen = seen_in_runs.clone().or_else(|| {
+                            this.store.read(cx).routines.iter().find(|r| r.id == run.routine_id).and_then(|r| r.last_run.clone()).filter(|last| last.id == run.id)
+                        });
+                        if this.routine_ui.id == run.routine_id && seen_in_runs.is_none() {
                             this.routine_ui.runs.insert(0, run.clone());
                         }
                         this.store.update(cx, |store, cx| {
                             store.apply_run_answer(run.clone());
                             if skipped {
                                 store.toast(format!("Skipped: {reason}"), None, false, cx);
+                            } else if let Some(failed) = seen.filter(|s| s.status == "failed") {
+                                store.toast(format!("Could not run {label}"), Some(upper_first(&failed.reason)).filter(|r| !r.is_empty()), true, cx);
                             } else {
                                 store.toast(format!("Started {label}"), None, false, cx);
                             }
