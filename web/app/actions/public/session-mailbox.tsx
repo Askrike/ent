@@ -55,6 +55,7 @@ export function UpNext(
   }>,
 ) {
   let busy = new Set<string>()
+  let owedAction: { key: string; text: string; work: (item: TrayItem) => Promise<void> } | null = null
   let interrupting = false
   let open = new Set<string>()
   let focusOwedUntil = 0
@@ -73,7 +74,13 @@ export function UpNext(
   }
 
   async function act(item: TrayItem, work: (item: TrayItem) => Promise<void>) {
-    if (busy.has(item.key) || item.saving) return
+    if (busy.has(item.key)) return
+    if (item.saving) {
+      owedAction = { key: item.key, text: item.text, work }
+      busy.add(item.key)
+      handle.update()
+      return
+    }
     oweFocus()
     busy.add(item.key)
     handle.update()
@@ -104,8 +111,19 @@ export function UpNext(
     handle.update()
   }
 
+  function settleOwedAction(items: TrayItem[]) {
+    if (!owedAction) return
+    let { key, text, work } = owedAction
+    let item = items.find((candidate) => candidate.key === key) ?? items.find((candidate) => candidate.messageId && candidate.text === text && !busy.has(candidate.key))
+    if (item?.saving) return
+    owedAction = null
+    busy.delete(key)
+    if (item) handle.queueTask(() => act(item, work))
+  }
+
   return () => {
     let { items, heading, canInterrupt, interruptLabel, stale, onEdit, onRemove, onRetry } = handle.props
+    settleOwedAction(items)
     if (focusOwedUntil) handle.queueTask(payFocus)
     if (items.length === 0) return null
     return (
