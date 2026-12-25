@@ -118,6 +118,12 @@ fn base_url(port: &Port) -> String {
     port.url.split('?').next().unwrap_or_default().trim_end_matches('/').to_string()
 }
 
+const COMMON_PORTS: [u16; 6] = [3000, 5173, 8000, 8080, 4000, 5000];
+
+fn placeholder_port(suggested: Option<u16>, hosted: &[Port]) -> Option<u16> {
+    suggested.or_else(|| COMMON_PORTS.into_iter().find(|port| !hosted.iter().any(|p| p.port == *port)))
+}
+
 impl Workspace {
     pub fn sandbox_tab(&mut self, sandbox: &Sandbox, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         match self.sandbox_ui.tab {
@@ -600,7 +606,7 @@ impl Workspace {
             )));
         }
         let input = self.sandbox_ui.port_input.clone().expect("port input");
-        input.update(cx, |input, cx| input.set_placeholder(suggested.unwrap_or(3000).to_string(), cx));
+        input.update(cx, |input, cx| input.set_placeholder(placeholder_port(suggested, &ports).map(|p| p.to_string()).unwrap_or_default(), cx));
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let submit_id = sandbox.id.clone();
         let public = self.sandbox_ui.port_public;
@@ -1037,5 +1043,22 @@ impl Workspace {
             }
         }
         column.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hosted(numbers: &[u16]) -> Vec<Port> {
+        numbers.iter().map(|&port| Port { port, ..Default::default() }).collect()
+    }
+
+    #[test]
+    fn placeholder_port_prefers_suggested_then_a_free_common_port() {
+        assert_eq!(placeholder_port(Some(8000), &hosted(&[3000])), Some(8000));
+        assert_eq!(placeholder_port(None, &hosted(&[])), Some(3000));
+        assert_eq!(placeholder_port(None, &hosted(&[3000])), Some(5173));
+        assert_eq!(placeholder_port(None, &hosted(&[3000, 5173])), Some(8000));
     }
 }
