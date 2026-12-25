@@ -189,14 +189,16 @@ public final class SessionModel {
         }
     }
 
-    public func declineSecret(_ request: SecretRequest) async {
-        guard !answering else { return }
+    @discardableResult
+    public func declineSecret(_ request: SecretRequest) async -> String? {
+        guard !answering else { return nil }
         answering = true
         defer { answering = false }
         do {
             account.record(try await account.client.declineSecret(request.id))
+            return nil
         } catch {
-            lastFailure = ShownError(error)
+            return Account.describe(error)
         }
     }
 
@@ -215,8 +217,17 @@ public final class SessionModel {
         for request in requests { account.record(request) }
     }
 
-    public func decline(_ request: AppRequest) async {
-        await settle(request) { try await $0.declineAppRequest(request.id) }
+    @discardableResult
+    public func decline(_ request: AppRequest) async -> String? {
+        guard !answering else { return nil }
+        answering = true
+        defer { answering = false }
+        do {
+            account.record(try await account.client.declineAppRequest(request.id))
+            return nil
+        } catch {
+            return Account.describe(error)
+        }
     }
 
     public func markPaid(_ request: AppRequest) async {

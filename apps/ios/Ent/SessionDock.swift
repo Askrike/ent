@@ -108,6 +108,7 @@ struct AppRequestCard: View {
     let model: SessionModel
     let request: AppRequest
     @Environment(\.openURL) private var openURL
+    @State private var problem: String?
 
     var body: some View {
         CardContainer(title: request.isPayment ? "Claude needs you to pay" : "Claude wants to connect \(request.appLabel)", systemImage: request.isPayment ? "creditcard.fill" : "puzzlepiece.extension.fill") {
@@ -119,6 +120,12 @@ struct AppRequestCard: View {
             }
             if !request.error.isEmpty {
                 Text(request.error)
+                    .font(.footnote)
+                    .foregroundStyle(Color.entDanger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let problem {
+                Text(problem)
                     .font(.footnote)
                     .foregroundStyle(Color.entDanger)
                     .fixedSize(horizontal: false, vertical: true)
@@ -146,7 +153,7 @@ struct AppRequestCard: View {
                 }
                 Spacer()
                 Button(request.isPayment ? "Decline" : "Not Now", role: request.isPayment ? .destructive : nil) {
-                    Task { await model.decline(request) }
+                    Task { problem = await model.decline(request) }
                 }
                 .disabled(model.answering)
             }
@@ -207,7 +214,7 @@ struct SecretCard: View {
             }
             HStack {
                 Button("Not Now") {
-                    Task { await model.declineSecret(request) }
+                    Task { problem = await model.declineSecret(request) }
                 }
                 .disabled(model.answering)
                 Spacer()
