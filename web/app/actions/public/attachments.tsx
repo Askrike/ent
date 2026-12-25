@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { ApiError, failureMessage } from './api.ts'
 import { Icon } from './icons.tsx'
-import { type SentFile } from './session-format.ts'
+import { splitAttachments, type SentFile } from './session-format.ts'
 import { currentSessionSandbox, formatBytes, Lightbox } from './session-images.tsx'
 
 export const maxAttachmentBytes = 50 << 20
@@ -118,6 +118,7 @@ export class AttachmentList {
         if (item.request !== request) return path
         item.path = path
         item.status = 'ready'
+        if (item.preview) rememberSentThumbWidth(sandboxId, path, item.file)
         this.changed()
         return path
       },
@@ -338,6 +339,19 @@ const sentThumbWidths = new Map<string, number>()
 function sentThumbWidth(naturalWidth: number, naturalHeight: number) {
   if (!naturalWidth || !naturalHeight) return sentThumbHeight
   return Math.round(Math.min(258, Math.max(62, (sentThumbHeight * naturalWidth) / naturalHeight)))
+}
+
+function rememberSentThumbWidth(sandboxId: string, path: string, file: File) {
+  let sent = splitAttachments(path).files[0]
+  if (!sent || typeof createImageBitmap !== 'function') return
+  let src = sentFileUrl(sandboxId, sent)
+  createImageBitmap(file).then(
+    (bitmap) => {
+      if (!sentThumbWidths.has(src)) sentThumbWidths.set(src, sentThumbWidth(bitmap.width, bitmap.height))
+      bitmap.close()
+    },
+    () => {},
+  )
 }
 
 function SentThumb(handle: Handle<{ src: string; name: string; onOpen: () => void }>) {
