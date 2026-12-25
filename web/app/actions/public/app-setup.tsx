@@ -81,11 +81,11 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
     })
   }
 
-  function SaveButton(label: string) {
+  function SaveButton(label: string, busyLabel = label) {
     return (
       <button type="submit" class="btn btn-primary" disabled={busy}>
         {busy && <Spinner />}
-        {label}
+        {busy ? busyLabel : label}
       </button>
     )
   }
@@ -186,7 +186,7 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
           </>
         )}
         <ErrorText message={error} />
-        <div class="row">{SaveButton(`Add ${request.appName}`)}</div>
+        <div class="row">{SaveButton(`Add ${request.appName}`, 'Checking it answers…')}</div>
       </form>
     )
   }

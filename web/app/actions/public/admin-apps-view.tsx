@@ -533,7 +533,7 @@ export const AdminAppsView = clientEntry(
                 </button>
                 <button type="submit" form="custom-app-form" class="btn btn-primary" disabled={saving}>
                   {saving ? <Spinner /> : <Icon name="plus" size={14} />}
-                  Add app
+                  {saving ? 'Checking it answers…' : 'Add app'}
                 </button>
               </>
             }
