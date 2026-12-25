@@ -418,7 +418,7 @@ impl Workspace {
                                     );
                                     cx.notify();
                                 })))
-                                .child(div().flex().items_center().gap_1().text_size(px(12.)).text_color(if public { theme.link } else { theme.muted }).child(ui::icon(if public { Icon::Globe } else { Icon::Lock }, 11., if public { theme.link } else { theme.muted })).child(if public { "Public" } else { "Private" })),
+                                .child(div().flex().items_center().gap_1().text_size(px(12.)).text_color(if public { theme.link } else { theme.muted }).child(ui::icon(if public { Icon::Globe } else { Icon::Lock }, 11., if public { theme.link } else { theme.muted })).child(div().flex().flex_col().child(if public { "Public" } else { "Private" }).child(div().h_0().invisible().child(if public { "Private" } else { "Public" })))),
                         )
                         .child(
                             div()
