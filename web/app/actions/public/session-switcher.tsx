@@ -209,7 +209,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
 
   function pickSetting(entry: SettingEntry | undefined) {
     if (!entry) return
-    closePalette()
+    leavePalette()
     openSetting(entry)
   }
 
@@ -271,6 +271,11 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     handle.update()
   }
 
+  function leavePalette() {
+    closePalette()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }
+
   function moveSelection(step: number) {
     rowLimit = Infinity
     let count = optionCount()
@@ -282,7 +287,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
 
   function pick(session: ClaudeSession | undefined) {
     if (!session) return
-    closePalette()
+    leavePalette()
     go(session)
   }
 
