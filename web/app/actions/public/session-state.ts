@@ -189,7 +189,7 @@ function notSentReason(message: Message) {
   return message.error ? upperFirst(message.error) : 'Could not be delivered'
 }
 
-export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; pressed?: string; seenWhenPressed?: number; now: number }): MessageState | null {
+export function messageState(input: { state: TranscriptState; live: Live; message?: Message; local?: LocalSend; ahead: boolean; pressed?: string; seenWhenPressed?: number; onlyOneWithItsText?: boolean; now: number }): MessageState | null {
   let { state, live, message, local, ahead, pressed, seenWhenPressed, now } = input
   if (pressed && message?.status === 'pending' && seenWhenPressed !== undefined && textSeen(state, message.text) > seenWhenPressed) return { kind: 'sent' }
   if (pressed && (!message || message.status === 'pending')) return pressed === sendingNow ? { kind: 'sending' } : { kind: 'up_next', reason: pressed }
@@ -203,6 +203,7 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
   switch (message.status) {
     case 'pending': {
       if (state.turnOpen && joinedTheOpenTurn(state, message, local)) return { kind: 'sent' }
+      if (input.onlyOneWithItsText && !local && !isSlashCommand(message.text) && textArrivedSince(state, message.text, Date.parse(message.createdAt))) return { kind: 'sent' }
       if (state.dequeuedIds.has(message.id)) return { kind: 'sending' }
       let reason = upNextReason(state, live, message, ahead)
       if (reason) return { kind: 'up_next', reason }
@@ -306,6 +307,13 @@ export function sessionPage(input: {
     .sort((a, b) => deliveryOrder(a.entry.message, b.entry.message) || a.index - b.index)
     .map(({ entry }) => entry)
 
+  let textCounts = new Map<string, number>()
+  for (let message of messages) {
+    if (message.status === 'cancelled' || message.status === 'failed' || message.status === 'expired') continue
+    let text = message.text.trim()
+    textCounts.set(text, (textCounts.get(text) ?? 0) + 1)
+  }
+
   let aheadIsGuessedBatch = false
   let takenBatch = messages.findLast((message) => message.kind === 'person' && message.promptId && message.deliveredAt && message.status !== 'pending' && confirmed.has(message.status) && !isSlashCommand(message.text) && now - Date.parse(message.deliveredAt) < sentShownForMs)
   let takenArrived = takenBatch ? reachedTranscript(state, takenBatch) : false
@@ -317,10 +325,13 @@ export function sessionPage(input: {
     if (message && !local && (message.status === 'failed' || message.status === 'expired') && message.kind !== 'person') continue
     let batchable = joinsBatch(entry.text, message, local, state.closedAt)
     let waitsBehind = ahead && !(aheadIsGuessedBatch && batchable)
-    let shown: MessageState | null = messageState({ state, live, message, local, ahead: waitsBehind && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), seenWhenPressed: seenWhenPressed.get(entry.key) ?? (message ? seenWhenPressed.get(message.id) : undefined), now })
+    let shown: MessageState | null = messageState({ state, live, message, local, ahead: waitsBehind && message?.status !== 'delivering', pressed: pressed.get(entry.key) ?? (message ? pressed.get(message.id) : undefined), seenWhenPressed: seenWhenPressed.get(entry.key) ?? (message ? seenWhenPressed.get(message.id) : undefined), onlyOneWithItsText: message ? textCounts.get(message.text.trim()) === 1 : false, now })
     if (!shown || shown.kind === 'sent') continue
     let inTaken = takenWith(message, entry.text)
-    if (inTaken && takenArrived) continue
+    if (inTaken && takenArrived) {
+      if (arrivedInPrompt(state, entry.text, message ? Date.parse(message.createdAt) : NaN)) continue
+      inTaken = false
+    }
     let joinsTaken = shown.kind === 'up_next' && inTaken
     if (joinsTaken || (shown.kind === 'up_next' && sendingBefore.has(entry.key))) shown = { kind: 'sending' }
     if (message && confirmed.has(message.status)) sendingKeys.add(entry.key)
@@ -390,6 +401,15 @@ function joinedTheOpenTurn(state: TranscriptState, message: Message, local: Loca
 function arrivedAsText(state: TranscriptState, item: SendingItem) {
   if (!item.typed || item.failed || item.since === undefined) return false
   return textArrivedSince(state, item.text, item.since)
+}
+
+function arrivedInPrompt(state: TranscriptState, text: string, since: number) {
+  let wanted = text.trim()
+  if (!wanted || !Number.isFinite(since)) return true
+  for (let [seen, at] of state.textAt) {
+    if (at >= since - clockSkewMs && (seen === wanted || seen.split('\n\n').some((part) => part.trim() === wanted))) return true
+  }
+  return false
 }
 
 function textArrivedSince(state: TranscriptState, text: string, since: number) {

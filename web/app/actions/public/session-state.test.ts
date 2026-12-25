@@ -230,6 +230,23 @@ describe('session page', () => {
     assert.equal(interruptible(after, state, live), true)
   })
 
+  it('leaves a message another tab sent out of Up next once its prompt is in the transcript, before the server marks it delivered', () => {
+    let state = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'run the tests', time: '2026-12-17T01:00:01Z' }))
+    let elsewhere = sessionPage({ state, live, messages: [message({ id: 'a', text: 'run the tests' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(elsewhere.tray.length, 0)
+    let twice = sessionPage({ state, live, messages: [message({ id: 'a', text: 'run the tests' }), message({ id: 'b', seq: 2, text: 'run the tests' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.equal(twice.tray.length, 2)
+    let behind = sessionPage({ state, live, messages: [message({ id: 'a', text: 'run the tests' }), message({ id: 'b', seq: 2, text: 'then lint', createdAt: '2026-12-17T01:00:02Z' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.deepEqual(behind.tray.map((item) => item.text), ['then lint'])
+    let delivered = message({ id: 'a', text: 'run the tests', status: 'delivered', promptId: 'p1', deliveredAt: '2026-12-17T01:00:03Z' })
+    let taken = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'run the tests', promptId: 'p1', time: '2026-12-17T01:00:03Z' }))
+    let queuedBefore = message({ id: 'b', seq: 2, text: 'then lint', createdAt: '2026-12-17T01:00:02Z' })
+    assert.deepEqual(sessionPage({ state: taken, live, messages: [delivered, queuedBefore], locals: [], dismissed: new Set(), now: Date.parse('2026-12-17T01:00:04Z') }).tray.map((item) => item.text), ['then lint'])
+    let together = replay(event('user', { text: 'go' }), event('turn_end'), event('user', { text: 'run the tests\n\nthen lint', promptId: 'p1', time: '2026-12-17T01:00:03Z' }))
+    let page = sessionPage({ state: together, live, messages: [delivered, queuedBefore], locals: [], dismissed: new Set(), now: Date.parse('2026-12-17T01:00:04Z') })
+    assert.equal(page.tray.length + page.sending.length, 0)
+  })
+
   it('puts a message sent to idle Claude straight into the transcript', () => {
     let state = replay(event('user', { text: 'go' }), event('turn_end'))
     let page = sessionPage({ state, live, messages: [], locals: [{ key: 'k', text: 'now', seenBefore: 0 }], dismissed: new Set(), now: 0 })
