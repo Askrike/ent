@@ -798,7 +798,7 @@ func (s *Server) runView(ctx context.Context, r store.RunRecord) api.Run {
 		view.RetryAt = r.RetryAt
 	}
 	if r.SessionID != "" && r.ClaudeID != "" {
-		view.Session = &api.SessionRef{Key: r.SessionID, SandboxID: r.SandboxID, SandboxName: cmpOr(r.SessionSandbox, r.SandboxName), ClaudeID: r.ClaudeID}
+		view.Session = &api.SessionRef{Key: r.SessionID, SandboxID: cmpOr(r.SessionSandboxID, r.SandboxID), SandboxName: cmpOr(r.SessionSandbox, r.SandboxName), ClaudeID: r.ClaudeID}
 	}
 	return view
 }

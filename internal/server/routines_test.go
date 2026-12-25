@@ -252,3 +252,28 @@ func TestRoutineWithAnUnknownTimeZoneNamesItAndAnExample(t *testing.T) {
 		t.Fatalf("%d %s", res.Code, res.Body.String())
 	}
 }
+
+func TestRunThatMessagesASessionNamesThatSessionsSandbox(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	addSandbox(t, s, alice.ID, "sbchat", "")
+	sess, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: "seschat", ClaudeID: "11111111-2222-4333-8444-888888888888", UserID: alice.ID, SandboxID: "sbchat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := store.RoutineRecord{ID: "rt_ping", UserID: alice.ID, Name: "ping", Prompt: "ping", Status: api.RoutineActive, Action: api.ActionMessage, SessionID: sess.ID,
+		Policy: defaultPolicy(api.ActionMessage, nil), Timezone: "UTC", CreatedBy: "user"}
+	if err := s.store.CreateRoutine(ctx, rec, nil); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if _, _, err := s.store.AdmitRun(ctx, store.Admission{Run: store.RunRecord{ID: "runping", RoutineID: rec.ID, TriggerID: "manual", DedupKey: "kping", Prompt: "ping", SessionID: sess.ID, ScheduledFor: &now}, Manual: true, Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(s, "GET", "/api/v1/routines/rt_ping/runs", userToken(t, s, alice))
+	runs := decode[[]api.Run](t, res)
+	if len(runs) != 1 || runs[0].Session == nil || runs[0].Session.SandboxID != "sbchat" || runs[0].Session.ClaudeID != sess.ClaudeID {
+		t.Fatalf("runs %+v", runs)
+	}
+}
