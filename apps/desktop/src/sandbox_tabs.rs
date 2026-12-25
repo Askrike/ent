@@ -678,8 +678,22 @@ impl Workspace {
             cx.notify();
             return;
         };
-        let public = self.sandbox_ui.port_public;
         let tcp = self.sandbox_ui.port_tcp && !self.store.read(cx).tcp_host.is_empty();
+        let existing = self.store.read(cx).any_sandbox(&sandbox_id).and_then(|s| s.ports().iter().find(|p| p.port == port).map(|p| (p.public, p.tcp_address.is_empty())));
+        if let Some((existing_public, no_tcp)) = existing {
+            if !(tcp && no_tcp) {
+                self.sandbox_ui.port_public = false;
+                self.sandbox_ui.port_tcp = false;
+                self.sandbox_ui.port_error = None;
+                if let Some(input) = self.sandbox_ui.port_input.clone() {
+                    input.update(cx, |input, cx| input.set_text("", cx));
+                }
+                let detail = if existing_public { "It is public. Change that with its switch in the table." } else { "Its signed link has not changed. Copy it from the table." };
+                self.store.update(cx, |store, cx| store.toast(format!("Port {port} is already hosted"), Some(detail.into()), false, cx));
+                return;
+            }
+        }
+        let public = existing.map(|(existing_public, _)| existing_public).unwrap_or(self.sandbox_ui.port_public);
         self.sandbox_ui.port_pending = true;
         self.sandbox_ui.port_error = None;
         self.host_port(

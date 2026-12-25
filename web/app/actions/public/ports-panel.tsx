@@ -447,6 +447,23 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                 event.preventDefault()
                 let port = Number(new FormData(event.currentTarget).get('port'))
                 error = null
+                let existing = (handle.props.sandbox.ports ?? []).find((hosted) => hosted.port === port)
+                if (existing && !(makeTcp && !existing.tcpAddress)) {
+                  toast.info(`Port ${port} is already hosted`, existing.public ? 'It is public. Change that with its switch in the table.' : 'Its signed link has not changed. Copy it from the table.')
+                  typedPort = null
+                  makePublic = false
+                  makeTcp = false
+                  handle.update()
+                  handle.queueTask(() => panel?.querySelector<HTMLElement>(`[data-copy-port="${port}"]`)?.focus({ preventScroll: true }))
+                  return
+                }
+                if (existing) {
+                  typedPort = null
+                  makePublic = false
+                  makeTcp = false
+                  await addTcp(existing)
+                  return
+                }
                 pending = true
                 handle.update()
                 try {
