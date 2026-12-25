@@ -6138,6 +6138,18 @@ html[data-terminal-docked] {
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
 }
 
+@media (max-width: 480px) {
+  .tool-group-head:has(.tool-group-active) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .tool-group-active {
+    flex: 1 1 calc(100% - 40px);
+    padding-left: 21px;
+  }
+}
+
 .tool-group[data-running] .tool-status {
   color: var(--accent);
 }
