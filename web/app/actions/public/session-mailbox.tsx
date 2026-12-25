@@ -311,7 +311,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
     if (kind === 'schedule') {
       let input = parseToolInput<ScheduleInput>(event.input)
-      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? (gone ? undefined : scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time))
+      let at = gone ? undefined : routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone) ?? scheduledInstantFromResult(result.text, result.time)
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
       let unsettledPast = state === 'loading' && !routine && !!at && Date.parse(at) <= now
@@ -413,7 +413,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     let where = routine ? describeWhere(routine) : suggestionPlace(input.place, sandboxName)
     let wasAdded = routine?.status === 'active' || routine?.status === 'paused' || routine?.status === 'done' || routine?.status === 'expired'
     let added = wasAdded && !gone
-    let outcome = gone ? (routine && !wasAdded ? 'dismissed' : 'removed') : added ? 'created' : ''
+    let outcome = gone ? 'removed' : added ? 'created' : ''
 
     if (direct) {
       return (
