@@ -49,11 +49,14 @@ export function textMatches(text: string, query: string) {
   return startsAWord(text.replace(/\s+/g, ' '), wanted)
 }
 
+const settingsWord = 'settings'
+
 function rank(entry: SettingEntry, query: string) {
   let labelWords = entry.label.toLowerCase().split(/[\s-]+/)
   if (labelWords.includes(query) || entry.label.toLowerCase() === query) return 0
   if (startsAWord(entry.label, query)) return 1
   if (entry.keywords.some((keyword) => startsAWord(keyword, query))) return 2
+  if (query.length >= 3 && settingsWord.startsWith(query)) return 3
   return -1
 }
 

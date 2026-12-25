@@ -53,6 +53,13 @@ describe('settings index', () => {
     assert.equal(ids[0], 'git')
   })
 
+  it('lists settings for the word settings, after any real match', () => {
+    assert.equal(firstId('sett'), 'account')
+    assert.equal(firstId('Settings'), 'account')
+    assert.equal(matchSettings(settingsIndex(), 'settings').length, settingsIndex().length)
+    assert.deepEqual(matchSettings(settingsIndex(), 'se').map((entry) => entry.id).includes('account'), false)
+  })
+
   it('matches only from the start of a word', () => {
     assert.deepEqual(matchSettings(settingsIndex(), ''), [])
     assert.deepEqual(matchSettings(settingsIndex(), '   '), [])
