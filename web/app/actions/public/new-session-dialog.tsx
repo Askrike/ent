@@ -500,9 +500,7 @@ export function NewSessionComposer(
       let created = await startSession(paths)
       clearTimeout(slowTimer)
       slow = true
-      prompt = ''
       writeDraft('')
-      attachments.clear()
       remember(sandboxId, folder.trim() || home, model)
       handle.update()
       leaveDocument(sessionHref(created))
