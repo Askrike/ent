@@ -359,6 +359,7 @@ export function Composer(
         if (attachments.items.length > 0) attachments.clear()
         if (field) field.value = text
         resize()
+        if (!document.activeElement || document.activeElement === document.body) focusIfDesktop()
       })
     }
     let hasText = text.trim().length > 0 || attachments.items.length > 0
