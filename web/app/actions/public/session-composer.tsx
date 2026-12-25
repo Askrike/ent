@@ -48,6 +48,8 @@ const quickKeys: { label: string; keys: string[]; title: string }[] = [
   { label: '3', keys: ['3'], title: 'Choose option 3 (usually No)' },
 ]
 
+const escapeAfterFocusGraceMs = 600
+
 export function Composer(
   handle: Handle<{
     target: SessionTarget
@@ -78,6 +80,7 @@ export function Composer(
   let keysOpen = false
   let field: HTMLTextAreaElement | null = null
   let recall = -1
+  let focusArrivedAt = 0
   let draftSession = handle.props.target.sessionId
   let filledAt = handle.props.fill?.at ?? 0
   let insertedAt = handle.props.insert?.at ?? 0
@@ -429,6 +432,9 @@ export function Composer(
               ref((node) => {
                 field = node
               }),
+              on('focus', () => {
+                focusArrivedAt = performance.now()
+              }),
               on('input', (event) => {
                 text = event.currentTarget.value
                 recall = -1
@@ -472,6 +478,7 @@ export function Composer(
                 }
                 if (event.key === 'Escape' && handle.props.stoppable && (handle.props.working || handle.props.waiting) && !text) {
                   event.preventDefault()
+                  if (event.repeat || performance.now() - focusArrivedAt < escapeAfterFocusGraceMs) return
                   stop()
                   return
                 }
