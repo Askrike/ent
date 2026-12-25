@@ -45,6 +45,21 @@ func TestLogoutRevokesOnlyItsOwnLoginToken(t *testing.T) {
 	}
 }
 
+func TestLogoutWithALimitedTokenKnowsTheTokenIsKept(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			t.Errorf("logout deleted %s", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"error":"this API token has limited permissions, and only a token with full access can do this"}`))
+	}))
+	defer srv.Close()
+	kept := revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "ent_limited0123456789"})
+	if kept.Prefix == "" || kept.ID != "" {
+		t.Fatalf("kept = %+v, want a kept token logout can mention without a name", kept)
+	}
+}
+
 func TestServerOriginDropsTheDashboardPath(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://ent.example.com/sessions":          "https://ent.example.com",

@@ -181,8 +181,11 @@ func logoutCmd() *cobra.Command {
 				return err
 			}
 			success("logged out")
-			if kept.ID != "" {
+			switch {
+			case kept.ID != "":
 				fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("  the API token %q you logged in with still works: ent tokens revoke %s revokes it", kept.Name, kept.ID)))
+			case kept.Prefix != "":
+				fmt.Fprintln(os.Stderr, dim("  the limited API token you logged in with still works: revoke it in the dashboard's Settings, or with ent tokens revoke NAME from a full-access login"))
 			}
 			if os.Getenv("ENT_SANDBOX_TOKEN") != "" {
 				fmt.Fprintln(os.Stderr, dim("  ent keeps working here with this sandbox's own access."))
@@ -216,6 +219,10 @@ func revokeLoginToken(ctx context.Context, cfg client.Config) api.APIToken {
 		return api.APIToken{}
 	}
 	tokens, err := c.ListAPITokens(ctx)
+	var refusal *client.APIError
+	if errors.As(err, &refusal) && refusal.Status == http.StatusForbidden {
+		return api.APIToken{Prefix: cfg.Token[:10]}
+	}
 	if err != nil {
 		return api.APIToken{}
 	}
