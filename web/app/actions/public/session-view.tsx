@@ -24,6 +24,7 @@ import {
   sessionHref,
   sessionState,
   sessionTitle,
+  titledByPrompt,
   splitAttachments,
   shortenPath,
   splitPathTail,
@@ -1095,7 +1096,9 @@ export const SessionView = clientEntry(
                 {sandboxName || sandboxId}
               </a>
             </nav>
-            <h1 class="transcript-title">{sessionTitle(session)}</h1>
+            <h1 class="transcript-title" data-prompt={titledByPrompt(session) ? '' : undefined}>
+              {sessionTitle(session)}
+            </h1>
             <SessionRelatives session={session} sessions={allSessions} />
             <div class="transcript-meta">
               {session.cwd && (

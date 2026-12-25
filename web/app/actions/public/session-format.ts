@@ -84,6 +84,11 @@ export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt
   return title.split('\n')[0]
 }
 
+export function titledByPrompt(session: Pick<ClaudeSession, 'title' | 'firstPrompt'>) {
+  let title = session.title?.trim()
+  return !title || title === session.firstPrompt?.trim()
+}
+
 export function sessionChoiceLabels(sessions: Pick<ClaudeSession, 'id' | 'title' | 'firstPrompt' | 'lastPrompt' | 'startedAt'>[], zone: string, now: number) {
   let titles = sessions.map((session) => sessionTitle(session).slice(0, 70))
   let counts = new Map<string, number>()

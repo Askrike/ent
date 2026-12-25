@@ -4967,6 +4967,10 @@ html[data-terminal-docked] {
   overflow-wrap: anywhere;
 }
 
+.transcript-title[data-prompt] {
+  -webkit-line-clamp: 1;
+}
+
 .transcript-meta {
   display: flex;
   flex-wrap: wrap;

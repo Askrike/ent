@@ -27,6 +27,7 @@ import {
   promptSummary,
   sessionState,
   sessionTitle,
+  titledByPrompt,
   splitAttachments,
   toolLabel,
   toolPhrase,
@@ -71,6 +72,9 @@ describe('session formatting', () => {
   it('falls back to the first prompt for the title', () => {
     assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: 'Fix it\nplease' }), 'Fix it')
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '' }), 'Session abcdef12')
+    assert.equal(titledByPrompt({ title: '', firstPrompt: 'Fix it' }), true)
+    assert.equal(titledByPrompt({ title: 'Fix it', firstPrompt: 'Fix it ' }), true)
+    assert.equal(titledByPrompt({ title: 'Failing tests fixed', firstPrompt: 'Fix it' }), false)
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '', firstPrompt: '/clear', lastPrompt: 'Add a login page' }), 'Add a login page')
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '', firstPrompt: '/clear', lastPrompt: '/clear' }), 'Session abcdef12')
   })
