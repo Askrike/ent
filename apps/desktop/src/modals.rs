@@ -97,7 +97,7 @@ impl Render for ConfirmModal {
         frame(self.title.clone(), Some(self.body.clone()), 480., &theme)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
-                "enter" => this.confirm(window, cx),
+                "enter" if !event.is_held => this.confirm(window, cx),
                 "escape" => this.cancel(window, cx),
                 _ => {}
             }))

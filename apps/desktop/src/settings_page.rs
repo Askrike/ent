@@ -1340,7 +1340,7 @@ impl SettingsPage {
             .gap_4()
             .track_focus(&self.confirm_focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| match event.keystroke.key.as_str() {
-                "enter" => this.do_confirm(window, cx),
+                "enter" if !event.is_held => this.do_confirm(window, cx),
                 "escape" => {
                     this.confirm = None;
                     cx.notify();
