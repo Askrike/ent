@@ -19,6 +19,10 @@ function settleQuietBack() {
   })
 }
 
+function landedOnClosedDialogEntry(state: unknown) {
+  return typeof (state as { dialog?: unknown } | null)?.dialog === 'string' && !document.querySelector('dialog[open]')
+}
+
 export function installQuietTraversals() {
   window.navigation?.addEventListener(
     'navigate',
@@ -36,8 +40,9 @@ export function installQuietTraversals() {
   })
   window.addEventListener(
     'popstate',
-    () => {
+    (event) => {
       if (pendingQuietBacks > 0) settleQuietBack()
+      else if (landedOnClosedDialogEntry(event.state)) quietBack()
     },
     { capture: true },
   )
