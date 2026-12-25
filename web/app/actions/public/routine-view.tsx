@@ -530,6 +530,7 @@ export const RoutineView = clientEntry(
       deletingHere = true
       try {
         await api(base, { method: 'DELETE' })
+        toast.success(`Deleted ${routineLabel(routine)}`)
         leaveTo('/routines')
       } catch (caught) {
         deletingHere = false
