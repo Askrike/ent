@@ -840,8 +840,8 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let [integrations, env, tokens, me, repos, claudeAccounts] = await Promise.all([
           api<Integrations>('/api/v1/integrations'),
-          api<EnvVar[]>('/api/v1/env'),
-          api<ApiToken[]>('/api/v1/tokens'),
+          softFail(api<EnvVar[]>('/api/v1/env').then((list) => list ?? []), () => null),
+          softFail(api<ApiToken[]>('/api/v1/tokens').then((list) => list ?? []), () => null),
           api<User>('/api/v1/me').catch(() => status.user),
           quickRepos(api, status.user?.id),
           quickClaudeAccounts(api, status.user?.id),
@@ -860,8 +860,8 @@ export default createController(routes, {
           'Settings',
           <SettingsView
             integrations={integrations}
-            env={env ?? []}
-            tokens={tokens ?? []}
+            env={env}
+            tokens={tokens}
             baseUrl={status.baseUrl}
             user={me ?? status.user}
             repos={repos}

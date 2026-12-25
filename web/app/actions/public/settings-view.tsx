@@ -60,8 +60,8 @@ export const SettingsView = clientEntry(
   function SettingsView(
     handle: Handle<{
       integrations: Integrations
-      env: EnvVar[]
-      tokens: ApiToken[]
+      env: EnvVar[] | null
+      tokens: ApiToken[] | null
       baseUrl: string
       user?: User
       repos?: Pick<Repo, 'fullName' | 'private'>[] | null
@@ -73,8 +73,10 @@ export const SettingsView = clientEntry(
     }>,
   ) {
     let integrations = handle.props.integrations
-    let env = handle.props.env
-    let tokens = handle.props.tokens
+    let envFailed = handle.props.env === null
+    let tokensFailed = handle.props.tokens === null
+    let env = handle.props.env ?? []
+    let tokens = handle.props.tokens ?? []
     let now = handle.props.now
     let confirm: Confirm | null = null
     let busy = new Set<string>()
@@ -1476,6 +1478,16 @@ export const SettingsView = clientEntry(
                     </div>
                   </div>
                 </div>
+                {envFailed && (
+                  <div class="card-body">
+                    <p class="hint settings-load-failed" role="status">
+                      <Icon name="alert" size={14} /> Could not load your environment variables.
+                      <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => location.reload())}>
+                        Try again
+                      </button>
+                    </p>
+                  </div>
+                )}
                 {env.length > 0 && (
                   <table class="table env-table">
                     <thead>
@@ -1603,29 +1615,29 @@ export const SettingsView = clientEntry(
                         For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      disabled={busy.has('signout')}
+                      mix={on('click', () => {
+                        confirm = {
+                          title: 'Sign out everywhere?',
+                          body: 'Signs you out of every browser and app, this one included, turns off notifications on every device, and disconnects the CLI, scripts and connected apps such as Claude until you sign in again. Your sandboxes and Claude sessions keep running.',
+                          label: 'Sign out everywhere',
+                          icon: 'logout',
+                          action: async () => {
+                            stopTalkingToTheServer()
+                            await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
+                            tellOtherTabsSignedOut()
+                            leaveDocument('/login')
+                          },
+                        }
+                        handle.update()
+                      })}
+                    >
+                      Sign out everywhere
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-ghost"
-                    disabled={busy.has('signout')}
-                    mix={on('click', () => {
-                      confirm = {
-                        title: 'Sign out everywhere?',
-                        body: 'Signs you out of every browser and app, this one included, turns off notifications on every device, and disconnects the CLI, scripts and connected apps such as Claude until you sign in again. Your sandboxes and Claude sessions keep running.',
-                        label: 'Sign out everywhere',
-                        icon: 'logout',
-                        action: async () => {
-                          stopTalkingToTheServer()
-                          await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
-                          tellOtherTabsSignedOut()
-                          leaveDocument('/login')
-                        },
-                      }
-                      handle.update()
-                    })}
-                  >
-                    Sign out everywhere
-                  </button>
                 </div>
                 {newToken?.token && (
                   <div class="card-body" style={{ paddingBottom: 0 }}>
@@ -1640,6 +1652,16 @@ export const SettingsView = clientEntry(
                         Scripts send it as <code>Authorization: Bearer &lt;token&gt;</code>. The CLI uses it from <code>ENT_TOKEN</code> with <code>ENT_URL={location.origin}</code>.
                       </p>
                     </div>
+                  </div>
+                )}
+                {tokensFailed && (
+                  <div class="card-body">
+                    <p class="hint settings-load-failed" role="status">
+                      <Icon name="alert" size={14} /> Could not load your API tokens.
+                      <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => location.reload())}>
+                        Try again
+                      </button>
+                    </p>
                   </div>
                 )}
                 {tokens.length > 0 && (
