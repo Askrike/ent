@@ -121,6 +121,16 @@ public enum ToolLabel {
         return "\(server) \(name.replacingOccurrences(of: "_", with: " "))"
     }
 
+    static func routinePhrase(tool: String, running: Bool) -> String? {
+        let parts = tool.components(separatedBy: "__")
+        guard parts.count == 3, parts[0] == "mcp", ["ent", "plugin_ent_ent"].contains(parts[1]) else { return nil }
+        switch parts[2] {
+        case "schedule": return running ? "Setting a reminder" : "Set a reminder"
+        case "create_routine": return running ? "Making a routine" : "Made a routine"
+        default: return nil
+        }
+    }
+
     static func ownLoginPhrase(tool: String, input: String, running: Bool) -> String? {
         let parts = tool.components(separatedBy: "__")
         guard parts.count == 3, parts[0] == "mcp", ["ent", "plugin_ent_ent"].contains(parts[1]) else { return nil }
@@ -136,6 +146,7 @@ public enum ToolLabel {
 
     public static func phrase(tool: String, input: String, running: Bool) -> String {
         if tool == TranscriptLog.planTool { return running ? "Waiting for you to approve the plan" : "Proposed a plan" }
+        if let routine = routinePhrase(tool: tool, running: running) { return routine }
         let path = ToolInput.path(input)
         let file = path.split(separator: "/").last.map(String.init) ?? path
         switch ToolKind(tool: tool) {

@@ -159,6 +159,9 @@ import Testing
         #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__create_login", input: #"{"site":"example.com"}"#, running: true) == "Creating a login for example.com")
         #expect(ToolLabel.phrase(tool: "mcp__ent__save_login", input: #"{"site":"example.org"}"#, running: false) == "Saved a login for example.org")
         #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__fill_secret", input: "{}", running: false) == "Typed a saved login")
+        #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__create_routine", input: "{}", running: true) == "Making a routine")
+        #expect(ToolLabel.phrase(tool: "mcp__plugin_ent_ent__schedule", input: "{}", running: false) == "Set a reminder")
+        #expect(ToolLabel.phrase(tool: "mcp__ent__create_routine", input: "{}", running: false) == "Made a routine")
     }
 
     @Test func capsMemory() {
