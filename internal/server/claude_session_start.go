@@ -173,6 +173,9 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		settled := s.awaitMessage(ctx, m.ID, time.Duration(req.TimeoutSeconds)*time.Second)
 		session.LastMessage = settled.Reply
 		session.Working = !messageSettled(settled.Status)
+		if settled.Status == api.MessageAnswered {
+			session.Starting = false
+		}
 	}
 	writeJSON(w, http.StatusCreated, session)
 }
