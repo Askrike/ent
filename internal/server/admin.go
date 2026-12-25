@@ -68,11 +68,13 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Update = s.serverUpdateView(ctx, nodes)
+	online := map[string]bool{}
 	for _, n := range nodes {
 		out.Workers++
 		if !n.Connected {
 			continue
 		}
+		online[n.ID] = true
 		out.WorkersOnline++
 		out.CapacityCPUs += n.Info.CPUs
 		out.CapacityMemMB += max(0, n.Info.MemoryMB-n.ReservedMemMB)
@@ -88,6 +90,9 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		if rec.State == api.SandboxRunning {
 			out.Running++
+		}
+		if !online[rec.NodeID] {
+			continue
 		}
 		out.RunningCPUs += rec.CPUs
 		out.RunningMemoryMB += rec.MemoryMB

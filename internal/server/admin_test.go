@@ -287,7 +287,17 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 		t.Fatalf("invited %+v", invited)
 	}
 	erin := invited.Users[0]
+	for _, id := range []string{"node1", "node2"} {
+		if err := s.store.CreateNode(t.Context(), api.Node{ID: id, Name: id, Info: api.NodeInfo{Arch: "amd64", CPUs: 8, MemoryMB: 32768}, CreatedAt: time.Now()}, "hash-"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	connectWorker(t, s, "node1")
 	ownedSandbox(t, s, erin.User, api.SandboxRunning)
+	frank := addUser(t, s, "frank", false)
+	if err := s.store.CreateSandbox(t.Context(), store.SandboxRecord{Sandbox: api.Sandbox{ID: "sboffline", Name: "on-offline-worker", NodeID: "node2", State: api.SandboxRunning, Size: "custom", CPUs: 4, MemoryMB: 8192, DiskGB: 30, UserID: frank.ID, CreatedAt: time.Now().UTC()}}); err != nil {
+		t.Fatal(err)
+	}
 	s.recordSignIn(httptest.NewRequest("GET", "/", nil), erin.ID, "github")
 	detail := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID, token))
 	if detail.Login != "erin" || len(detail.SandboxList) != 1 || detail.SandboxList[0].LastActiveAt == nil || len(detail.HoursByDay) != usageDays || len(detail.SignIns) != 1 || detail.Panels {
@@ -297,7 +307,7 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 		t.Fatalf("unknown user: %d", got.Code)
 	}
 	overview := decode[api.AdminOverview](t, call(s, "GET", "/api/v1/admin/overview", token))
-	if overview.Users != 4 || overview.RunningCPUs != 1 || overview.Running != 1 || len(overview.Signups) != usageDays || overview.Signups[usageDays-1].Value != 4 {
+	if overview.Users != 5 || overview.RunningCPUs != 1 || overview.RunningMemoryMB != 1024 || overview.Running != 2 || overview.WorkersOnline != 1 || overview.CapacityCPUs != 8 || len(overview.Signups) != usageDays || overview.Signups[usageDays-1].Value != 5 {
 		t.Fatalf("overview %+v", overview)
 	}
 	if panels := decode[[]api.AdminPanel](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID+"/panels", token)); len(panels) != 0 {
