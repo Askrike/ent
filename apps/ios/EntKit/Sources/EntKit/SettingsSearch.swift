@@ -50,11 +50,15 @@ public enum SettingsSearch {
     public static func matches(_ query: String, pages: [PageRef] = []) -> [SettingsSearchEntry]? {
         let wanted = normalize(query)
         guard !wanted.isEmpty else { return nil }
-        return entries(pages: pages)
+        let all = entries(pages: pages)
+        let found = all
             .enumerated()
             .compactMap { order, entry in rank(entry, wanted).map { (entry, order, $0) } }
             .sorted { $0.2 != $1.2 ? $0.2 < $1.2 : $0.1 < $1.1 }
             .map(\.0)
+        guard wanted.count >= 3, "settings".hasPrefix(wanted) else { return found }
+        let foundIds = Set(found.map(\.id))
+        return found + all.filter { !foundIds.contains($0.id) }
     }
 
     public static func noMatch(_ query: String) -> String {
