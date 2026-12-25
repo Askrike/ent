@@ -99,6 +99,7 @@ public final class SessionModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var requestedTail: Int?
     @ObservationIgnored private var answeredSignature: String?
+    @ObservationIgnored private var removedWhileSaving: Set<String> = []
     @ObservationIgnored private var rebuildGeneration = 0
     @ObservationIgnored private var confirmTask: Task<Void, Never>?
 
@@ -552,6 +553,7 @@ public final class SessionModel {
     public func discard(_ id: String) {
         guard let message = outgoing.first(where: { $0.id == id }) else { return }
         outgoing.removeAll { $0.id == id }
+        if message.messageId == nil, message.state == .sending { removedWhileSaving.insert(id) }
         if let messageId = message.messageId {
             let client = account.client
             let key = key
@@ -602,6 +604,13 @@ public final class SessionModel {
             do {
                 let sent = try await client.sendMessage(key, text: message.text, mode: message.mode, idempotencyKey: message.idempotencyKey)
                 guard let self else { return }
+                if self.removedWhileSaving.remove(message.id) != nil {
+                    if let sent {
+                        try? await client.cancelMessage(key, messageId: sent.id)
+                        self.serverQueue.removeAll { $0.id == sent.id }
+                    }
+                    return
+                }
                 if let index = self.outgoing.firstIndex(where: { $0.id == message.id }) {
                     self.outgoing[index].messageId = sent?.id
                     self.outgoing[index].state = .queued
@@ -617,6 +626,7 @@ public final class SessionModel {
                 self.refreshSession(after: .milliseconds(600))
             } catch {
                 guard let self else { return }
+                self.removedWhileSaving.remove(message.id)
                 if let index = self.outgoing.firstIndex(where: { $0.id == message.id }) {
                     self.outgoing[index].state = .failed(Account.describe(error))
                 }

@@ -301,6 +301,23 @@ import Testing
         #expect(model.upNext.isEmpty)
     }
 
+    @Test func removesAMessageRemovedWhileItWasStillBeingSavedOnceTheSaveLands() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 201, json: #"{"message":{"id":"m1","claudeId":"s1","sandboxId":"sb1","text":"oops","status":"pending","mode":"queue","seq":1}}"#)
+        transport.on("DELETE", "/api/v1/sandboxes/sb1/sessions/s1/messages/m1", json: "{}")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let model = SessionModel(key: key, account: account(transport))
+        model.send("oops")
+        model.edit(model.outgoing[0].id)
+        #expect(model.outgoing.isEmpty)
+        #expect(model.recalled?.text == "oops")
+        await until { !transport.requests("DELETE", "/api/v1/sandboxes/sb1/sessions/s1/messages/m1").isEmpty }
+        #expect(transport.requests("DELETE", "/api/v1/sandboxes/sb1/sessions/s1/messages/m1").count == 1)
+        #expect(model.outgoing.isEmpty)
+        #expect(model.upNext.isEmpty)
+    }
+
     @Test func keepsANotSentMessageAfterTheSessionScreenIsOpenedAgain() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
