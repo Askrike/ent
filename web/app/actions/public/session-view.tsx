@@ -42,7 +42,7 @@ import { seedRoutineList } from './known-routines.ts'
 import { RoutineToolCard, SessionRoutines, UpNext } from './session-mailbox.tsx'
 import { sessionMoved } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
-import { clearTitlePart, setTitlePart } from './page-title.ts'
+import { clearTitlePart, replaceInTitle, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions, modelVersion, subagentLabel } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -151,6 +151,7 @@ export const SessionView = clientEntry(
   import.meta.url,
   function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState; access?: 'view' | 'use'; owner?: string; messages?: Message[] }>) {
     let session = handle.props.session
+    let titleShown = { id: session.id, title: sessionTitle(session).slice(0, 80) }
     let sandboxState: SandboxState = handle.props.sandboxState ?? 'running'
     let sandboxRunning = sandboxState === 'running'
     let listener: AbortController | null = null
@@ -981,6 +982,9 @@ export const SessionView = clientEntry(
     }
 
     function syncTitle(prefix: string) {
+      let named = sessionTitle(session).slice(0, 80)
+      if (titleShown.id === session.id && named !== titleShown.title) replaceInTitle(titleShown.title, named)
+      titleShown = { id: session.id, title: named }
       setTitlePart('state', prefix)
     }
 
