@@ -1039,3 +1039,16 @@ func TestCallingATurnedOffAppSaysAnAdminTurnedItOff(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestRefusedSignInNamesTheAppAndTheAccountApart(t *testing.T) {
+	msg, problem := callbackRefusal("Tracker", "work", "access_denied", "")
+	if msg != "The sign-in on Tracker's page was cancelled or refused, so ent did not connect the work account." || problem != "" {
+		t.Fatalf("work account refusal: %q %q", msg, problem)
+	}
+	if msg, _ := callbackRefusal("Tracker", "", "access_denied", ""); msg != "The sign-in on Tracker's page was cancelled or refused, so ent did not connect it." {
+		t.Fatalf("default account refusal: %q", msg)
+	}
+	if msg, problem := callbackRefusal("Tracker", "work", "server_error", ""); msg != "Tracker (work) answered server_error." || problem != msg {
+		t.Fatalf("other refusal: %q %q", msg, problem)
+	}
+}

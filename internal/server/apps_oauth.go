@@ -256,7 +256,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 	a, _ := s.resolvedApp(ctx, p.appID)
 	name := accountLabel(cmpOr(a.def.Name, p.appID), p.account)
 	if e := q.Get("error"); e != "" {
-		msg, problem := callbackRefusal(name, e, q.Get("error_description"))
+		msg, problem := callbackRefusal(cmpOr(a.def.Name, p.appID), p.account, e, q.Get("error_description"))
 		if p.requestID != "" {
 			state := api.AppRequestAsking
 			if e == "access_denied" {
@@ -300,13 +300,17 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, probe.tools), "")
 }
 
-func callbackRefusal(name, code, description string) (string, string) {
+func callbackRefusal(appName, account, code, description string) (string, string) {
 	msg := strings.TrimSpace(description)
 	if msg == "" {
-		msg = name + " answered " + code + "."
+		msg = accountLabel(appName, account) + " answered " + code + "."
 	}
 	if code == "access_denied" {
-		return "The sign-in on " + name + "'s page was cancelled or refused, so ent did not connect it.", ""
+		connected := "it"
+		if account != "" {
+			connected = "the " + account + " account"
+		}
+		return "The sign-in on " + appName + "'s page was cancelled or refused, so ent did not connect " + connected + ".", ""
 	}
 	return msg, msg
 }
@@ -315,7 +319,7 @@ func (s *Server) repeatedAppCallback(w http.ResponseWriter, r *http.Request, p p
 	a, _ := s.resolvedApp(r.Context(), p.appID)
 	name := accountLabel(cmpOr(a.def.Name, p.appID), p.account)
 	if e := r.URL.Query().Get("error"); e != "" {
-		msg, _ := callbackRefusal(name, e, r.URL.Query().Get("error_description"))
+		msg, _ := callbackRefusal(cmpOr(a.def.Name, p.appID), p.account, e, r.URL.Query().Get("error_description"))
 		appPage(w, http.StatusBadRequest, name+" was not connected", msg, p.returnTo)
 		return
 	}
