@@ -491,10 +491,16 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; tcpHost: string; onChan
                   required
                   placeholder={String(placeholderPort(suggested, ports) ?? '')}
                   value={inputValue}
-                  mix={on('input', (event) => {
-                    typedPort = event.currentTarget.value
-                    handle.update()
-                  })}
+                  mix={[
+                    on('focus', (event) => {
+                      let field = event.currentTarget
+                      if (typedPort === null && field.value) setTimeout(() => field.select())
+                    }),
+                    on('input', (event) => {
+                      typedPort = event.currentTarget.value
+                      handle.update()
+                    }),
+                  ]}
                 />
               </label>
               <label class="check" style={{ height: '36px' }}>
