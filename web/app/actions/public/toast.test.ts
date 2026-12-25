@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { describe, it, mock } from 'node:test'
 
-import { dismissErrorToasts, dismissToast, showToast, watchToasts, type Toast } from './toast.ts'
+import { carryToastsToNextPage, dismissErrorToasts, dismissToast, showCarriedToasts, showToast, watchToasts, type Toast } from './toast.ts'
 
 function shownToasts() {
   let current: Toast[] = []
@@ -61,5 +61,32 @@ describe('toasts', () => {
       ['Could not stop box', 'Could not change Nightly'],
     )
     clearAll()
+  })
+
+  it('carries only toasts with time left to the next page, for the time they had left', () => {
+    let stored = new Map<string, string>()
+    let storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value), removeItem: (key: string) => void stored.delete(key) }
+    Object.defineProperty(globalThis, 'sessionStorage', { value: storage, configurable: true })
+    mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+    try {
+      clearAll()
+      showToast('success', 'Session archived')
+      mock.timers.tick(3000)
+      showToast('success', 'Session deleted')
+      mock.timers.tick(400)
+      carryToastsToNextPage()
+      clearAll()
+      showCarriedToasts()
+      assert.deepEqual(
+        shownToasts().map((shown) => shown.title),
+        ['Session deleted'],
+      )
+      mock.timers.tick(3700)
+      assert.deepEqual(shownToasts(), [])
+    } finally {
+      clearAll()
+      mock.timers.reset()
+      Reflect.deleteProperty(globalThis, 'sessionStorage')
+    }
   })
 })
