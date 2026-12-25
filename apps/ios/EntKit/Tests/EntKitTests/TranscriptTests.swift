@@ -197,6 +197,9 @@ import Testing
         #expect(ToolInput.summary("plain text") == "plain text")
         #expect(ToolLabel.name("mcp__browser__browser_click") == "browser click")
         #expect(ToolKind(tool: "mcp__browser__browser_take_screenshot") == .screenshot)
+        #expect(ToolInput.messageRecipient(#"{"to":"Beta ready [331964]"}"#) == "Beta ready")
+        #expect(ToolInput.messageRecipient(#"{"to":"uds:/run/user/1001/cc-socks/1.sock"}"#) == "another session")
+        #expect(ToolInput.messageRecipient(#"{"to":"Build [v2]"}"#) == "Build [v2]")
     }
 }
 

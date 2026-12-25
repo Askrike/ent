@@ -211,7 +211,14 @@ fn message_recipient(input: &str) -> String {
     } else if to.starts_with("uds:") {
         "another session".into()
     } else {
-        one_line(&to, 160)
+        without_peer_ref(&one_line(&to, 160)).to_string()
+    }
+}
+
+fn without_peer_ref(name: &str) -> &str {
+    match name.rsplit_once(" [") {
+        Some((title, rest)) if rest.strip_suffix(']').is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())) => title.trim_end(),
+        _ => name,
     }
 }
 
@@ -720,6 +727,7 @@ mod tests {
         assert_eq!(tool_phrase("Grep", r#"{"pattern":"TODO"}"#, Status::Done), "Searched TODO");
         assert_eq!(tool_phrase("Task", r#"{"prompt":"p"}"#, Status::Done), "Ran subagent");
         assert_eq!(tool_phrase("SendMessage", r#"{"to":"alice"}"#, Status::Done), "Sent a message to alice");
+        assert_eq!(tool_phrase("SendMessage", r#"{"to":"Beta ready [331964]"}"#, Status::Done), "Sent a message to Beta ready");
         assert_eq!(tool_phrase("mcp__browser__browser_take_screenshot", "{}", Status::Done), "Took screenshot");
         assert_eq!(tool_phrase("mcp__ent__list_sandboxes", "{}", Status::Done), "Ran ent list_sandboxes");
         assert_eq!(tool_phrase("ToolSearch", r#"{"query":"select:mcp__ent__schedule"}"#, Status::Done), "Loaded tool schedule");

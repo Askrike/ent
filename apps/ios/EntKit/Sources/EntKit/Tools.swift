@@ -63,6 +63,17 @@ public enum ToolInput {
         (object(input)?[key] as? String) ?? ""
     }
 
+    public static func messageRecipient(_ input: String) -> String {
+        let to = string(input, "to")
+        if to.isEmpty { return "" }
+        if to.hasPrefix("uds:") { return "another session" }
+        let name = oneLine(to)
+        guard let open = name.range(of: " [", options: .backwards), name.hasSuffix("]") else { return name }
+        let digits = name[open.upperBound..<name.index(before: name.endIndex)]
+        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber) else { return name }
+        return String(name[..<open.lowerBound]).trimmingCharacters(in: .whitespaces)
+    }
+
     public static func shortenPath(_ path: String) -> String {
         guard path.hasPrefix("/home/") else { return path }
         let rest = path.dropFirst("/home/".count)
@@ -169,7 +180,7 @@ public enum ToolLabel {
             return description.isEmpty ? (running ? "Running subagent" : "Ran subagent") : description
         case .web: return "\(running ? "Fetching" : "Fetched") \(ToolInput.summary(input))".trimmingCharacters(in: .whitespaces)
         case .message:
-            let to = ToolInput.string(input, "to")
+            let to = ToolInput.messageRecipient(input)
             return to.isEmpty ? (running ? "Sending a message" : "Sent a message") : "\(running ? "Sending" : "Sent") a message to \(to)"
         case .other:
             if tool.hasPrefix("mcp__"), tool.hasSuffix("__request_secret") {

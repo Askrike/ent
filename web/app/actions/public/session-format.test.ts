@@ -414,6 +414,8 @@ describe('tool rendering helpers', () => {
     let peer = { id: 'p', kind: 'tool_use', time: '', tool: 'SendMessage', input: JSON.stringify({ to: 'A2 ready', message: 'ping' }) } as SessionEvent
     assert.equal(toolPhrase(peer, 'done'), 'Sent a message to A2 ready')
     assert.equal(groupSummary([peer, peer]), '2 messages')
+    let byRef = { ...peer, input: JSON.stringify({ to: 'Beta ready [331964]', message: 'ping' }) }
+    assert.equal(toolPhrase(byRef, 'done'), 'Sent a message to Beta ready')
     let reply = { ...peer, input: JSON.stringify({ to: 'uds:/run/user/1001/cc-socks/15916.sock', message: 'pong' }) }
     assert.equal(toolPhrase(reply, 'done'), 'Sent a message to another session')
     let refused = { id: 'r', kind: 'tool_result', time: '', toolUseId: 'peer', text: '{"success":false,"message":"No agent named \'A4 ready\' is reachable."}' } as SessionEvent
