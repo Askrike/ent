@@ -53,6 +53,9 @@ func sessionStartCmd() *cobra.Command {
 			if err := output(s, func() {
 				if wait && s.LastMessage != "" {
 					fmt.Println(s.LastMessage)
+					if isTTY(os.Stderr) {
+						info("session %s in %s: ent sessions send %s MESSAGE continues it, ent sessions %s opens it", bold(s.ID[:8]), bold(sb.Name), s.ID[:8], s.ID[:8])
+					}
 					return
 				}
 				success("started session %s in %s; open it with %s", bold(s.ID[:8]), bold(sb.Name), cyan("ent sessions "+s.ID[:8]))
