@@ -10050,6 +10050,25 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   text-overflow: ellipsis;
 }
 
+.attachment-name:has(.attachment-name-end) {
+  display: flex;
+  min-width: 0;
+}
+
+.attachment-name-start,
+.attachment-name-end {
+  white-space: pre;
+}
+
+.attachment-name-start {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-name-end {
+  flex: none;
+}
+
 .attachment-size {
   overflow: hidden;
   color: var(--text-3);

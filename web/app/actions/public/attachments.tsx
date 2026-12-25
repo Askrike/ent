@@ -294,7 +294,7 @@ export function AttachmentStrip(handle: Handle<{ items: Attachment[]; onRemove: 
                 <span class="attachment-file">
                   <span class="attachment-ext">{extensionOf(item.name)}</span>
                   <span class="attachment-meta">
-                    <span class="attachment-name">{item.name}</span>
+                    <AttachmentName name={item.name} />
                     <span class="attachment-size">{item.status === 'failed' ? item.error ?? 'Upload failed' : formatBytes(item.file.size)}</span>
                   </span>
                 </span>
@@ -386,6 +386,21 @@ function SentThumb(handle: Handle<{ src: string; name: string; onOpen: () => voi
   }
 }
 
+const keptNameEnd = 12
+
+function AttachmentName(handle: Handle<{ name: string }>) {
+  return () => {
+    let { name } = handle.props
+    if (name.length <= keptNameEnd + 4) return <span class="attachment-name">{name}</span>
+    return (
+      <span class="attachment-name">
+        <span class="attachment-name-start">{name.slice(0, -keptNameEnd)}</span>
+        <span class="attachment-name-end">{name.slice(-keptNameEnd)}</span>
+      </span>
+    )
+  }
+}
+
 function SentChip(handle: Handle<{ name: string; href?: string }>) {
   return () => {
     let { name, href } = handle.props
@@ -393,7 +408,7 @@ function SentChip(handle: Handle<{ name: string; href?: string }>) {
       <span class="attachment-file">
         <span class="attachment-ext">{extensionOf(name)}</span>
         <span class="attachment-meta">
-          <span class="attachment-name">{name}</span>
+          <AttachmentName name={name} />
           <span class="attachment-size">{href ? 'Download' : 'Attached file'}</span>
         </span>
       </span>
