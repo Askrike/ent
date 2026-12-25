@@ -120,7 +120,7 @@ func sessionSendCmd() *cobra.Command {
 				case res.Message != nil && res.Message.Reply != "":
 					fmt.Println(res.Message.Reply)
 				case res.Message != nil:
-					success("%s", sentMessageStatus(res.Message.Status))
+					success("%s", sentMessageStatus(res.Message.Status, s))
 				}
 			}); err != nil {
 				return err
@@ -848,10 +848,16 @@ func noReplyInTime(session string) error {
 	return exitError(1)
 }
 
-func sentMessageStatus(status api.MessageStatus) string {
+func sentMessageStatus(status api.MessageStatus, to api.ClaudeSession) string {
+	switch {
+	case status == api.MessagePending && to.Working:
+		return "queued: Claude gets it, with anything else queued, when its turn ends"
+	case status == api.MessagePending && !to.Running:
+		return "sent: Claude resumes the session to answer it"
+	}
 	switch status {
 	case api.MessagePending:
-		return "queued: Claude gets it, with anything else queued, when its turn ends"
+		return "sent to Claude"
 	case api.MessageDelivering, api.MessageDelivered:
 		return "sent to Claude"
 	case api.MessageAnswered:

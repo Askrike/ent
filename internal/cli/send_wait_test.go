@@ -147,3 +147,19 @@ func TestFoldsABurstOfSkippedRunsIntoOneRow(t *testing.T) {
 		t.Fatalf("folded = %v", got)
 	}
 }
+
+func TestAMessageIsOnlyCalledQueuedWhenClaudeIsMidTurn(t *testing.T) {
+	cases := []struct {
+		session api.ClaudeSession
+		want    string
+	}{
+		{api.ClaudeSession{Running: true, Working: true}, "queued: Claude gets it, with anything else queued, when its turn ends"},
+		{api.ClaudeSession{Running: true}, "sent to Claude"},
+		{api.ClaudeSession{}, "sent: Claude resumes the session to answer it"},
+	}
+	for _, c := range cases {
+		if got := sentMessageStatus(api.MessagePending, c.session); got != c.want {
+			t.Errorf("running %v working %v: %q, want %q", c.session.Running, c.session.Working, got, c.want)
+		}
+	}
+}
