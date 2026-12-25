@@ -2561,6 +2561,7 @@ a.tab {
 .toast-title {
   font-weight: 500;
   font-size: 13.5px;
+  overflow-wrap: anywhere;
 }
 
 .toast-detail {

@@ -6,7 +6,6 @@ import { accountLabel, appHue, appInitial, appLogo, connectHint, connectInput, c
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
-import { toast } from './toast.ts'
 import { AppSetup } from './app-setup.tsx'
 import { SlackCard } from './slack-card.tsx'
 import type { AppRequest, Sandbox, SessionEvent, SlackStatus } from './types.ts'
@@ -108,7 +107,6 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
       handle.queueTask(focusComposerIfLost)
     } catch (caught) {
       error = errorMessage(caught)
-      toast.error(`Could not decline ${current.appName}`, error)
     }
     declining = false
     handle.update()

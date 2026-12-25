@@ -6,7 +6,6 @@ import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import { envNamePattern, findSecretRequest, secretInput } from './session-format.ts'
-import { toast } from './toast.ts'
 import type { EnvVar, SecretRequest, SessionEvent } from './types.ts'
 import { ErrorText, Spinner, focusComposerIfLost } from './ui.tsx'
 
@@ -115,7 +114,6 @@ export function SecretCard(handle: Handle<{ event: SessionEvent; result?: Sessio
       handle.queueTask(focusComposerIfLost)
     } catch (caught) {
       error = errorMessage(caught)
-      toast.error(`Could not decline ${current.name}`, error)
     }
     busy = false
     handle.update()
