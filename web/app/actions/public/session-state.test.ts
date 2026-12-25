@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { interrupting, sendingNow, interruptLabel, interruptible, mergeMessage, messageState, pausedDetail, trayCount, newTranscriptState, reduceTranscript, sessionPage, terminalQueue, textSeen, withEditedText, type Live, type LocalSend } from './session-state.ts'
+import { editable, interrupting, sendingNow, interruptLabel, interruptible, mergeMessage, messageState, pausedDetail, trayCount, newTranscriptState, reduceTranscript, sessionPage, terminalQueue, textSeen, withEditedText, type Live, type LocalSend } from './session-state.ts'
 import type { Message, SessionEvent } from './types.ts'
 
 let counter = 0
@@ -220,6 +220,8 @@ describe('session page', () => {
     let before = sessionPage({ state, live, messages: [], locals, dismissed: new Set(), now: 0 })
     assert.equal(before.tray.length, 1)
     assert.equal(before.tray[0].saving, true)
+    assert.equal(interruptible(before, state, live), true)
+    assert.equal(editable(before.tray[0]), true)
     let after = sessionPage({ state, live, messages: [message({ id: 'm9', text: 'first', idempotencyKey: 'k1' })], locals, dismissed: new Set(), now: 0 })
     assert.equal(after.tray.length, 1)
     assert.equal(after.tray[0].messageId, 'm9')

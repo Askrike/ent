@@ -73,7 +73,7 @@ export function UpNext(
   }
 
   async function act(item: TrayItem, work: (item: TrayItem) => Promise<void>) {
-    if (busy.has(item.key)) return
+    if (busy.has(item.key) || item.saving) return
     oweFocus()
     busy.add(item.key)
     handle.update()
@@ -129,7 +129,7 @@ export function UpNext(
               {item.tag && <span class="mailbox-from">{item.tag}</span>}
               {busy.has(item.key) ? (
                 <Spinner size={12} />
-              ) : item.tag === 'terminal' || item.saving ? null : (
+              ) : item.tag === 'terminal' ? null : (
                 <span class="mailbox-actions">
                   {item.failed && (
                     <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => act(item, onRetry))}>

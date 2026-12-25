@@ -434,13 +434,13 @@ export function interruptLabel(live: Live, page: SessionPage) {
 }
 
 export function editable(item: TrayItem) {
-  return item.tag !== 'terminal' && (Boolean(item.failed) || Boolean(item.messageId))
+  return item.tag !== 'terminal' && (Boolean(item.failed) || Boolean(item.messageId) || Boolean(item.saving))
 }
 
 export function interruptible(page: SessionPage, state: TranscriptState, live: Live) {
   if (!live.sandboxRunning || !live.claudeRunning || live.askingBeforeStart) return false
   let held = state.turnOpen || live.question || live.permission || page.tray.some((item) => item.reason === pausedReason)
-  return held && page.tray.some((item) => !item.failed && item.messageId && item.tag !== 'terminal')
+  return held && page.tray.some((item) => !item.failed && (item.messageId || item.saving) && item.tag !== 'terminal')
 }
 
 export function withEditedText(draft: string, text: string) {

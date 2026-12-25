@@ -80,6 +80,7 @@ const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
 const sentBubbleMemoryMs = 30_000
+const localSaveWaitMs = 5000
 const sentBubbles = new Map<string, number>()
 
 const claudeAsksDetail = 'input needed'
@@ -409,7 +410,15 @@ export const SessionView = clientEntry(
       for (let local of locals) pressed.set(local.key, reason)
     }
 
+    async function localsSaved() {
+      let until = Date.now() + localSaveWaitMs
+      while (Date.now() < until && locals.some((local) => !local.failed && !messages.some((message) => message.idempotencyKey === local.key))) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+
     async function interruptAndSend() {
+      await localsSaved()
       let reason = log.state.turnOpen && !pausedNow() ? interrupting : sendingNow
       let before = new Map(pressed)
       pressAll(reason)
