@@ -287,6 +287,20 @@ import Testing
         #expect(model.outgoing.isEmpty)
     }
 
+    @Test func keepsTheNewerCopyTheLiveStreamBroughtBeforeTheSendReplied() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 201, json: #"{"message":{"id":"m1","claudeId":"s1","sandboxId":"sb1","text":"hello","status":"pending","mode":"queue","seq":1}}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        account.record(Message(id: "m1", sandboxId: "sb1", claudeId: "s1", text: "hello", status: .delivered))
+        let model = SessionModel(key: key, account: account)
+        model.send("hello")
+        await until { model.outgoing.isEmpty }
+        #expect(account.messages["m1"]?.status == .delivered)
+        #expect(model.upNext.isEmpty)
+    }
+
     @Test func keepsANotSentMessageAfterTheSessionScreenIsOpenedAgain() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

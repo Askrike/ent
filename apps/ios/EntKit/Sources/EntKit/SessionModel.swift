@@ -606,7 +606,13 @@ public final class SessionModel {
                     self.outgoing[index].messageId = sent?.id
                     self.outgoing[index].state = .queued
                 }
-                if let sent { self.account.record(sent) }
+                if let sent {
+                    if self.account.messages[sent.id] == nil {
+                        self.account.record(sent)
+                    } else {
+                        self.messagesDidChange()
+                    }
+                }
                 self.account.update(key) { $0.pending += 1 }
                 self.refreshSession(after: .milliseconds(600))
             } catch {
