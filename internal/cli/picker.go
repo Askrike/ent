@@ -28,11 +28,11 @@ func pick(title string, items []string, selected int) (int, error) {
 		return -1, errors.New("nothing to choose from")
 	}
 	fd := int(os.Stdin.Fd())
-	state, err := term.MakeRaw(fd)
+	restore, err := makeRaw(fd)
 	if err != nil {
 		return -1, err
 	}
-	defer term.Restore(fd, state)
+	defer restore()
 	first := 0
 	var drawn []string
 	drawnWidth := 0

@@ -23,6 +23,9 @@ func mustClient() (*client.Client, error) {
 	c, err := client.FromEnv()
 	if err == nil {
 		c.Source = "cli"
+		if isTTY(os.Stderr) {
+			c.StillWaiting = stillWaitingNotice(c.URL)
+		}
 	}
 	return c, err
 }

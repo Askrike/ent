@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/creack/pty"
-	"golang.org/x/term"
 )
 
 var claudeTokenRe = regexp.MustCompile(`sk-ant-oat[0-9A-Za-z_\-]{20,}`)
@@ -31,8 +30,8 @@ func runSetupToken() (string, error) {
 	if size, err := pty.GetsizeFull(os.Stdin); err == nil {
 		pty.Setsize(ptmx, size)
 	}
-	if state, err := term.MakeRaw(int(os.Stdin.Fd())); err == nil {
-		defer term.Restore(int(os.Stdin.Fd()), state)
+	if restore, err := makeRaw(int(os.Stdin.Fd())); err == nil {
+		defer restore()
 	}
 	go io.Copy(ptmx, os.Stdin)
 	var mu sync.Mutex

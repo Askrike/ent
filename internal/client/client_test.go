@@ -240,3 +240,30 @@ func TestConnectingToAnUnreachableServerIsExplainedInPlainWords(t *testing.T) {
 		t.Fatalf("err = %v, want it to start with %q", err, want)
 	}
 }
+
+func TestASlowReadSaysItIsStillWaitingAndAQuickOneDoesNot(t *testing.T) {
+	delay := make(chan time.Duration, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(<-delay)
+		w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	saved := stillWaitingAfter
+	stillWaitingAfter = 30 * time.Millisecond
+	t.Cleanup(func() { stillWaitingAfter = saved })
+	var said atomic.Int32
+	c, _ := New(Config{URL: srv.URL, Token: "ent_test"})
+	c.StillWaiting = func() { said.Add(1) }
+	delay <- 0
+	if _, err := c.Status(context.Background()); err != nil || said.Load() != 0 {
+		t.Fatalf("quick read: err %v, said still waiting %d times", err, said.Load())
+	}
+	delay <- 150 * time.Millisecond
+	if _, err := c.Status(context.Background()); err != nil || said.Load() != 1 {
+		t.Fatalf("slow read: err %v, said still waiting %d times", err, said.Load())
+	}
+	time.Sleep(60 * time.Millisecond)
+	if said.Load() != 1 {
+		t.Fatalf("said still waiting %d times after the read ended", said.Load())
+	}
+}

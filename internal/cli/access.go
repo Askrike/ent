@@ -60,9 +60,8 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 		if cols, rows, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 			ex.Rows, ex.Cols = rows, cols
 		}
-		state, err := term.MakeRaw(int(os.Stdin.Fd()))
-		if err == nil {
-			restore = func() { term.Restore(int(os.Stdin.Fd()), state) }
+		if raw, err := makeRaw(int(os.Stdin.Fd())); err == nil {
+			restore = raw
 			defer restore()
 		}
 		winch, stopWatching := watchTerminalResize()

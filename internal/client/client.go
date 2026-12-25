@@ -74,10 +74,11 @@ func SaveConfig(cfg Config) error {
 }
 
 type Client struct {
-	URL    string
-	Token  string
-	HTTP   *http.Client
-	Source string
+	URL          string
+	Token        string
+	HTTP         *http.Client
+	Source       string
+	StillWaiting func()
 }
 
 var ErrNotLoggedIn = errors.New("not signed in: run ent login with the address of your ent dashboard, such as ent login ent.example.com")
@@ -157,8 +158,9 @@ func IsConflict(err error) bool {
 }
 
 var (
-	readRetryDelays = []time.Duration{500 * time.Millisecond, 2 * time.Second}
-	readTimeout     = time.Minute
+	readRetryDelays   = []time.Duration{500 * time.Millisecond, 2 * time.Second}
+	readTimeout       = time.Minute
+	stillWaitingAfter = 8 * time.Second
 )
 
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
@@ -182,6 +184,10 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 func (c *Client) read(ctx context.Context, path string, out any) error {
 	attempt, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	if c.StillWaiting != nil {
+		waiting := time.AfterFunc(stillWaitingAfter, c.StillWaiting)
+		defer waiting.Stop()
+	}
 	err := c.do(attempt, http.MethodGet, path, nil, out)
 	if err != nil && ctx.Err() == nil && attempt.Err() != nil {
 		return &UnreachableError{URL: c.URL, Err: context.DeadlineExceeded}

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -227,4 +229,32 @@ func info(format string, a ...any) {
 
 func success(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, green("✓ ")+format+"\n", a...)
+}
+
+var rawTerminals atomic.Int32
+
+func makeRaw(fd int) (func(), error) {
+	state, err := term.MakeRaw(fd)
+	if err != nil {
+		return nil, err
+	}
+	rawTerminals.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			term.Restore(fd, state)
+			rawTerminals.Add(-1)
+		})
+	}, nil
+}
+
+var saidStillWaiting sync.Once
+
+func stillWaitingNotice(server string) func() {
+	return func() {
+		if rawTerminals.Load() > 0 {
+			return
+		}
+		saidStillWaiting.Do(func() { info("still waiting for %s to answer; Ctrl+C stops", server) })
+	}
 }
