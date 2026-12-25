@@ -332,6 +332,14 @@ function isImageName(name: string) {
   return /\.(png|jpe?g|gif|webp)$/i.test(name)
 }
 
+const sentThumbHeight = 110
+const sentThumbWidths = new Map<string, number>()
+
+function sentThumbWidth(naturalWidth: number, naturalHeight: number) {
+  if (!naturalWidth || !naturalHeight) return sentThumbHeight
+  return Math.round(Math.min(258, Math.max(62, (sentThumbHeight * naturalWidth) / naturalHeight)))
+}
+
 function SentThumb(handle: Handle<{ src: string; name: string; onOpen: () => void }>) {
   let failed = false
   return () => {
@@ -344,10 +352,20 @@ function SentThumb(handle: Handle<{ src: string; name: string; onOpen: () => voi
           src={src}
           alt=""
           loading="lazy"
-          mix={on('error', () => {
-            failed = true
-            handle.update()
-          })}
+          style={{ width: `${sentThumbWidths.get(src) ?? sentThumbHeight}px` }}
+          mix={[
+            on('load', (event) => {
+              let image = event.currentTarget
+              let width = sentThumbWidth(image.naturalWidth, image.naturalHeight)
+              if (sentThumbWidths.get(src) === width) return
+              sentThumbWidths.set(src, width)
+              handle.update()
+            }),
+            on('error', () => {
+              failed = true
+              handle.update()
+            }),
+          ]}
         />
       </button>
     )
