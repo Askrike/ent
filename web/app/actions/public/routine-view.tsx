@@ -452,7 +452,7 @@ export const RoutineView = clientEntry(
             ? 'Runs with the last payload the link received.'
             : 'Runs without a payload, since the link has not received one yet.'
         if (run.status === 'skipped') toast.info(`Skipped: ${run.reason || 'a run is still going'}`)
-        else announceRunStart(seen ?? run, routineLabel(routine), linked ? payloadNote : undefined)
+        else announceRunStart(seen ?? run, routineLabel(routine), linked ? payloadNote : undefined, { href: '#runs-title', label: 'View runs' })
       } catch (caught) {
         toast.error(`Could not run ${routineLabel(routine)}`, errorMessage(caught))
       }
