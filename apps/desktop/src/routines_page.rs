@@ -614,10 +614,8 @@ impl Workspace {
                             store.apply_run_answer(run.clone());
                             if skipped {
                                 store.toast(format!("Skipped: {reason}"), None, false, cx);
-                            } else if let Some(failed) = seen.filter(|s| s.status == "failed") {
-                                store.toast(format!("Could not run {label}"), Some(upper_first(&failed.reason)).filter(|r| !r.is_empty()), true, cx);
                             } else {
-                                store.toast(format!("Started {label}"), None, false, cx);
+                                store.announce_run_start(seen.as_ref().unwrap_or(&run), label, cx);
                             }
                         });
                     }

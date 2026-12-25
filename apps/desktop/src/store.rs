@@ -163,6 +163,7 @@ pub struct Store {
     update_task: Option<Task<()>>,
     needs_resync: bool,
     toast_seq: u64,
+    starting_runs: std::collections::HashMap<String, (String, std::time::Instant)>,
     stream_stop: Option<Arc<AtomicBool>>,
     session_refresh: HashSet<String>,
     session_refresh_task: Option<Task<()>>,
@@ -231,6 +232,7 @@ impl Store {
             update_task: None,
             needs_resync: false,
             toast_seq: 0,
+            starting_runs: std::collections::HashMap::new(),
             stream_stop: None,
             session_refresh: HashSet::new(),
             session_refresh_task: None,
@@ -993,6 +995,7 @@ impl Store {
             }
             "run" => {
                 let Some(run) = event.run else { return false };
+                self.notice_run_update(&run, cx);
                 self.apply_run(run);
                 true
             }
@@ -1160,6 +1163,32 @@ impl Store {
             if newer {
                 routine.last_run = Some(run);
             }
+        }
+    }
+
+    pub fn announce_run_start(&mut self, run: &Run, label: String, cx: &mut Context<Self>) {
+        if run_failed_to_start(run) {
+            self.toast(format!("Could not run {label}"), Some(crate::routines_page::upper_first(&run.reason)).filter(|r| !r.is_empty()), true, cx);
+            return;
+        }
+        self.toast(format!("Started {label}"), None, false, cx);
+        if run_still_starting(run) {
+            self.starting_runs.insert(run.id.clone(), (label, std::time::Instant::now()));
+        }
+    }
+
+    fn notice_run_update(&mut self, run: &Run, cx: &mut Context<Self>) {
+        let Some((_, started_at)) = self.starting_runs.get(&run.id) else { return };
+        if started_at.elapsed() > Duration::from_secs(30) {
+            self.starting_runs.remove(&run.id);
+            return;
+        }
+        if run_still_starting(run) {
+            return;
+        }
+        let Some((label, _)) = self.starting_runs.remove(&run.id) else { return };
+        if run_failed_to_start(run) {
+            self.toast(format!("Could not run {label}"), Some(crate::routines_page::upper_first(&run.reason)).filter(|r| !r.is_empty()), true, cx);
         }
     }
 
@@ -1770,4 +1799,12 @@ mod tests {
         assert_eq!(store.session_model().as_deref(), Some("claude-opus-5-5"));
         assert_eq!(Store::new(Snapshot::default()).session_model(), None);
     }
+}
+
+fn run_still_starting(run: &Run) -> bool {
+    matches!(run.status.as_str(), "queued" | "starting" | "delivering")
+}
+
+fn run_failed_to_start(run: &Run) -> bool {
+    run.status == "failed" && run.retry_at.is_none()
 }
