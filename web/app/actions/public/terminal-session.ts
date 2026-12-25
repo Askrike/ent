@@ -3,6 +3,7 @@ import { Terminal, type ILink } from '@xterm/xterm'
 
 import {
   clampFontSize,
+  claimWindowSize,
   clipboardText,
   controlCharacter,
   extraKeyData,
@@ -259,6 +260,17 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
   terminal.onBinary((data) => send(Uint8Array.from(data, (char) => char.charCodeAt(0))))
   terminal.onResize(({ rows, cols }) => send(JSON.stringify({ type: 'resize', rows, cols })))
 
+  function claimSize() {
+    if (container.clientWidth > 0 && container.clientHeight > 0) send(encoder.encode(claimWindowSize))
+  }
+
+  function claimSizeWhenShown() {
+    if (document.visibilityState === 'visible') claimSize()
+  }
+
+  terminal.textarea?.addEventListener('focus', claimSize)
+  document.addEventListener('visibilitychange', claimSizeWhenShown)
+
   let observer = new ResizeObserver(() => safeFit())
   observer.observe(container)
   let fitAfterFontsLoad = () => requestAnimationFrame(() => {
@@ -405,6 +417,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
       window.removeEventListener('offline', noteOffline)
       window.removeEventListener('online', backOnline)
       document.removeEventListener('visibilitychange', resumeLost)
+      document.removeEventListener('visibilitychange', claimSizeWhenShown)
       clearTimeout(retryTimer)
       stopTouch()
       container.removeEventListener('contextmenu', preventMenu)

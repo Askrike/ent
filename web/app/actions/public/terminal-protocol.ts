@@ -4,6 +4,8 @@ export function terminalPath(sandboxId: string, rows: number, cols: number, fres
   return `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/terminal?${query}`
 }
 
+export const claimWindowSize = '\x1b[I'
+
 export function clipboardText(osc52: string) {
   let encoded = osc52.slice(osc52.indexOf(';') + 1)
   if (!encoded || encoded === '?') return null
