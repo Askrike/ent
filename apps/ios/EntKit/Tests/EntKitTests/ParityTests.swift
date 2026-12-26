@@ -756,6 +756,19 @@ import FoundationNetworking
         #expect(settings.environment.map(\.key) == ["A", "B"])
     }
 
+    @Test func saysEnvironmentVariablesFailedToLoadUntilTheyDo() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/env", status: 500, json: #"{"error":"database is locked"}"#)
+        transport.on("GET", "/api/v1/env", json: #"[{"key":"A","value":"","secret":true}]"#)
+        let settings = SettingsModel(account: account(transport))
+        await settings.load()
+        #expect(settings.environmentFailed)
+        #expect(settings.environment.isEmpty)
+        await settings.reloadEnvironment()
+        #expect(!settings.environmentFailed)
+        #expect(settings.environment.map(\.key) == ["A"])
+    }
+
     @Test func reloadsEnvironmentOnceMoreWhenAChangeArrivesMidReload() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/env", json: #"[{"key":"B","value":"","secret":true}]"#)

@@ -85,7 +85,7 @@ struct SettingsView: View {
                             NavigationLink {
                                 EnvironmentView(settings: settings)
                             } label: {
-                                LabeledContent("Environment variables", value: settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
+                                LabeledContent("Environment variables", value: settings.environmentFailed ? "Couldn’t load" : settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
                             }
                         }
                         if shows(SettingsSearch.git) {
@@ -410,7 +410,15 @@ struct EnvironmentView: View {
     var body: some View {
         List {
             Section {
-                if settings.environment.isEmpty {
+                if settings.environmentFailed {
+                    HStack {
+                        Label("Couldn’t load your environment variables.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button("Try Again") { Task { await settings.reloadEnvironment() } }
+                            .buttonStyle(.borderless)
+                    }
+                } else if settings.environment.isEmpty {
                     Text("No variables yet.").foregroundStyle(.secondary)
                 }
                 ForEach(settings.environment) { variable in

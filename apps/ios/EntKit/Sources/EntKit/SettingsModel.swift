@@ -9,6 +9,7 @@ public final class SettingsModel {
     public private(set) var savingAutoSwitch = false
     public private(set) var savingAutoStop = false
     public private(set) var environment: [EnvVar] = []
+    public private(set) var environmentFailed = false
     public private(set) var integrations: Integrations?
     public private(set) var links: [ServerLink] = []
     public private(set) var pages: [PageRef] = []
@@ -42,7 +43,12 @@ public final class SettingsModel {
             links = status.settingsLinks.filter { $0.url != nil }
             pages = status.pages.filter(\.isSettings)
         }
-        if let vars = try? await vars { environment = vars.sorted { $0.key < $1.key } }
+        do {
+            environment = try await vars.sorted { $0.key < $1.key }
+            environmentFailed = false
+        } catch {
+            environmentFailed = true
+        }
         do {
             let value = try await fetched
             integrations = value
@@ -194,6 +200,7 @@ public final class SettingsModel {
             environmentChangedMeanwhile = false
             guard let fresh = try? await account.client.environment(), environmentChanges == 0 else { return }
             environment = fresh.sorted { $0.key < $1.key }
+            environmentFailed = false
         } while environmentChangedMeanwhile
     }
 
