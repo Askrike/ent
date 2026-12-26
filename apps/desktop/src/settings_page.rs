@@ -122,6 +122,8 @@ pub struct SettingsPage {
     pub accounts_error: Option<String>,
     pub env: Vec<EnvVar>,
     pub tokens: Vec<ApiToken>,
+    pub env_failed: bool,
+    pub tokens_failed: bool,
     pub repos: Option<Vec<Repo>>,
     pub repos_error: Option<String>,
     pub busy: HashSet<String>,
@@ -394,6 +396,8 @@ impl SettingsPage {
             accounts_error: None,
             env: Vec::new(),
             tokens: Vec::new(),
+            env_failed: false,
+            tokens_failed: false,
             repos: None,
             repos_error: None,
             busy: HashSet::new(),
@@ -532,17 +536,19 @@ impl SettingsPage {
                 Ok(std::thread::scope(|scope| {
                     let me = scope.spawn(|| fetch::<MyUser>(c, "/api/v1/me").ok());
                     let integrations = scope.spawn(|| fetch::<FullIntegrations>(c, "/api/v1/integrations"));
-                    let env = scope.spawn(|| fetch::<Vec<EnvVar>>(c, "/api/v1/env").unwrap_or_default());
-                    let tokens = scope.spawn(|| fetch::<Vec<ApiToken>>(c, "/api/v1/tokens").unwrap_or_default());
-                    (me.join().ok().flatten(), integrations.join().unwrap_or_else(|_| Err(api_error("request failed"))), env.join().unwrap_or_default(), tokens.join().unwrap_or_default())
+                    let env = scope.spawn(|| fetch::<Vec<EnvVar>>(c, "/api/v1/env").ok());
+                    let tokens = scope.spawn(|| fetch::<Vec<ApiToken>>(c, "/api/v1/tokens").ok());
+                    (me.join().ok().flatten(), integrations.join().unwrap_or_else(|_| Err(api_error("request failed"))), env.join().ok().flatten(), tokens.join().ok().flatten())
                 }))
             },
             |this, (me, integrations, env, tokens), window, cx| {
                 if me.is_some() {
                     this.me = me;
                 }
-                this.env = env;
-                this.tokens = tokens;
+                this.env_failed = env.is_none();
+                this.tokens_failed = tokens.is_none();
+                this.env = env.unwrap_or_default();
+                this.tokens = tokens.unwrap_or_default();
                 match integrations {
                     Ok(integrations) => {
                         let git = integrations.git.clone();
@@ -594,9 +600,11 @@ impl SettingsPage {
                 }
                 if let Some(env) = env {
                     this.env = env;
+                    this.env_failed = false;
                 }
                 if let Some(tokens) = tokens {
                     this.tokens = tokens;
+                    this.tokens_failed = false;
                 }
             },
         );
@@ -2320,15 +2328,14 @@ impl SettingsPage {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .px_4()
-                    .pt_4()
-                    .pb_3()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Git identity"))
-                    .child(hint("The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.", &theme)),
+                div().px_4().pt_4().pb_3().child(head(
+                    Some(logo_box(Glyph::Branch, &theme).into_any_element()),
+                    "Git identity",
+                    Vec::new(),
+                    Some("The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.".into()),
+                    Vec::new(),
+                    &theme,
+                )),
             )
             .child(
                 div()
@@ -2382,16 +2389,16 @@ impl SettingsPage {
             .flex()
             .flex_col()
             .child(
-                div()
-                    .px_4()
-                    .pt_4()
-                    .pb_3()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Environment variables"))
-                    .child(hint("Set in every sandbox, running ones too: new terminals and Claude sessions get a change within seconds. Secret values are never shown again.", &theme)),
+                div().px_4().pt_4().pb_3().child(head(
+                    Some(logo_box(Glyph::Braces, &theme).into_any_element()),
+                    "Environment variables",
+                    Vec::new(),
+                    Some("Set in every sandbox, running ones too: new terminals and Claude sessions get a change within seconds. Secret values are never shown again.".into()),
+                    Vec::new(),
+                    &theme,
+                )),
             )
+            .when(self.env_failed, |d| d.child(self.load_failed("env-load-retry", "Could not load your environment variables.", cx)))
             .child(table)
             .child(
                 footer(&theme)
@@ -2434,17 +2441,21 @@ impl SettingsPage {
                 .flex()
                 .items_start()
                 .gap_3()
+                .child(logo_box(Glyph::Key, &theme))
                 .child(
                     div()
                         .flex_1().min_w_0()
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("API tokens"))
+                        .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("API tokens"))
                         .child(sui::code_hint(&[("For the CLI, MCP server and scripts. ", false), (" ent login ", true), (" creates one for you.", false)], &theme)),
                 )
                 .child(btn("tokens-sign-out-everywhere", "Sign out everywhere").small().ghost().on_click(cx.listener(|this, _, window, cx| this.ask(Confirm::SignOutEverywhere, window, cx)))),
         );
+        if self.tokens_failed {
+            body = body.child(self.load_failed("tokens-load-retry", "Could not load your API tokens.", cx));
+        }
         if let Some(token) = self.new_token.as_ref().filter(|t| !t.token.is_empty()) {
             let value = token.token.clone();
             body = body.child(
@@ -2531,6 +2542,21 @@ impl SettingsPage {
                 .when_some(self.error("tokens", &theme), |d, e| d.child(div().w_full().child(e))),
         );
         card("settings-tokens", &theme).child(body).into_any_element()
+    }
+
+    fn load_failed(&self, id: &'static str, message: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        div()
+            .px_4()
+            .pb_3()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(glyph(Glyph::Alert, 14., theme.muted))
+            .child(div().text_size(px(12.5)).text_color(theme.muted).child(message))
+            .child(btn(id, "Try again").small().ghost().on_click(cx.listener(|this, _, window, cx| this.reload(window, cx))))
+            .into_any_element()
     }
 
     fn this_app_card(&self, cx: &mut Context<Self>) -> AnyElement {
