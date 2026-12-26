@@ -1,4 +1,4 @@
-{ lib, buildGoModule, go_1_27, fetchurl, version }:
+{ lib, stdenv, buildGoModule, go_1_27, fetchurl, installShellFiles, version }:
 
 let
   goWithSecurityFixes = go_1_27.overrideAttrs (old: rec {
@@ -27,12 +27,21 @@ in
     ];
   };
 
-  vendorHash = "sha256-ZntqTE0mn4BoJV56B5xU0NVEd/dvGnepcbO1gpS5ow8=";
+  vendorHash = "sha256-jJi7ddfcntUJl63rLDQKfRfA8Rg3f9G3cnkAS6VM144=";
 
   subPackages = [ "cmd/ent" ];
   env.CGO_ENABLED = 0;
   ldflags = [ "-s" "-w" "-X github.com/Askrike/ent/internal/version.Version=${version}" ];
   doCheck = false;
+
+  nativeBuildInputs = [ installShellFiles ];
+  postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
+    export HOME="$TMPDIR"
+    installShellCompletion --cmd ent \
+      --bash <("$out/bin/ent" completion bash) \
+      --fish <("$out/bin/ent" completion fish) \
+      --zsh <("$out/bin/ent" completion zsh)
+  '';
 
   meta = {
     description = "CLI, control plane and worker for ent sandboxes";
