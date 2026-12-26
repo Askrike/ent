@@ -1173,6 +1173,7 @@ struct AttachmentChips: View {
             Text(item.name)
                 .font(.caption)
                 .lineLimit(1)
+                .truncationMode(.middle)
             if case .failed = item.state {
                 Button("Retry") { Task { await tray.retry(item.id) } }
                     .font(.caption.weight(.semibold))
