@@ -75,6 +75,7 @@ struct MainView: View {
             }
         }
         .opensPageLinksInApp(account)
+        .failureAlert("Couldn’t Do That", failure: Binding(get: { account.runStartFailure }, set: { account.runStartFailure = $0 }))
         .task {
             await account.restoreCache()
             account.activate()

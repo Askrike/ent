@@ -5,6 +5,35 @@ import Testing
 import FoundationNetworking
 #endif
 
+@MainActor
+@Suite struct RunStartTests {
+    @Test func saysARunThatFailsWhileStartingCouldNotRun() async throws {
+        let account = Account(credentials: DemoTransport.credentials, transport: DemoTransport(), cache: temporaryCache())
+        await account.reload()
+        account.startingRuns["run-1"] = StartingRun(routine: "Nightly", at: Date())
+        account.apply(RoutineRun(id: "run-1", routineId: "rt-deps", status: .starting))
+        #expect(account.runStartFailure == nil)
+        var failed = RoutineRun(id: "run-1", routineId: "rt-deps", status: .failed)
+        failed.reason = "not enough room for the fork"
+        account.apply(failed)
+        #expect(account.runStartFailure?.message == "Couldn’t run Nightly. Not enough room for the fork")
+        #expect(account.startingRuns.isEmpty)
+    }
+
+    @Test func staysQuietForARetryOrAnOldRun() async throws {
+        let account = Account(credentials: DemoTransport.credentials, transport: DemoTransport(), cache: temporaryCache())
+        await account.reload()
+        account.startingRuns["run-1"] = StartingRun(routine: "Nightly", at: Date())
+        var retrying = RoutineRun(id: "run-1", routineId: "rt-deps", status: .failed)
+        retrying.retryAt = Date().addingTimeInterval(60)
+        account.apply(retrying)
+        account.startingRuns["run-2"] = StartingRun(routine: "Nightly", at: Date().addingTimeInterval(-31))
+        account.apply(RoutineRun(id: "run-2", routineId: "rt-deps", status: .failed))
+        #expect(account.runStartFailure == nil)
+        #expect(account.startingRuns.isEmpty)
+    }
+}
+
 @Suite struct RoutineModelTests {
     @Test func saysARunCouldNotStartWithItsReason() {
         #expect(RunNotStarted(routine: "Nightly", reason: "sandbox web is stopped").localizedDescription == "Couldn’t run Nightly. Sandbox web is stopped")

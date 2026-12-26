@@ -45,6 +45,13 @@ public enum RunStatus: String, Codable, Sendable {
         }
     }
 
+    public var stillStarting: Bool {
+        switch self {
+        case .queued, .starting, .delivering: true
+        default: false
+        }
+    }
+
     public var label: String {
         switch self {
         case .queued: "Queued"
@@ -89,9 +96,10 @@ public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
     public var createdAt: Date?
     public var startedAt: Date?
     public var finishedAt: Date?
+    public var retryAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, routineId, routineName, manual, status, reason, outcome, summary, sandboxName, session, stateDetail, createdAt, startedAt, finishedAt
+        case id, routineId, routineName, manual, status, reason, outcome, summary, sandboxName, session, stateDetail, createdAt, startedAt, finishedAt, retryAt
     }
 
     public init(id: String, routineId: String, status: RunStatus, outcome: String = "", summary: String = "", createdAt: Date? = nil) {
@@ -124,6 +132,11 @@ public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
         createdAt = c.date(.createdAt)
         startedAt = c.date(.startedAt)
         finishedAt = c.date(.finishedAt)
+        retryAt = c.date(.retryAt)
+    }
+
+    public var failedToStart: Bool {
+        status == .failed && retryAt == nil
     }
 
     public var passed: Bool? {

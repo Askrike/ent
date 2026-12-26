@@ -38,8 +38,10 @@ public final class Account {
     public internal(set) var templates: [SandboxTemplate] = []
     public private(set) var sizes: [SandboxSize] = SandboxSize.defaults
     public internal(set) var busyRoutines: Set<String> = []
+    public var runStartFailure: ShownError?
     public var onUnauthorized: (@MainActor () -> Void)?
     @ObservationIgnored var unsent: [SessionKey: [OutgoingMessage]] = [:]
+    @ObservationIgnored var startingRuns: [String: StartingRun] = [:]
 
     @ObservationIgnored public let cache: DiskCache
     @ObservationIgnored private var feedTask: Task<Void, Never>?

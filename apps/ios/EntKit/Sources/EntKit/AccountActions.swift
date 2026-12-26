@@ -10,6 +10,7 @@ extension Account {
     }
 
     public func apply(_ run: RoutineRun) {
+        noticeRunUpdate(run)
         guard let index = routines.firstIndex(where: { $0.id == run.routineId }) else { return }
         if let last = routines[index].lastRun, last.id != run.id, let lastCreated = last.createdAt, let created = run.createdAt, created < lastCreated { return }
         routines[index].lastRun = run
@@ -56,11 +57,23 @@ extension Account {
         let run = try await client.runRoutine(routine.id)
         var applied = run
         if applied.routineId.isEmpty { applied.routineId = routine.id }
-        if let seen = self.routine(applied.routineId)?.lastRun, seen.id == applied.id {
-            if applied.status != .skipped, seen.status == .failed { throw RunNotStarted(routine: routine.displayName, reason: seen.reason) }
+        let seen = self.routine(applied.routineId)?.lastRun.flatMap { $0.id == applied.id ? $0 : nil }
+        if seen == nil { apply(applied) }
+        guard applied.status != .skipped else { return }
+        let current = seen ?? applied
+        if current.failedToStart { throw RunNotStarted(routine: routine.displayName, reason: current.reason) }
+        if current.status.stillStarting { startingRuns[applied.id] = StartingRun(routine: routine.displayName, at: Date()) }
+    }
+
+    func noticeRunUpdate(_ run: RoutineRun, now: Date = Date()) {
+        guard let entry = startingRuns[run.id] else { return }
+        if now.timeIntervalSince(entry.at) > StartingRun.window {
+            startingRuns[run.id] = nil
             return
         }
-        apply(applied)
+        if run.status.stillStarting { return }
+        startingRuns[run.id] = nil
+        if run.failedToStart { runStartFailure = ShownError(RunNotStarted(routine: entry.routine, reason: run.reason)) }
     }
 
     public func setPaused(_ routine: Routine, _ paused: Bool) async throws {
@@ -201,6 +214,12 @@ public enum RoutineGroups {
             RoutineGroup(id: "finished", title: finished.count == 1 ? "1 finished reminder" : "\(finished.count) finished reminders", routines: finished, folded: true)
         ].filter { !$0.routines.isEmpty }
     }
+}
+
+struct StartingRun {
+    static let window: TimeInterval = 30
+    var routine: String
+    var at: Date
 }
 
 /// Run now's answer arrived after the live feed already reported the run as failed, so it never started.
