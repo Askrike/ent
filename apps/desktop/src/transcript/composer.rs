@@ -572,7 +572,16 @@ impl SessionView {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().truncate().text_size(px(12.)).text_color(theme.text).child(item.name.clone()))
+                            .child({
+                                let (start, end) = split_attachment_name(&item.name);
+                                div()
+                                    .min_w_0()
+                                    .flex()
+                                    .text_size(px(12.))
+                                    .text_color(theme.text)
+                                    .child(div().min_w_0().truncate().child(start))
+                                    .when(!end.is_empty(), |d| d.child(div().flex_none().whitespace_nowrap().child(end)))
+                            })
                             .child(div().truncate().text_size(px(11.)).text_color(if failed { theme.danger } else { theme.faint }).child(match &item.status {
                                 Status::Failed(error) => error.clone(),
                                 _ => format_bytes(item.size),
@@ -852,6 +861,12 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_end_of_a_long_attachment_name() {
+        assert_eq!(split_attachment_name("notes.txt"), ("notes.txt".into(), String::new()));
+        assert_eq!(split_attachment_name("Screenshot 2026-12-25 at 05.14.50.png"), ("Screenshot 2026-12-25 at ".into(), "05.14.50.png".into()));
+    }
+
+    #[test]
     fn keeps_drafts_per_session() {
         write_draft("a", "hello");
         write_draft("b", "");
@@ -860,4 +875,15 @@ mod tests {
         write_draft("a", "");
         assert_eq!(read_draft("a"), "");
     }
+}
+
+const KEPT_NAME_END: usize = 12;
+
+fn split_attachment_name(name: &str) -> (String, String) {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= KEPT_NAME_END + 4 {
+        return (name.to_string(), String::new());
+    }
+    let split = chars.len() - KEPT_NAME_END;
+    (chars[..split].iter().collect(), chars[split..].iter().collect())
 }
