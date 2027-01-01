@@ -181,6 +181,10 @@ func (s *Server) handleSetSessionEngine(w http.ResponseWriter, r *http.Request) 
 		s.sessionsChanged(rec.ID)
 		s.resumeSession(ctx, w, rec.ID, sid, "")
 	case engineACP:
+		if found, err := s.store.SessionByClaude(r.Context(), rec.ID, sid); err == nil && found.ClaudeUserID != "" {
+			writeError(w, http.StatusBadRequest, guestNeedsTerminal)
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), acpStartTimeout)
 		defer cancel()
 		if _, err := s.runInSandbox(ctx, rec.ID, stopSessionScript(sid), io.Discard); err != nil {

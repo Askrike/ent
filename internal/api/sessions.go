@@ -34,7 +34,7 @@ type ClaudeSession struct {
 	Size            int64     `json:"size"`
 	Key             string    `json:"key,omitempty"`
 	Origin          *Origin   `json:"origin,omitempty"`
-	ClaudeOf        string    `json:"claudeOf,omitempty"`
+	Guest           *GuestRun `json:"guest,omitempty"`
 	Pending         int       `json:"pending,omitempty"`
 	Paused          bool      `json:"paused,omitempty"`
 	Channel         bool      `json:"channel,omitempty"`
@@ -142,6 +142,11 @@ type NewSession struct {
 	TimeoutSeconds int        `json:"timeoutSeconds,omitempty"`
 	Engine         string     `json:"engine,omitempty"`
 	Claude         string     `json:"claude,omitempty"`
+}
+
+type GuestRun struct {
+	Label string `json:"label"`
+	Title string `json:"title"`
 }
 
 const (

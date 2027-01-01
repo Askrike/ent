@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net"
@@ -114,8 +115,8 @@ func TestAGuestRunsSessionsOnTheirOwnClaudeAccountByDefault(t *testing.T) {
 	if code != http.StatusCreated || !carries(script, "bob-claude-token") || carries(script, "carol-claude-token") {
 		t.Fatalf("guest session: %d, carries bob's token %v", code, carries(script, "bob-claude-token"))
 	}
-	if session.ClaudeOf != "bob" {
-		t.Fatalf("session says it runs on %q's account, want bob", session.ClaudeOf)
+	if session.Guest == nil || session.Guest.Label != "Your Claude" {
+		t.Fatalf("bob's own session is labelled %+v, want Your Claude", session.Guest)
 	}
 	rec, err := f.s.store.SessionByClaude(t.Context(), f.sandbox.ID, session.ID)
 	if err != nil || rec.ClaudeUserID != f.bob.ID {
@@ -126,13 +127,13 @@ func TestAGuestRunsSessionsOnTheirOwnClaudeAccountByDefault(t *testing.T) {
 	}
 
 	owners, script, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeOwner})
-	if code != http.StatusCreated || carries(script, "bob-claude-token") || owners.ClaudeOf != "" {
-		t.Fatalf("guest session on the owner's account: %d %q", code, owners.ClaudeOf)
+	if code != http.StatusCreated || carries(script, "bob-claude-token") || owners.Guest == nil || owners.Guest.Label != "carol's Claude" {
+		t.Fatalf("guest session on the owner's account: %d %+v", code, owners.Guest)
 	}
 
 	carols, script, code := f.start(t, f.carolToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
-	if code != http.StatusCreated || carries(script, "bob-claude-token") || carols.ClaudeOf != "" {
-		t.Fatalf("owner's session: %d %q", code, carols.ClaudeOf)
+	if code != http.StatusCreated || carries(script, "bob-claude-token") || carols.Guest != nil {
+		t.Fatalf("owner's session: %d %+v", code, carols.Guest)
 	}
 
 	if _, _, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine, Engine: engineACP}); code != http.StatusBadRequest {
@@ -146,8 +147,8 @@ func TestAGuestRunsSessionsOnTheirOwnClaudeAccountByDefault(t *testing.T) {
 func TestAGuestWithoutAClaudeAccountFallsBackToTheOwnersOnlyWhenTheyDidNotAskForTheirOwn(t *testing.T) {
 	f := newGuestFixture(t)
 	session, script, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
-	if code != http.StatusCreated || session.ClaudeOf != "" || !strings.Contains(script, `rm -f "$state/`+session.ID+`.claude"`) {
-		t.Fatalf("default without an account: %d %q", code, session.ClaudeOf)
+	if code != http.StatusCreated || session.Guest == nil || session.Guest.Label != "carol's Claude" || !strings.Contains(script, `rm -f "$state/`+session.ID+`.claude"`) {
+		t.Fatalf("default without an account: %d %+v", code, session.Guest)
 	}
 	rec := sendJSON(f.s, "POST", "/api/v1/sandboxes/"+f.sandbox.ID+"/sessions", f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Settings → Claude Code") {
@@ -224,5 +225,74 @@ func TestTheClaudeAccountScriptsHandTheTokenOnlyToTheSession(t *testing.T) {
 	out, err = exec.Command("bash", "-c", "state="+state+"\nexport ANTHROPIC_API_KEY=owner-key\n"+stageClaudeAccount(sid, "")+"\n"+loadClaudeAccount(sid)+"\nprintf '%s|%s' \"${CLAUDE_CODE_OAUTH_TOKEN-unset}\" \"$ANTHROPIC_API_KEY\"").CombinedOutput()
 	if err != nil || string(out) != "unset|owner-key" {
 		t.Fatalf("without a guest token: %q %v", out, err)
+	}
+}
+
+func TestTheOwnerSeesWhichGuestStartedASessionAndOnWhoseClaude(t *testing.T) {
+	f := newGuestFixture(t)
+	if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
+		t.Fatal(err)
+	}
+	onBob, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	onCarol, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeOwner})
+	carolsOwn, _, _ := f.start(t, f.carolToken, api.NewSession{Prompt: "hi"})
+	carol, err := f.s.store.User(t.Context(), f.sandbox.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asCarol := context.WithValue(t.Context(), principalKey{}, principal{user: carol})
+	label := func(id string) string {
+		rec, err := f.s.store.SessionByClaude(t.Context(), f.sandbox.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, ok := f.s.guestRun(asCarol, rec, map[string]string{})
+		if !ok {
+			return ""
+		}
+		return run.Label + " | " + run.Title
+	}
+	if got := label(onBob.ID); got != "bob's Claude | Started by bob · Runs on bob's Claude account" {
+		t.Fatalf("carol sees bob's own-account session as %q", got)
+	}
+	if got := label(onCarol.ID); got != "bob · your Claude | Started by bob · Runs on your Claude account" {
+		t.Fatalf("carol sees bob's session on her account as %q", got)
+	}
+	if got := label(carolsOwn.ID); got != "" {
+		t.Fatalf("carol's own session is labelled %q", got)
+	}
+}
+
+func TestAGuestSeesOnlyTheirOwnSessionsOfASharedSandboxAmongTheirSessions(t *testing.T) {
+	f := newGuestFixture(t)
+	onCarol, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	carolsOwn, _, _ := f.start(t, f.carolToken, api.NewSession{Prompt: "hi"})
+	f.s.sessionCache.mu.Lock()
+	f.s.sessionCache.list = func(context.Context, api.Sandbox) ([]api.ClaudeSession, error) {
+		return []api.ClaudeSession{{ID: onCarol.ID, SandboxID: f.sandbox.ID}, {ID: carolsOwn.ID, SandboxID: f.sandbox.ID}}, nil
+	}
+	f.s.sessionCache.entries = map[string]*listingCacheEntry[api.ClaudeSession]{}
+	f.s.sessionCache.mu.Unlock()
+	rec := call(f.s, "GET", "/api/v1/sessions?scope=mine", f.bobToken)
+	var listed []api.ClaudeSession
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if len(listed) != 1 || listed[0].ID != onCarol.ID || listed[0].Guest == nil || listed[0].Guest.Label != "carol's Claude" {
+		t.Fatalf("bob's sessions: %+v", listed)
+	}
+}
+
+func TestAGuestAccountSessionCannotSwitchToTheACPEngine(t *testing.T) {
+	f := newGuestFixture(t)
+	if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
+		t.Fatal(err)
+	}
+	session, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	for _, token := range []string{f.bobToken, f.carolToken} {
+		rec := sendJSON(f.s, "POST", "/api/v1/sandboxes/"+f.sandbox.ID+"/sessions/"+session.ID+"/engine", token, api.SessionEngine{Engine: engineACP})
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "terminal engine") {
+			t.Fatalf("switching a guest-account session to ACP: %d %s", rec.Code, rec.Body)
+		}
 	}
 }

@@ -1156,7 +1156,7 @@ export const SessionView = clientEntry(
                   {subagentLabel(session.subagentModel)}
                 </span>
               )}
-              {canUse && <EngineSwitch session={session} onSwitched={(engine) => { changeLocally({ engine: engine === 'acp' ? 'acp' : undefined, tmux: undefined }); refreshSoon(800) }} />}
+              {canUse && !session.guest && <EngineSwitch session={session} onSwitched={(engine) => { changeLocally({ engine: engine === 'acp' ? 'acp' : undefined, tmux: undefined }); refreshSoon(800) }} />}
               <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
                 <a class="origin-badge" href={routineHref({ id: session.origin.id || session.origin.name || '', name: '' })} title="This session was started by a routine">
@@ -1165,10 +1165,10 @@ export const SessionView = clientEntry(
                 </a>
               )}
               {session.origin?.kind === 'slack' && SlackOrigin(session.origin)}
-              {session.claudeOf && (
-                <span class="origin-badge" title={`Runs on ${session.claudeOf}'s Claude account, not the sandbox owner's`}>
+              {session.guest && (
+                <span class="session-chip session-chip-guest" title={session.guest.title}>
                   <Icon name="asterisk" size={12} />
-                  On <strong>{`${session.claudeOf}'s`}</strong> Claude
+                  <span class="session-chip-text">{session.guest.label}</span>
                 </span>
               )}
               {session.archived && (

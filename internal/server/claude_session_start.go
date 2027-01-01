@@ -242,7 +242,7 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 		return api.ClaudeSession{}, store.MessageRecord{}, err
 	}
 	if guest.token != "" && opts.engine == engineACP {
-		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "a session on your own Claude account runs in the terminal engine: leave the engine unset, or run it on the owner's account")
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, guestNeedsTerminal)
 	}
 	opts.claudeToken = guest.token
 	now := time.Now().UTC()
@@ -277,13 +277,13 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 		}
 		session.ParentSandboxID, session.ParentID = parent.SandboxID, parent.SessionID
 	}
-	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName, SubagentModel: opts.subagentModel, ClaudeUserID: guest.userID})
+	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName, SubagentModel: opts.subagentModel, ClaudeUserID: guest.userID, StartedBy: principalFrom(ctx).user.ID})
 	if err != nil {
 		return api.ClaudeSession{}, store.MessageRecord{}, err
 	}
 	session.Key = reg.ID
-	if guest.userID != "" {
-		session.ClaudeOf = cmpOr(principalFrom(ctx).user.Login, principalFrom(ctx).user.Name)
+	if run, ok := s.guestRun(ctx, reg, map[string]string{}); ok {
+		session.Guest = &run
 	}
 	if reg.Origin != "" && reg.Origin != "terminal" {
 		session.Origin = &api.Origin{Kind: reg.Origin, ID: reg.OriginID, Name: reg.OriginName}

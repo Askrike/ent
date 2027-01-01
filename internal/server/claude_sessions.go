@@ -914,6 +914,12 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	elsewhere, err := s.guestSessionsElsewhere(r.Context(), requestedScope(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	all = append(all, elsewhere...)
 	if unlisted > 0 && time.Since(s.started) < reconnectGrace {
 		writeError(w, http.StatusServiceUnavailable, "sandboxes are reconnecting after an ent update; try again in a few seconds")
 		return

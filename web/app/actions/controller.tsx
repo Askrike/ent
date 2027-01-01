@@ -509,12 +509,12 @@ export default createController(routes, {
     },
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
-        let [inbox, sandboxes, integrations, sizes] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), integrationsOrUndefined(api), softFail(api<Size[]>('/api/v1/sizes'), () => null)])
+        let [inbox, sandboxes, shared, integrations, sizes] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), softFail(api<Sandbox[]>(sharedSandboxesPath).then((list) => list ?? []), () => []), integrationsOrUndefined(api), softFail(api<Size[]>('/api/v1/sizes'), () => null)])
         let defaultModel = integrations ? integrations.sessionModel?.model ?? '' : undefined
         let claudeMissing = integrations?.claude ? !integrations.claude.configured : undefined
         let sessions = inbox ?? (await sessionsOrUndefined(api, mySessionsPath))
-        let running = sandboxes ? composerSandboxes(sandboxes, 'running') : undefined
-        let stopped = sandboxes ? composerSandboxes(sandboxes, 'stopped') : undefined
+        let running = sandboxes ? composerSandboxes([...sandboxes, ...shared], 'running') : undefined
+        let stopped = sandboxes ? composerSandboxes([...sandboxes, ...shared], 'stopped') : undefined
         return page(
           context,
           status,

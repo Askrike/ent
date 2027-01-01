@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorLink, errorMessage, failureMessage, mySandboxesPath, type ServerLink } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, failureMessage, mySandboxesPath, sharedSandboxesPath, type ServerLink } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
@@ -128,6 +128,7 @@ function forgetSandbox(sandboxId: string) {
 export interface ComposerSandbox {
   id: string
   name: string
+  owner?: string
 }
 
 interface Choice {
@@ -141,8 +142,8 @@ function Picker(
     label: string
     value: string
     choices: Choice[]
-    shortcut: Shortcut
-    showShortcut: boolean
+    shortcut?: Shortcut
+    showShortcut?: boolean
     disabled?: boolean
     onChange: (value: string) => void
   }>,
@@ -152,17 +153,17 @@ function Picker(
     let current = choices.find((choice) => choice.value === value)
     let choosable = choices.length > 1 && !disabled
     return (
-      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined} title={choosable ? `${label} (${altShortcutLabel(shortcut)})` : undefined}>
+      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined} title={choosable ? (shortcut ? `${label} (${altShortcutLabel(shortcut)})` : label) : undefined}>
         <Icon name={icon} size={13} />
         <span class="ns-pick-value">{current?.label ?? value}</span>
         {choices.length > 1 && <Icon name="chevronDown" size={12} class="ns-pick-caret" />}
-        {choosable && showShortcut && <kbd class="ns-key">{altShortcutLabel(shortcut)}</kbd>}
+        {choosable && shortcut && showShortcut && <kbd class="ns-key">{altShortcutLabel(shortcut)}</kbd>}
         {choices.length > 1 && (
           <select
             class="ns-pick-select"
             aria-label={label}
-            aria-keyshortcuts={`Alt+${shortcut.key}`}
-            data-shortcut={shortcut.key}
+            aria-keyshortcuts={shortcut ? `Alt+${shortcut.key}` : undefined}
+            data-shortcut={shortcut?.key}
             value={value}
             disabled={disabled}
             mix={on('change', (event) => onChange(event.currentTarget.value))}
@@ -189,7 +190,6 @@ const shortcuts = {
   folder: { key: 'F', code: 'KeyF' },
   model: { key: 'M', code: 'KeyM' },
   engine: { key: 'E', code: 'KeyE' },
-  claude: { key: 'C', code: 'KeyC' },
   attach: { key: 'A', code: 'KeyA' },
 } satisfies Record<string, Shortcut>
 
@@ -397,13 +397,15 @@ export function NewSessionComposer(
   async function loadSandboxes() {
     try {
       let sizes = firstSandboxPriceCache === undefined ? api<Size[]>('/api/v1/sizes', { signal: handle.signal }).catch(() => []) : undefined
-      let all = (await api<Sandbox[]>(mySandboxesPath, { signal: handle.signal })) ?? []
+      let [mine, shared] = await Promise.all([api<Sandbox[]>(mySandboxesPath, { signal: handle.signal }), api<Sandbox[]>(sharedSandboxesPath, { signal: handle.signal }).catch(() => [])])
+      let own = mine ?? []
+      let all = [...own, ...(shared ?? [])]
       if (sizes) firstSandboxPriceCache = ((await sizes) ?? []).find((size) => size.name === firstSandboxSize)?.price ?? ''
       running = composerSandboxes(all, 'running')
       runningCache = running
       stopped = composerSandboxes(all, 'stopped')
       stoppedCache = stopped
-      hasSandboxes = all.length > 0
+      hasSandboxes = own.length > 0
       hasSandboxesCache = hasSandboxes
       sandboxesFailed = false
       let last = memory().sandboxId
@@ -449,8 +451,8 @@ export function NewSessionComposer(
     if (firstSandbox()) return [{ value: newSandbox, label: firstSandboxPriceCache ? `New ${firstSandboxSize} sandbox · ${firstSandboxPriceCache}` : `New ${firstSandboxSize} sandbox` }]
     if (running) {
       let choices = [
-        ...running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name })),
-        ...stopped.map((sandbox) => ({ value: sandbox.id, label: `${sandbox.name} (stopped)` })),
+        ...running.map((sandbox) => ({ value: sandbox.id, label: sandbox.owner ? `${sandbox.name} (${sandbox.owner}'s)` : sandbox.name })),
+        ...stopped.map((sandbox) => ({ value: sandbox.id, label: `${sandbox.name} (${sandbox.owner ? `${sandbox.owner}'s, ` : ''}stopped)` })),
       ]
       return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
     }
@@ -577,9 +579,13 @@ export function NewSessionComposer(
     }
   }
 
+  function ownerOfPicked() {
+    return handle.props.sandbox ? handle.props.sandbox.owner : [...(running ?? []), ...stopped].find((item) => item.id === sandboxId)?.owner
+  }
+
   function guestClaude(): 'mine' | 'owner' | '' {
-    if (!handle.props.sandbox?.owner) return ''
-    return claudeChoice || (claudeMissing ? 'owner' : 'mine')
+    if (!ownerOfPicked()) return ''
+    return claudeMissing ? 'owner' : claudeChoice || 'mine'
   }
 
   async function startSession(paths: string[]) {
@@ -609,6 +615,7 @@ export function NewSessionComposer(
 
   return () => {
     let { sandbox, inline } = handle.props
+    let owner = ownerOfPicked()
     let noSandboxes = !sandbox && running !== null && running.length === 0 && stopped.length === 0 && !firstSandbox()
     let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !slow
     let shownProgress = slow ? progress : null
@@ -769,14 +776,12 @@ export function NewSessionComposer(
                   handle.update()
                 }}
               />
-              {sandbox?.owner && (
+              {owner && !claudeMissing && (
                 <Picker
                   icon="asterisk"
                   label="Claude account"
                   value={guestClaude()}
-                  choices={claudeMissing ? [{ value: 'owner', label: `${sandbox.owner}'s Claude` }] : [{ value: 'mine', label: 'Your Claude' }, { value: 'owner', label: `${sandbox.owner}'s Claude` }]}
-                  shortcut={shortcuts.claude}
-                  showShortcut={showShortcuts}
+                  choices={[{ value: 'mine', label: 'Yours' }, { value: 'owner', label: `${owner}'s` }]}
                   disabled={slow}
                   onChange={(next) => {
                     claudeChoice = next === 'owner' ? 'owner' : 'mine'
@@ -811,7 +816,25 @@ export function NewSessionComposer(
             </button>
           </div>
         </div>
-        {!shownProgress && claudeMissing && !sandbox?.owner && (
+        {!shownProgress && owner && guestClaude() === 'mine' && (
+          <p class="hint ns-progress">
+            <Icon name="asterisk" size={13} />
+            <span>{`Runs on your Claude account. ${owner}, and anyone with a shell there, could read its sign-in.`}</span>
+          </p>
+        )}
+        {!shownProgress && owner && claudeMissing && (
+          <p class="hint ns-progress">
+            <Icon name="asterisk" size={13} />
+            <span>
+              {`Runs on ${owner}'s Claude account. `}
+              <a class="link" href="/settings#claude">
+                Sign in to Claude
+              </a>{' '}
+              to use your own.
+            </span>
+          </p>
+        )}
+        {!shownProgress && claudeMissing && !owner && (
           <p class="hint ns-progress">
             <Icon name="asterisk" size={13} />
             <span>
@@ -858,7 +881,9 @@ export function NewSessionComposer(
 }
 
 export function composerSandboxes(sandboxes: Sandbox[], state: 'running' | 'stopped'): ComposerSandbox[] {
-  return sandboxes.filter((sandbox) => sandbox.state === state && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+  return sandboxes
+    .filter((sandbox) => sandbox.state === state && !sandbox.workerOffline && sandbox.access !== 'view')
+    .map((sandbox) => ({ id: sandbox.id, name: sandbox.name, owner: sandbox.access ? sandbox.owner ?? 'the owner' : undefined }))
 }
 
 export function NewSessionDialog(

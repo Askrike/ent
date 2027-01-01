@@ -14085,17 +14085,12 @@ video.file-media {
 
 .shared-badge {
   flex: 0 1000 auto;
-  min-width: 6.5em;
+  min-width: 4em;
   overflow: hidden;
   white-space: nowrap;
-}
-
-.shared-badge-owner {
-  min-width: 0;
-}
-
-.shared-badge-access {
-  flex-shrink: 0;
+  color: var(--shared);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--shared) 35%, transparent);
 }
 
 .list-row-title:has(.shared-badge) .sandbox-name {
@@ -14108,10 +14103,6 @@ video.file-media {
     flex-shrink: 0;
   }
 
-  .shared-badge-owner {
-    display: none;
-  }
-
   .list-row-title:has(.shared-badge) .sandbox-name {
     flex-shrink: 1;
   }
@@ -14119,13 +14110,6 @@ video.file-media {
 
 .sandbox-row[data-shared] {
   background: var(--shared-soft);
-  box-shadow: inset 3px 0 0 var(--shared);
-}
-
-.shared-badge {
-  color: var(--shared);
-  background: transparent;
-  border-color: color-mix(in srgb, var(--shared) 35%, transparent);
 }
 
 .session-chip-guest {

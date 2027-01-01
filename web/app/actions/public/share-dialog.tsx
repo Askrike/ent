@@ -11,7 +11,7 @@ export const roleLabels: Record<SandboxRole, string> = { view: 'Can view', use: 
 
 export const roleDescriptions: Record<SandboxRole, string> = {
   view: 'Watches the desktop and Claude sessions as they happen. Cannot type, click, open the terminal or run anything.',
-  use: 'Also uses the terminal and the desktop, runs commands, opens ports, starts, stops and restarts the sandbox, and starts and messages Claude sessions, on their own Claude account or yours.',
+  use: 'Also uses the terminal and the desktop, runs commands, opens ports, starts, stops and restarts the sandbox, and starts and messages Claude sessions, on their own Claude account when they have one, or on yours.',
 }
 
 export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void; onMembers?: (members: SandboxMember[]) => void }>) {
@@ -146,7 +146,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
               {role === 'use' ? (
                 <>
                   <strong>Can use means they can read your secrets.</strong> A terminal in this sandbox reaches everything in it: your Settings → Environment
-                  values, your GitHub access, your Claude sign-in and every file on its disk. Only give it to people you would hand those to.
+                  values, your GitHub access, your Claude sign-in (so they can always run Claude on your account) and every file on its disk. Only give it to people you would hand those to.
                 </>
               ) : (
                 <>Viewers see whatever is on the screen and in sessions, so close anything secret before they watch.</>

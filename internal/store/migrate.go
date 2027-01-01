@@ -96,7 +96,10 @@ var migrations = []migration{
 		`ALTER TABLE ports ADD COLUMN tcp_port INTEGER NOT NULL DEFAULT 0`,
 		`CREATE UNIQUE INDEX ports_tcp_port ON ports(tcp_port) WHERE tcp_port > 0`,
 	),
-	execAll(`ALTER TABLE claude_sessions ADD COLUMN claude_user_id TEXT NOT NULL DEFAULT ''`),
+	execAll(
+		`ALTER TABLE claude_sessions ADD COLUMN claude_user_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE claude_sessions ADD COLUMN started_by TEXT NOT NULL DEFAULT ''`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *DB) (int, error) {

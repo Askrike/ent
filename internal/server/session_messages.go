@@ -339,12 +339,12 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 		}
 	}
 	records := map[string]store.SessionRecord{}
-	for _, known := range bySandbox {
+	for sandboxID, known := range bySandbox {
 		for claudeID, rec := range known {
-			records[claudeID] = rec
+			records[sandboxID+"/"+claudeID] = rec
 		}
 	}
-	s.claudeOwnerLogins(ctx, sessions, records)
+	s.annotateGuestRuns(ctx, sessions, records)
 }
 
 func (s *Server) currentStatus(ctx context.Context, m store.MessageRecord) api.MessageStatus {

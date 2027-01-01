@@ -205,10 +205,10 @@ export function SessionList(
                       </span>
                     )}
                     {model && <span class="session-chip session-chip-model">{model}</span>}
-                    {session.claudeOf && (
-                      <span class="session-chip session-chip-guest" title={`Runs on ${session.claudeOf}'s Claude account`}>
+                    {session.guest && (
+                      <span class="session-chip session-chip-guest" title={session.guest.title}>
                         <Icon name="asterisk" size={12} />
-                        <span class="session-chip-text">{`${session.claudeOf}'s Claude`}</span>
+                        <span class="session-chip-text">{session.guest.label}</span>
                       </span>
                     )}
                     {session.origin?.kind === 'routine' && (
@@ -380,9 +380,13 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
           </div>
         ) : !active || active.length === 0 ? (
           <div class="card-body">
-            <p class="muted">
-              No Claude sessions yet. Start one here or with <code class="inline-code">ent use {sandboxName}</code> and <code class="inline-code">ent claude</code>.
-            </p>
+            {handle.props.readOnly ? (
+              <p class="muted">No Claude sessions yet.</p>
+            ) : (
+              <p class="muted">
+                No Claude sessions yet. Start one here or with <code class="inline-code">ent use {sandboxName}</code> and <code class="inline-code">ent claude</code>.
+              </p>
+            )}
           </div>
         ) : (
           <>

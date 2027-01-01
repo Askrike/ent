@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
+
+const guestNeedsTerminal = "a session on a guest's own Claude account runs in the terminal engine: leave the engine unset, or run it on the owner's account"
 
 type guestClaude struct {
 	userID string
@@ -93,20 +96,100 @@ func (s *Server) stopGuestClaudeSessions(sandboxID, userID string) {
 	s.sessionsChanged(sandboxID)
 }
 
-func (s *Server) claudeOwnerLogins(ctx context.Context, sessions []api.ClaudeSession, records map[string]store.SessionRecord) {
+func (s *Server) loginOf(ctx context.Context, userID string, logins map[string]string) string {
+	if login, ok := logins[userID]; ok {
+		return login
+	}
+	login := "someone"
+	if u, err := s.store.User(ctx, userID); err == nil {
+		login = cmpOr(u.Login, u.Name, login)
+	}
+	logins[userID] = login
+	return login
+}
+
+func (s *Server) guestRun(ctx context.Context, rec store.SessionRecord, logins map[string]string) (api.GuestRun, bool) {
+	startedByGuest := rec.StartedBy != "" && rec.StartedBy != rec.UserID
+	claudeUser := rec.ClaudeUserID
+	if claudeUser == "" && startedByGuest {
+		claudeUser = rec.UserID
+	}
+	if claudeUser == "" {
+		return api.GuestRun{}, false
+	}
+	viewer := principalFrom(ctx).user.ID
+	claude := s.loginOf(ctx, claudeUser, logins) + "'s Claude"
+	if claudeUser == viewer {
+		claude = "your Claude"
+	}
+	title := "Runs on " + claude + " account"
+	if !startedByGuest || rec.StartedBy == viewer || rec.StartedBy == claudeUser {
+		if startedByGuest && rec.StartedBy != viewer {
+			title = "Started by " + s.loginOf(ctx, rec.StartedBy, logins) + " · " + title
+		}
+		return api.GuestRun{Label: capitalized(claude), Title: title}, true
+	}
+	starter := s.loginOf(ctx, rec.StartedBy, logins)
+	return api.GuestRun{Label: starter + " · " + claude, Title: "Started by " + starter + " · " + title}, true
+}
+
+func capitalized(text string) string {
+	if strings.HasPrefix(text, "your ") {
+		return "Your " + strings.TrimPrefix(text, "your ")
+	}
+	return text
+}
+
+func (s *Server) annotateGuestRuns(ctx context.Context, sessions []api.ClaudeSession, records map[string]store.SessionRecord) {
 	logins := map[string]string{}
 	for i := range sessions {
-		rec, ok := records[sessions[i].ID]
-		if !ok || rec.ClaudeUserID == "" {
+		rec, ok := records[sessions[i].SandboxID+"/"+sessions[i].ID]
+		if !ok {
 			continue
 		}
-		login, seen := logins[rec.ClaudeUserID]
-		if !seen {
-			if u, err := s.store.User(ctx, rec.ClaudeUserID); err == nil {
-				login = cmpOr(u.Login, u.Name)
-			}
-			logins[rec.ClaudeUserID] = login
+		if run, ok := s.guestRun(ctx, rec, logins); ok {
+			sessions[i].Guest = &run
 		}
-		sessions[i].ClaudeOf = login
 	}
+}
+
+func (s *Server) guestSessionsElsewhere(ctx context.Context, scope sandboxScope) ([]api.ClaudeSession, error) {
+	p := principalFrom(ctx)
+	if scope == scopeOthers || p.admin() {
+		return nil, nil
+	}
+	shared, rights, err := s.sharedSandboxes(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	var out []api.ClaudeSession
+	for _, rec := range shared {
+		if rights[rec.ID] < rightUse || rec.State != api.SandboxRunning {
+			continue
+		}
+		mine := map[string]bool{}
+		records, err := s.store.SandboxSessions(ctx, rec.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range records {
+			if r.StartedBy == p.user.ID || r.ClaudeUserID == p.user.ID {
+				mine[r.ClaudeID] = true
+			}
+		}
+		if len(mine) == 0 {
+			continue
+		}
+		sessions, err := s.cachedSandboxSessions(ctx, rec.Sandbox)
+		if err != nil {
+			s.log.Debug("list guest sessions", "sandbox", rec.Name, "err", err)
+			continue
+		}
+		for _, session := range sessions {
+			if mine[session.ID] {
+				out = append(out, session)
+			}
+		}
+	}
+	return out, nil
 }

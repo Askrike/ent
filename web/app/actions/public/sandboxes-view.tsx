@@ -38,13 +38,14 @@ function liveUsage(user: User, sandboxes: Sandbox[]) {
   return usage
 }
 
-function fleetSummary(sandboxes: Sandbox[]) {
-  if (sandboxes.length === 0) return 'Persistent Linux sandboxes for your coding agents.'
+function fleetSummary(sandboxes: Sandbox[], shared: number) {
+  if (sandboxes.length === 0) return shared > 0 ? `${shared} shared with you` : 'Persistent Linux sandboxes for your coding agents.'
   let running = sandboxes.filter(reachable)
   let cpus = running.reduce((sum, sandbox) => sum + sandbox.cpus, 0)
   let memoryMB = running.reduce((sum, sandbox) => sum + sandbox.memoryMB, 0)
   let counts = `${running.length} of ${sandboxes.length} running`
-  return running.length === 0 ? counts : `${counts} · ${cpus} vCPU and ${formatMemory(memoryMB)} memory in use`
+  let summary = running.length === 0 ? counts : `${counts} · ${cpus} vCPU and ${formatMemory(memoryMB)} memory in use`
+  return shared > 0 ? `${summary} · ${shared} shared with you` : summary
 }
 
 type NewSandboxOpener = { open: (from?: string) => void }
@@ -206,8 +207,7 @@ export const SandboxesView = clientEntry(
                 {sandbox.access && (
                   <span class="badge shared-badge" title={`${sandbox.owner ?? 'Someone'} shared this sandbox with you. ${sandbox.access === 'use' ? 'You can use it' : 'You can watch it'}.`}>
                     <Icon name="users" size={11} />
-                    <span class="truncate shared-badge-owner">{`${sandbox.owner ?? 'shared'}'s ·`}</span>
-                    <span class="shared-badge-access">{sandbox.access === 'use' ? 'can use' : 'can view'}</span>
+                    <span class="truncate">{`${sandbox.owner ?? 'Shared'}'s`}</span>
                   </span>
                 )}
               </div>
@@ -367,7 +367,7 @@ export const SandboxesView = clientEntry(
           <div class="page-header">
             <div>
               <h1 class="page-title">Sandboxes</h1>
-              <p class="page-subtitle">{fleetSummary(sandboxes)}</p>
+              <p class="page-subtitle">{fleetSummary(sandboxes, shared.length)}</p>
             </div>
             <button
               type="button"

@@ -729,7 +729,7 @@ export interface ClaudeSession {
   size: number
   key?: string
   origin?: Origin
-  claudeOf?: string
+  guest?: { label: string; title: string }
   pending?: number
   paused?: boolean
   channel?: boolean
