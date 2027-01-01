@@ -164,7 +164,7 @@ func TestStartupQuestionScriptsTrustOnlyThePaneOfTheSessionsOwnTmuxSession(t *te
 func TestResumeLeavesASessionThatIsStillStartingAlone(t *testing.T) {
 	x := newStartupTmux(t)
 	x.pane("ent-" + sid[:8])
-	cmd := exec.Command("bash", "-c", sessionResumeScript(sid, "hello", ""))
+	cmd := exec.Command("bash", "-c", sessionResumeScript(sid, "hello", "", ""))
 	cmd.Env = append(os.Environ(), "HOME="+x.home)
 	err := cmd.Run()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != exitSessionRunning {
@@ -175,7 +175,7 @@ func TestResumeLeavesASessionThatIsStillStartingAlone(t *testing.T) {
 func TestSessionScriptsAnswerAndWatchClaudesStartup(t *testing.T) {
 	for name, script := range map[string]string{
 		"start":  sessionStartScript(sid, "/home/user", "hi", launchOptions{}, []byte("{}")),
-		"resume": sessionResumeScript(sid, "hi", ""),
+		"resume": sessionResumeScript(sid, "hi", "", ""),
 	} {
 		prepare := strings.Index(script, "ent-agent session prepare")
 		watch := strings.Index(script, "ent-agent session await-start "+sid)

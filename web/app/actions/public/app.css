@@ -34,6 +34,8 @@
   --ink-text: #ffffff;
   --accent: #0b5cff;
   --accent-soft: rgb(11 92 255 / 0.1);
+  --shared: #7a3fd1;
+  --shared-soft: rgb(122 63 209 / 0.08);
   --success: #147d44;
   --warn: #b86e00;
   --danger: #cc2a30;
@@ -75,6 +77,8 @@
     --ink-text: #151517;
     --accent: #5b93ff;
     --accent-soft: rgb(91 147 255 / 0.14);
+    --shared: #b48cff;
+    --shared-soft: rgb(180 140 255 / 0.1);
     --success: #3fca7f;
     --warn: #f0a92e;
     --danger: #ff5c63;
@@ -14113,8 +14117,20 @@ video.file-media {
   }
 }
 
-.shared-sandboxes {
-  margin-top: 28px;
+.sandbox-row[data-shared] {
+  background: var(--shared-soft);
+  box-shadow: inset 3px 0 0 var(--shared);
+}
+
+.shared-badge {
+  color: var(--shared);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--shared) 35%, transparent);
+}
+
+.session-chip-guest {
+  color: var(--shared);
+  background: var(--shared-soft);
 }
 
 .session-watch-only {

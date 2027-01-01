@@ -729,6 +729,7 @@ export interface ClaudeSession {
   size: number
   key?: string
   origin?: Origin
+  claudeOf?: string
   pending?: number
   paused?: boolean
   channel?: boolean

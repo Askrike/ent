@@ -350,7 +350,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <span>
               <strong>{`Shared with you by ${sandbox.owner ?? 'its owner'} · ${shared === 'use' ? 'you can use it' : 'you can watch it'}.`}</strong>{' '}
               {shared === 'use'
-                ? `You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, which run on ${sandbox.owner ?? 'its owner'}'s Claude subscription. Deleting, renaming, forking and sharing stay with the owner.`
+                ? `You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, on your own Claude account or ${sandbox.owner ?? 'its owner'}'s. Your own account's sign-in is handed to the sessions you start on it, so anyone with a shell here could read it. Deleting, renaming, forking and sharing stay with the owner.`
                 : 'You can watch its desktop and Claude sessions, but not type, click, open the terminal or run anything.'}
             </span>
           </div>
@@ -1085,7 +1085,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
         </section>
 
         <div class="overview-sessions">
-          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} readOnly={handle.props.access === 'view'} initial={handle.props.sessions} />
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} owner={handle.props.access === 'use' ? (sandbox.owner ?? 'the owner') : undefined} running={reachable(sandbox)} now={now} readOnly={handle.props.access === 'view'} initial={handle.props.sessions} />
         </div>
 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}

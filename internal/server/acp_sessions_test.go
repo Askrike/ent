@@ -34,7 +34,7 @@ func TestStoppingAndResumingTouchTheACPEngine(t *testing.T) {
 	if !strings.HasPrefix(stopSessionScript(sid), "ent-agent acp stop "+sid+" ") {
 		t.Fatalf("stop does not stop an ACP supervisor first:\n%s", stopSessionScript(sid))
 	}
-	if !strings.Contains(sessionResumeScript(sid, "", ""), "ent-agent acp stop --forget "+sid) {
+	if !strings.Contains(sessionResumeScript(sid, "", "", ""), "ent-agent acp stop --forget "+sid) {
 		t.Fatal("resuming in the terminal must take the session off the ACP engine")
 	}
 }

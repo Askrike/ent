@@ -282,6 +282,7 @@ func (s *Server) handleShareSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if rightOf(req.Role) < rightOf(api.SandboxRole(previous)) {
 		s.memberStreams.cut(memberKey{sandboxID: rec.ID, userID: user.ID})
+		go s.stopGuestClaudeSessions(rec.ID, user.ID)
 	}
 	s.auditForeignSandbox(r, rec, "sandbox.share", map[string]any{"with": user.Login, "role": string(req.Role)})
 	s.publishSandbox(rec.ID)
@@ -315,6 +316,7 @@ func (s *Server) handleUnshareSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.memberStreams.cut(memberKey{sandboxID: rec.ID, userID: userID})
+	go s.stopGuestClaudeSessions(rec.ID, userID)
 	who := userID
 	if u, err := s.store.User(ctx, userID); err == nil {
 		who = u.Login
@@ -343,6 +345,7 @@ func (s *Server) handleLeaveSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.memberStreams.cut(memberKey{sandboxID: rec.ID, userID: p.user.ID})
+	go s.stopGuestClaudeSessions(rec.ID, p.user.ID)
 	s.publishSandbox(rec.ID)
 	s.events.Publish(api.Event{Type: api.EventSandboxRevoked, Deleted: rec.ID, UserID: p.user.ID})
 	w.WriteHeader(http.StatusNoContent)

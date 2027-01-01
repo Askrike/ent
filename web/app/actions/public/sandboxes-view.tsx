@@ -193,7 +193,7 @@ export const SandboxesView = clientEntry(
         let usageTo = Date.now() / 1000
         let canUse = sandbox.access !== 'view'
         return (
-          <li key={sandbox.id} class="list-row sandbox-row">
+          <li key={sandbox.id} class="list-row sandbox-row" data-shared={sandbox.access ? '' : undefined}>
             <span class={`pill tone-${sandbox.workerOffline && sandbox.state !== 'stopped' && sandbox.state !== 'error' ? 'offline' : sandbox.state}`} data-transitional={transitionalStates.has(sandbox.state) ? '' : undefined}>
               <span class="dot" />
             </span>
@@ -204,9 +204,9 @@ export const SandboxesView = clientEntry(
                 </a>
                 {(sandbox.state !== 'running' || sandbox.workerOffline) && <SandboxStatusPill sandbox={sandbox} />}
                 {sandbox.access && (
-                  <span class="badge shared-badge" title={sandbox.access === 'use' ? 'You can use this sandbox' : 'You can watch this sandbox'}>
+                  <span class="badge shared-badge" title={`${sandbox.owner ?? 'Someone'} shared this sandbox with you. ${sandbox.access === 'use' ? 'You can use it' : 'You can watch it'}.`}>
                     <Icon name="users" size={11} />
-                    <span class="truncate shared-badge-owner">{`${sandbox.owner ?? 'shared'} ·`}</span>
+                    <span class="truncate shared-badge-owner">{`${sandbox.owner ?? 'shared'}'s ·`}</span>
                     <span class="shared-badge-access">{sandbox.access === 'use' ? 'can use' : 'can view'}</span>
                   </span>
                 )}
@@ -417,7 +417,7 @@ export const SandboxesView = clientEntry(
             </section>
           )}
 
-          {sandboxes.length === 0 ? (
+          {sandboxes.length === 0 && shared.length === 0 ? (
             workers.length === 0 && !admin ? (
               <div class="card empty">
                 <div class="empty-icon">
@@ -484,18 +484,10 @@ export const SandboxesView = clientEntry(
             )
           ) : (
             <ul class="card row-list sandbox-list" aria-label="Sandboxes">
-              {sandboxes.map(sandboxRow)}
+              {[...sandboxes, ...shared].sort(byNewest).map(sandboxRow)}
             </ul>
           )}
 
-          {shared.length > 0 && (
-            <section class="stack-sm shared-sandboxes" aria-label="Shared with you">
-              <h2 class="section-label">Shared with you</h2>
-              <ul class="card row-list sandbox-list" aria-label="Sandboxes shared with you">
-                {shared.map(sandboxRow)}
-              </ul>
-            </section>
-          )}
 
           <NewSandboxHost
             opener={newSandbox}

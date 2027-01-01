@@ -205,6 +205,12 @@ export function SessionList(
                       </span>
                     )}
                     {model && <span class="session-chip session-chip-model">{model}</span>}
+                    {session.claudeOf && (
+                      <span class="session-chip session-chip-guest" title={`Runs on ${session.claudeOf}'s Claude account`}>
+                        <Icon name="asterisk" size={12} />
+                        <span class="session-chip-text">{`${session.claudeOf}'s Claude`}</span>
+                      </span>
+                    )}
                     {session.origin?.kind === 'routine' && (
                       <span class="session-chip session-chip-routine" title={session.origin.name ? `Started by routine ${session.origin.name}` : 'Started by a routine'}>
                         <Icon name="repeat" size={12} />
@@ -287,7 +293,7 @@ export function SessionList(
 
 const sandboxSessionsShown = 8
 
-export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number; readOnly?: boolean; initial?: ClaudeSession[] | null }>) {
+export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; owner?: string; running: boolean; now: number; readOnly?: boolean; initial?: ClaudeSession[] | null }>) {
   let sessions: ClaudeSession[] | null = handle.props.running && handle.props.initial ? [...handle.props.initial].sort(byUpdated) : null
   let error: string | null = null
   let polling: AbortController | null = null
@@ -406,7 +412,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         )}
         <NewSessionDialog
           open={newOpen}
-          sandbox={{ id: handle.props.sandboxId, name: sandboxName }}
+          sandbox={{ id: handle.props.sandboxId, name: sandboxName, owner: handle.props.owner }}
           sessions={sessions ?? []}
           onClose={() => {
             newOpen = false

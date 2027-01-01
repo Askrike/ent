@@ -338,6 +338,13 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 			sessions[i].Working = false
 		}
 	}
+	records := map[string]store.SessionRecord{}
+	for _, known := range bySandbox {
+		for claudeID, rec := range known {
+			records[claudeID] = rec
+		}
+	}
+	s.claudeOwnerLogins(ctx, sessions, records)
 }
 
 func (s *Server) currentStatus(ctx context.Context, m store.MessageRecord) api.MessageStatus {

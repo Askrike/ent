@@ -170,7 +170,7 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 		t.Fatalf("archive failed: %v %s", err, out)
 	}
 
-	if out, err := runScript(t, home, sessionResumeScript(sid, "keep going, it's 'fine' $HOME", "")); err != nil {
+	if out, err := runScript(t, home, sessionResumeScript(sid, "keep going, it's 'fine' $HOME", "", "")); err != nil {
 		t.Fatalf("resume failed: %v %s", err, out)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -222,7 +222,7 @@ func TestResumeKeepsPermissionModeAndModels(t *testing.T) {
 	t.Setenv("TMUX_TMPDIR", home)
 	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
 
-	if out, err := runScript(t, home, sessionResumeScript(sid, "", "claude-opus-5-5")); err != nil {
+	if out, err := runScript(t, home, sessionResumeScript(sid, "", "claude-opus-5-5", "")); err != nil {
 		t.Fatalf("resume failed: %v %s", err, out)
 	}
 	deadline := time.Now().Add(5 * time.Second)

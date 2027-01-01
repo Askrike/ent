@@ -189,6 +189,7 @@ const shortcuts = {
   folder: { key: 'F', code: 'KeyF' },
   model: { key: 'M', code: 'KeyM' },
   engine: { key: 'E', code: 'KeyE' },
+  claude: { key: 'C', code: 'KeyC' },
   attach: { key: 'A', code: 'KeyA' },
 } satisfies Record<string, Shortcut>
 
@@ -213,7 +214,7 @@ function modelChoiceOrNull(model: string | null | undefined) {
 
 export function NewSessionComposer(
   handle: Handle<{
-    sandbox?: { id: string; name: string }
+    sandbox?: { id: string; name: string; owner?: string }
     sessions?: ClaudeSession[]
     running?: ComposerSandbox[]
     stopped?: ComposerSandbox[]
@@ -243,6 +244,7 @@ export function NewSessionComposer(
   let folderTouched = false
   let model = defaultModel ?? ''
   let engine = ''
+  let claudeChoice: 'mine' | 'owner' | '' = ''
   let engineChoosable = false
   handle.queueTask(() => {
     engineChoosable = acpEnabled()
@@ -575,6 +577,11 @@ export function NewSessionComposer(
     }
   }
 
+  function guestClaude(): 'mine' | 'owner' | '' {
+    if (!handle.props.sandbox?.owner) return ''
+    return claudeChoice || (claudeMissing ? 'owner' : 'mine')
+  }
+
   async function startSession(paths: string[]) {
     let fresh = booting === sandboxId
     let deadline = Date.now() + agentTimeoutMs
@@ -583,7 +590,7 @@ export function NewSessionComposer(
       try {
         let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
           method: 'POST',
-          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined, engine: engine || undefined },
+          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined, engine: (guestClaude() !== 'mine' && engine) || undefined, claude: guestClaude() || undefined },
         })
         booting = null
         return created
@@ -762,7 +769,23 @@ export function NewSessionComposer(
                   handle.update()
                 }}
               />
-              {engineChoosable && (
+              {sandbox?.owner && (
+                <Picker
+                  icon="asterisk"
+                  label="Claude account"
+                  value={guestClaude()}
+                  choices={claudeMissing ? [{ value: 'owner', label: `${sandbox.owner}'s Claude` }] : [{ value: 'mine', label: 'Your Claude' }, { value: 'owner', label: `${sandbox.owner}'s Claude` }]}
+                  shortcut={shortcuts.claude}
+                  showShortcut={showShortcuts}
+                  disabled={slow}
+                  onChange={(next) => {
+                    claudeChoice = next === 'owner' ? 'owner' : 'mine'
+                    afterPick()
+                    handle.update()
+                  }}
+                />
+              )}
+              {engineChoosable && guestClaude() !== 'mine' && (
                 <Picker
                   icon="plug"
                   label="Engine"
@@ -788,7 +811,7 @@ export function NewSessionComposer(
             </button>
           </div>
         </div>
-        {!shownProgress && claudeMissing && (
+        {!shownProgress && claudeMissing && !sandbox?.owner && (
           <p class="hint ns-progress">
             <Icon name="asterisk" size={13} />
             <span>
@@ -842,7 +865,7 @@ export function NewSessionDialog(
   handle: Handle<{
     open: boolean
     onClose: () => void
-    sandbox?: { id: string; name: string }
+    sandbox?: { id: string; name: string; owner?: string }
     sessions?: ClaudeSession[]
   }>,
 ) {

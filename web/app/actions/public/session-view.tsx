@@ -1165,6 +1165,12 @@ export const SessionView = clientEntry(
                 </a>
               )}
               {session.origin?.kind === 'slack' && SlackOrigin(session.origin)}
+              {session.claudeOf && (
+                <span class="origin-badge" title={`Runs on ${session.claudeOf}'s Claude account, not the sandbox owner's`}>
+                  <Icon name="asterisk" size={12} />
+                  On <strong>{`${session.claudeOf}'s`}</strong> Claude
+                </span>
+              )}
               {session.archived && (
                 <span class="pill session-pill tone-archived">
                   <Icon name="archive" size={11} />
