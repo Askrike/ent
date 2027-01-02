@@ -11,7 +11,7 @@ export const roleLabels: Record<SandboxRole, string> = { view: 'Can view', use: 
 
 export const roleDescriptions: Record<SandboxRole, string> = {
   view: 'Watches the desktop and Claude sessions as they happen. Cannot type, click, open the terminal or run anything.',
-  use: 'Also uses the terminal and the desktop, runs commands, opens ports, starts, stops and restarts the sandbox, and starts and messages Claude sessions, on their own Claude account when they have one, or on yours.',
+  use: 'Also uses the terminal and the desktop, runs commands, opens ports, starts, stops and restarts the sandbox, and starts and messages Claude sessions, on your Claude account unless they pick their own.',
 }
 
 export function ShareDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void; onMembers?: (members: SandboxMember[]) => void }>) {

@@ -585,7 +585,7 @@ export function NewSessionComposer(
 
   function guestClaude(): 'mine' | 'owner' | '' {
     if (!ownerOfPicked()) return ''
-    return claudeMissing ? 'owner' : claudeChoice || 'mine'
+    return claudeMissing ? 'owner' : claudeChoice || 'owner'
   }
 
   async function startSession(paths: string[]) {
@@ -781,7 +781,7 @@ export function NewSessionComposer(
                   icon="asterisk"
                   label="Claude account"
                   value={guestClaude()}
-                  choices={[{ value: 'mine', label: 'Yours' }, { value: 'owner', label: `${owner}'s` }]}
+                  choices={[{ value: 'owner', label: `${owner}'s` }, { value: 'mine', label: 'Yours' }]}
                   disabled={slow}
                   onChange={(next) => {
                     claudeChoice = next === 'owner' ? 'owner' : 'mine'

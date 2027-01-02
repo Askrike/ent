@@ -40,15 +40,12 @@ func (s *Server) chooseSessionClaude(ctx context.Context, rec store.SandboxRecor
 		return guestClaude{}, failWith(http.StatusBadRequest, "claude must be mine or owner")
 	}
 	p := principalFrom(ctx)
-	if choice == api.ClaudeOwner || p.user.ID == "" || p.user.ID == rec.UserID || memberRight(ctx) < rightUse {
+	if choice != api.ClaudeMine || p.user.ID == "" || p.user.ID == rec.UserID || memberRight(ctx) < rightUse {
 		return guestClaude{}, nil
 	}
 	active, ok := s.activeClaude(ctx, p.user.ID)
 	if !ok || active.Token == "" {
-		if choice == api.ClaudeMine {
-			return guestClaude{}, failWith(http.StatusConflict, "you have no Claude account connected: add one in Settings → Claude Code, or run this session on the owner's account")
-		}
-		return guestClaude{}, nil
+		return guestClaude{}, failWith(http.StatusConflict, "you have no Claude account connected: add one in Settings → Claude Code, or run this session on the owner's account")
 	}
 	return guestClaude{userID: p.user.ID, token: active.Token}, nil
 }

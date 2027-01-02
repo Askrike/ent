@@ -106,12 +106,16 @@ func carries(script, token string) bool {
 	return strings.Contains(script, base64.StdEncoding.EncodeToString([]byte(token)))
 }
 
-func TestAGuestRunsSessionsOnTheirOwnClaudeAccountByDefault(t *testing.T) {
+func TestAGuestRunsSessionsOnTheOwnersClaudeUnlessTheyPickTheirOwn(t *testing.T) {
 	f := newGuestFixture(t)
 	if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
 		t.Fatal(err)
 	}
-	session, script, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	byDefault, script, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	if code != http.StatusCreated || carries(script, "bob-claude-token") || byDefault.Guest == nil || byDefault.Guest.Label != "carol's Claude" {
+		t.Fatalf("guest session by default: %d %+v, carries bob's token %v", code, byDefault.Guest, carries(script, "bob-claude-token"))
+	}
+	session, script, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
 	if code != http.StatusCreated || !carries(script, "bob-claude-token") || carries(script, "carol-claude-token") {
 		t.Fatalf("guest session: %d, carries bob's token %v", code, carries(script, "bob-claude-token"))
 	}
@@ -163,7 +167,7 @@ func TestRemovingAGuestStopsTheSessionsOnTheirClaudeAccount(t *testing.T) {
 			if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
 				t.Fatal(err)
 			}
-			session, _, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+			session, _, code := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
 			if code != http.StatusCreated {
 				t.Fatalf("start: %d", code)
 			}
@@ -233,7 +237,7 @@ func TestTheOwnerSeesWhichGuestStartedASessionAndOnWhoseClaude(t *testing.T) {
 	if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
 		t.Fatal(err)
 	}
-	onBob, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	onBob, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
 	onCarol, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeOwner})
 	carolsOwn, _, _ := f.start(t, f.carolToken, api.NewSession{Prompt: "hi"})
 	carol, err := f.s.store.User(t.Context(), f.sandbox.UserID)
@@ -288,7 +292,7 @@ func TestAGuestAccountSessionCannotSwitchToTheACPEngine(t *testing.T) {
 	if _, err := f.s.addClaudeAccount(t.Context(), f.bob.ID, claudeSecret{Token: "bob-claude-token", Kind: "token"}, true); err != nil {
 		t.Fatal(err)
 	}
-	session, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi"})
+	session, _, _ := f.start(t, f.bobToken, api.NewSession{Prompt: "hi", Claude: api.ClaudeMine})
 	for _, token := range []string{f.bobToken, f.carolToken} {
 		rec := sendJSON(f.s, "POST", "/api/v1/sandboxes/"+f.sandbox.ID+"/sessions/"+session.ID+"/engine", token, api.SessionEngine{Engine: engineACP})
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "terminal engine") {
